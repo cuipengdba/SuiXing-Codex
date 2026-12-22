@@ -170,9 +170,22 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 .changeFile.delete strong{color:#a03929}
 #review .sheetBody{display:flex;flex-direction:column;height:min(86dvh,760px,calc(var(--chat-height,100dvh) - 14px))}
 #reviewPath{font-size:14px;max-height:12vh;overflow:auto;margin-bottom:12px;line-height:1.5}
-#diffHint{margin:8px 0}
+#diffTools,#diffNote>div{display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:13px}
+#diffStats,.changeFile small{color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#review #diffJump{width:auto;max-width:65%;min-width:0;height:40px;padding:0 6px;font-size:14px;appearance:auto;margin:0;background-image:none}
+#diffNote button{color:var(--accent);min-height:42px;padding:0 3px;flex:none}
+#diffTarget{flex:1;overflow-wrap:anywhere}
+#diffComment{background:var(--soft);padding:8px;resize:vertical;width:100%;font-size:16px;line-height:1.4;border-radius:12px}
+#diffHint{margin:6px 0}
+#review #diffBody{min-height:86px}
+#review .sheetBody>*:not(#diffBody){flex-shrink:0}
+#review #reviewPath{margin-bottom:5px}
+#diffTools{margin-top:8px}
 #diffBody{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0;background:#f6f8f8;border:1px solid var(--line);border-radius:12px;padding:8px 0;font:13px/1.65 ui-monospace,Consolas,monospace;tab-size:2}
-#diffBody span{display:block;padding:0 9px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.65em}
+#diffBody :is(span,button){display:block;width:100%;text-align:left;padding:2px 9px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.65em;position:relative;font:inherit}
+#diffBody [data-number]{padding:7px 6px 7px 5.8em;min-height:38px}
+#diffBody [data-number]:before{content:attr(data-number);position:absolute;left:0;width:5.2em;top:7px;color:inherit;font-size:12px;text-align:right;padding-right:.45em;border-right:1px solid currentColor;opacity:.82}
+#diffBody [aria-pressed=true],#diffBody .hunkFocus{outline:2px solid var(--accent);outline-offset:-2px}
 .diffAdd{background:#dff5e7;color:#14543a}
 .diffRemove{background:#ffe7e3;color:#832921}
 .diffHeader{color:#486884;background:#e5edf5}

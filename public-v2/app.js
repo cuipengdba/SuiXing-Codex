@@ -1374,6 +1374,7 @@ function piece(item) {
 const changeLabels = {add:'新增',delete:'删除',update:'修改'};
 function clearReview() {
   clearTimeout(expiresTimer);
+  resetDiffTools();
   review = null;
   if ($('review').open) $('review').close();
   for (const name of ['diffBody','changedFiles','approvalFiles','approvalDir','approvalRisk','approvalTime','detail','reviewPath']) $(name).replaceChildren();
@@ -1385,27 +1386,119 @@ function validReview(item) {
   const changes = item.approval ? current?.approval?.changes : current?.changes;
   return changes?.some(c => c.id === item.id && c.available && c.path === item.path);
 }
+function diffStats(stats) {
+  return stats ? '+' + stats.added + '  −' + stats.removed : '';
+}
+function clearComment() {
+  if (review) review.comment = null;
+  $('diffComment').value = '';
+  write('diffTarget','');
+  visible('diffNote',false);
+}
+function resetDiffTools() {
+  clearComment();
+  write('diffStats','');
+  $('diffJump').replaceChildren();
+  visible('diffJump',false);
+}
+function mayComment(r) {
+  return validReview(r) && $('review').open && online && editableDraft() && !isReadOnly(current) &&
+    (!r.approval || !current.approval.expires || current.approval.expires > Date.now()+serverDelta);
+}
+function selectDiffLine(r,record,el) {
+  if (r !== review || r.loading || !mayComment(r) || !el.isConnected) return;
+  if (r.comment?.key !== record.key && $('diffComment').value.trim() &&
+      !confirm('将正在写的意见改到这一行？')) return;
+  r.comment = record;
+  for (const line of $('diffBody').children) if (line.tagName === 'BUTTON') line.setAttribute('aria-pressed',String(el===line));
+  write('diffTarget',record.label);
+  visible('diffNote',true);
+  $('diffComment').focus?.();
+}
+$('dropComment').onclick = () => {
+  clearComment();
+  for (const line of $('diffBody').children) if (line.tagName === 'BUTTON') line.setAttribute('aria-pressed','false');
+};
+$('addComment').onclick = () => {
+  const r = review, note = $('diffComment').value.trim();
+  if (!r?.comment || !mayComment(r)) return toast('改动或权限已变化，请重新核对。');
+  if (!note || note.length>2000) return toast('请填写 1 至 2000 字符的意见。');
+  const text = '审阅「' + r.path + '」' + r.comment.label + '\n' + note;
+  if ($('prompt').value.length + text.length + 1 > 16000) return toast('加入后草稿过长，请缩短意见。');
+  clearComment();
+  $('review').close();
+  appendPrompt(text);
+  toast('已加入草稿，尚未发送。');
+};
 function paintDiff() {
   if (!review) return;
-  const {view,text} = review;
+  const r = review, {view,text,anchor} = r;
   for (const id of ['reviewAll','reviewBefore','reviewAfter']) $(id).setAttribute('aria-pressed',String(id === view));
   const lines = [];
+  const editable = mayComment(r);
+  let before=anchor?.before || 0,after=anchor?.after || 0,inHunk=!!anchor?.inHunk;
+  let offset=r.offsets[r.page],first=true,target=null;
   for (const line of text.split('\n')) {
-    const header = line.startsWith('@@') || /^(?:--- |\+\+\+ |diff --git )/.test(line);
-    const added = !header && line.startsWith('+'), removed = !header && line.startsWith('-');
+    const pos=offset,continued=first && anchor?.continued;
+    first=false; offset+=line.length+1;
+    if (pos === r.offsets[r.page]+text.length && !line) break;
+    const hunk = !continued && /^@@ -(\d{1,9})(?:,\d+)? \+(\d{1,9})(?:,\d+)? @@/.exec(line);
+    if (hunk) { before=Number(hunk[1]);after=Number(hunk[2]);inHunk=true; }
+    const sign = continued ? anchor.sign : line[0];
+    const header = continued ? sign==='@' : line.startsWith('@@') || (!inHunk && /^(?:--- |\+\+\+ |diff --git )/.test(line));
+    const added = !header && sign==='+', removed = !header && sign==='-';
+    const old = before, next = after;
+    if (before && (removed || sign===' ')) before++;
+    if (after && (added || sign===' ')) after++;
     if (view === 'reviewBefore' && added || view === 'reviewAfter' && removed) continue;
     const cls = header ? 'diffHeader' : added ? 'diffAdd' : removed ? 'diffRemove' : '';
     const safe = line.replace(/[\u202a-\u202e\u2066-\u2069]/gu,ch => '\\u' + ch.charCodeAt(0).toString(16));
-    lines.push(make('span',cls,safe));
+    const original = removed || view === 'reviewBefore';
+    const number = (added || removed || sign===' ') && (original ? old : next);
+    const node = make(editable && number ? 'button':'span',cls,safe);
+    if (number) {
+      const label = (original ? '改动前' : '改动后') + '第 ' + number + ' 行';
+      node.dataset.number = String(number);
+      if (editable) {
+        const key = (original ? 'old':'new')+'-'+number+'-'+pos;
+        node.setAttribute('aria-label',label+'，'+safe);
+        node.setAttribute('aria-pressed',String(r.comment?.key===key));
+        node.onclick = () => selectDiffLine(r,{key,label},node);
+      }
+    }
+    if (pos === r.jump) { target=node;node.classList.add('hunkFocus'); }
+    lines.push(node);
   }
   $('diffBody').replaceChildren(...lines);
   $('diffBody').scrollTop = 0;
+  if (target) target.scrollIntoView?.({block:'start'});
 }
-async function loadDiff(page) {
+function setDiffDirectory(r,part) {
+  const jumps=part.hunks || [];
+  write('diffStats',diffStats(part.stats));
+  const truncated = part.stats?.sections > jumps.length;
+  const options=[new Option(truncated ? '前 '+jumps.length+' 块' : '变更块 · '+jumps.length,'')];
+  jumps.forEach((h,i) => options.push(new Option('第 '+(i+1)+' 块 · −'+h.before+' +'+h.after,String(h.offset))));
+  $('diffJump').replaceChildren(...options);
+  $('diffJump').value = r.jump == null ? '' : String(r.jump);
+  visible('diffJump',jumps.length>0);
+  $('diffJump').disabled = false;
+  if (Array.isArray(part.pages) && part.pages[r.page] === r.offsets[r.page]) r.offsets=part.pages;
+}
+$('diffJump').onchange = () => {
+  if (!validReview(review) || review.loading || !$('diffJump').value) return;
+  const offset = Number($('diffJump').value);
+  const page = review.offsets.findLastIndex(start=>start<=offset);
+  if (page === review.page) { review.jump=offset;paintDiff(); }
+  else if (page >= 0) loadDiff(page,offset);
+};
+async function loadDiff(page,jump=null) {
   const r = review;
   if (!validReview(r) || r.loading || r.offsets[page] == null) return;
   const offset = r.offsets[page];
   r.loading = true;
+  r.jump = jump;
+  $('diffJump').disabled = true;
   $('prevDiff').disabled = $('nextDiff').disabled = true;
   $('diffBody').replaceChildren();
   r.text = '';
@@ -1418,8 +1511,10 @@ async function loadDiff(page) {
     r.page = page; r.text = part.text;
     r.offsets.length = page + 1;
     if (Number.isSafeInteger(part.nextOffset) && part.nextOffset > offset) r.offsets.push(part.nextOffset);
+    r.anchor = part.anchor;
+    setDiffDirectory(r,part);
     paintDiff();
-    write('diffHint','仅显示变更片段。+ 表示新增，− 表示删除。');
+    write('diffHint',mayComment(r) ? '点行号写意见。+ 新增，− 删除。' : '仅显示变更片段。+ 新增，− 删除。');
     write('nextDiff','下一段');
     $('nextDiff').disabled = r.offsets[page+1] == null;
     r.retry = null;
@@ -1440,17 +1535,20 @@ $('nextDiff').onclick = () => { if (review) loadDiff(review.retry ?? review.page
 $('prevDiff').onclick = () => { if (review) loadDiff((review.retry ?? review.page) - 1); };
 $('review').addEventListener('close',() => {
   if ($('review').open) return;
+  resetDiffTools();
   review = null; $('diffBody').replaceChildren(); write('reviewPath','');
 });
 function changeButtons(list,approval = null) {
   return list.map(c => {
     const btn = make('button','changeFile ' + c.kind);
     btn.append(make('strong','',changeLabels[c.kind] || '变更'),make('span','',c.path));
+    if (c.available && c.stats) btn.append(make('small','',diffStats(c.stats)));
     btn.disabled = !c.available;
     btn.append(c.available ? icon('chevron') : make('small','','无法预览'));
     btn.onclick = () => {
       const item = {id:c.id,path:c.path,approval,thread:selected,offsets:[0],page:0,view:'reviewAll',text:''};
       if (!validReview(item)) return toast('改动已更新，请刷新后重试。');
+      resetDiffTools();
       review = item;
       write('reviewPath',c.path); show('review'); loadDiff(0);
     };

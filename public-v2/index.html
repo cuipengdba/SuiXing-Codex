@@ -281,8 +281,16 @@
         <button id="reviewBefore" aria-pressed="false">改动前</button>
         <button id="reviewAfter" aria-pressed="false">改动后</button>
       </div>
+      <div id="diffTools">
+        <strong id="diffStats"></strong>
+        <select id="diffJump" aria-label="跳到变更块" hidden></select>
+      </div>
       <p id="diffHint" class="tip" role="status"></p>
-      <pre id="diffBody" tabindex="0"></pre>
+      <div id="diffBody" tabindex="0" aria-label="文件改动"></div>
+      <div id="diffNote" hidden>
+        <div><label id="diffTarget" for="diffComment">审阅意见</label><button id="dropComment">取消</button><button id="addComment">加入草稿</button></div>
+        <textarea id="diffComment" rows="2" maxlength="2000" placeholder="写下审阅意见，不会自动发送" spellcheck="false"></textarea>
+      </div>
       <div id="diffPages">
         <button id="prevDiff">上一段</button><span id="diffPage"></span><button id="nextDiff">下一段</button>
       </div>

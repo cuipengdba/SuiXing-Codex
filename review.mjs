@@ -31,7 +31,46 @@ function patchText(kind,diff){
   const text=sign+diff.replace(/\n(?!$)/g,'\n'+sign);
   return text.length<=limit?text:null;
 }
-const metadata=({text,...meta})=>meta;
+const metadata=({text,index,...meta})=>meta;
+function pageEnd(text,start) {
+  let end=Math.min(text.length,start+block);
+  if(end<text.length){
+    const newline=text.lastIndexOf('\n',end-1);
+    if(newline>start+block/2)end=newline+1;
+    if(/[\uD800-\uDBFF]/.test(text[end-1]))end--;
+  }
+  return end;
+}
+// Keep only page anchors and a bounded hunk directory, not a DOM-sized array
+// for every line of every changed file. Line numbers come from unified hunks.
+function patchIndex(text,kind){
+  const pages=[],hunks=[],starts=[];
+  for(let i=0;i<text.length;i=pageEnd(text,i))pages.push(i);
+  let before=kind==='delete'?1:0,after=kind==='add'?1:0,inHunk=kind!=='update';
+  let added=0,removed=0,sections=0,page=0;
+  for(let start=0;start<text.length;){
+    let end=text.indexOf('\n',start);
+    if(end<0)end=text.length;
+    const line=text.slice(start,end);
+    const match=kind==='update' && /^@@ -(\d{1,9})(?:,\d+)? \+(\d{1,9})(?:,\d+)? @@/.exec(line);
+    if(match){
+      before=Number(match[1]);after=Number(match[2]);inHunk=true;sections++;
+      if(hunks.length<200)hunks.push({offset:start,before,after});
+    }
+    // A page boundary can be inside an exceptionally long line. Carry
+    // its original marker and starting numbers instead of guessing from text.
+    const sign=match || line.startsWith('@@') || (!inHunk && /^(?:--- |\+\+\+ |diff --git )/.test(line)) ? '@' : ['+','-',' '].includes(line[0]) ? line[0] : '';
+    while(page<pages.length&&pages[page]<=end){
+      starts.push({before,after,inHunk,sign,continued:pages[page]!==start});
+      page++;
+    }
+    if(sign==='+'){added++;if(after)after++}
+    else if(sign==='-'){removed++;if(before)before++}
+    else if(sign===' '){if(after)after++;if(before)before++}
+    start=end+1;
+  }
+  return {pages,starts,hunks,stats:{added,removed,sections}};
+}
 
 export class Review{
   constructor(t,spaces){
@@ -59,6 +98,10 @@ export class Review{
       const available=!!text&&this.size+size+text.length<=4*limit;
       const row={id:randomUUID(),kind,path:destination?source+' → '+destination:source,
         size:available?text.length:0,available,text:available?text:null};
+      if(available){
+        row.index=patchIndex(text,kind);
+        row.stats=row.index.stats;
+      }
       next.push(row);size+=row.size;
     }
     this.size+=size;
@@ -73,13 +116,11 @@ export class Review{
     if(!row?.available)fault('未找到可查看的变更，可能已过期或超出预览范围。',404);
     const start=Number(offset??0);
     if(!Number.isSafeInteger(start)||start<0||start>=row.size)fault('变更页码无效。');
-    let end=Math.min(row.size,start+block);
-    if(end<row.size){
-      const newline=row.text.lastIndexOf('\n',end-1);
-      if(newline>start+block/2)end=newline+1;
-      if(/[\uD800-\uDBFF]/.test(row.text[end-1]))end--;
-    }
-    return {...metadata(row),text:row.text.slice(start,end),nextOffset:end<row.size?end:null};
+    const end=pageEnd(row.text,start);
+    const {pages,hunks,starts}=row.index;
+    const anchor=starts[pages.indexOf(start)];
+    return {...metadata(row),text:row.text.slice(start,end),nextOffset:end<row.size?end:null,
+      pages,hunks,anchor};
   }
 }
 

@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.5.0 · 逐行代码审阅
+
+查看文件变更行号和增删统计，跳到改动位置，把带位置的意见写入草稿。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.5.0)
+
 ## V2.4.0 · 任务中的追问
 
 处理 Codex 在任务中发来的结构化问题，支持选择和补充回答。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.4.0)
