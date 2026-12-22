@@ -10,7 +10,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon-180.png">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/transfer.css">
   <script src="/voice.js" defer></script>
+  <script src="/transfer.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -248,7 +250,7 @@
       <button id="upload"><svg class="icon"><use href="#mobile"/></svg>选择照片或文件</button>
       <button id="cameraBtn"><svg class="icon"><use href="#camera"/></svg>拍照</button>
       <button id="browse"><svg class="icon"><use href="#pc"/></svg>浏览电脑文件</button>
-      <p class="tip">每次最多 8 个附件，单个上传文件不超过 50 MB。选择后即上传到电脑，移除附件会保留电脑上的文件。</p>
+      <p class="tip">每次最多 8 个附件，每个文件不超过 50 MB。确认后才会上传，移除附件会保留电脑上的文件。</p>
       <input hidden type="file" multiple id="uploadInput">
       <input hidden type="file" accept="image/*" capture="environment" id="cameraInput">
     </div>

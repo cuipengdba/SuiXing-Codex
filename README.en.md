@@ -2,18 +2,18 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v0.5.0](https://img.shields.io/badge/Version-v0.5.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.5.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.5.0/SuiXing-Codex-0.5.0-win-x64.msi)
+[![Version v0.6.0](https://img.shields.io/badge/Version-v0.6.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.6.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.6.0/SuiXing-Codex-0.6.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.5.0/SuiXing-Codex-0.5.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.5.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.6.0/SuiXing-Codex-0.6.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.6.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v0.5.0 · Release highlights**
+**v0.6.0 · Release highlights**
 
-Inspect changes by file and review command context before granting approval.
+Confirm attachment destinations, retry failed transfers and verify downloads before saving.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 

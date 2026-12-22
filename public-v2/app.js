@@ -33,6 +33,7 @@ const allowedResponses = () => {
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  for (const d of drafts.values()) cancelTransfers(d);
   scope = ''; saveWarning = false; drafts.clear();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
 }
@@ -41,9 +42,10 @@ function saveDrafts() {
   const entries = [];
   for (const [id,d] of drafts) {
     const files = d.files.filter(f => !f.uploading && f.path).map(({path,name}) => ({path,name}));
-    if (!d.text && !files.length && !d.pending && id !== null) continue;
+    const skipped = d.files.length - files.length;
+    if (!d.text && !files.length && !d.pending && id !== null && !skipped) continue;
     if (id === selected && isReadOnly(threadState())) d.waiting = !!d.text;
-    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,waiting:d.waiting});
+    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,waiting:d.waiting,skipped});
   }
   try {
     sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected}));
@@ -346,6 +348,11 @@ async function logout() {
   const waiting = mode === 'waiting';
   if (!waiting && !confirm('退出后，这台设备下次使用时需要重新配对。确定退出吗？')) return;
   voice?.reset();
+  for (const d of drafts.values()) {
+    cancelTransfers(d);
+    d.files = d.files.filter(f => !f.uploading);
+  }
+  saveDrafts(); renderAttachments();
   clearTimeout(timer); ticket++; screen++;
   closeDialogs();
   try {
@@ -543,6 +550,7 @@ function controls() {
   const available = ready && (!selected || !!current) && !locked;
   const limit = !isRunning && tasks.length >= snapshot.limit;
   const hasUploads = !!d.files && uploading(d);
+  const failedUploads = d.files?.some(f => f.error);
   const frozen = !!(d.posting || d.pending);
   const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' : locked ? '仅查看' :
     thread?.status === 'approval' ? '等待确认' : d.posting ? '提交中…' : isRunning ? '正在执行' :
@@ -591,7 +599,7 @@ function controls() {
   }
   visible('stop',isRunning && !locked && control?.canStop === true);
   const listening = !!voice?.state().listening;
-  $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || hasUploads || !root ||
+  $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || hasUploads || failedUploads || !root ||
     !$('prompt').value.trim() || !!thread?.approval;
   $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
   const choices = allowedResponses();
@@ -603,7 +611,7 @@ function controls() {
   for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || frozen;
   $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
-  $('add').disabled = !available || !root || frozen || d.files?.length >= 8;
+  $('add').disabled = !available || !root || frozen || hasUploads || d.files?.length >= 8;
   $('project').disabled = !online || frozen || (!!selected && !current) || hasUploads;
   $('settings').disabled = !available || isRunning || frozen;
   write('projectName',leaf(d.dir) || root?.name || '工作目录');
@@ -850,6 +858,7 @@ function renderThread(t) {
     const a = make('a','file');
     a.download = f.name;
     a.href = '/api/file?id=' + encodeURIComponent(f.id);
+    globalThis.SxTransfer?.attach(a);
     a.append(icon('document'),make('span','fileName',f.name),make('small','',bytes(f.size)),icon('download'));
     return a;
   });
@@ -929,6 +938,9 @@ async function refresh() {
       checkSession();
       return;
     }
+    if (snapshot.roots?.some(old => !s.roots.some(r => r.id === old.id && r.path === old.path))) {
+      closeDialogs(); fileTicket++; $('entries').replaceChildren();
+    }
     snapshot = s;
     if (Number.isFinite(s.serverTime)) serverDelta = s.serverTime - Date.now();
     online = true;
@@ -943,12 +955,13 @@ async function refresh() {
       first = false;
       setDraft(drafts.get(selected)?.text || '');
       clearThread();
-      if (drafts.get(selected)?.text && !drafts.get(selected)?.pending) toast('已恢复当前标签页的草稿。');
+      if (drafts.get(selected)?.skipped) toast('上次上传尚未完成，请检查附件并重新选择。');
+      else if (drafts.get(selected)?.text && !drafts.get(selected)?.pending) toast('已恢复当前标签页的草稿。');
       saveDrafts();
     }
     for (const [id,d] of drafts) {
       if ((d.rootId && !rootById(d.rootId)) || (id && !s.threads.some(t => t.id === id) && id !== selected)) {
-        drafts.delete(id);
+        cancelTransfers(d); drafts.delete(id);
         if (selected === id) { switchTo(null); return; }
         saveDrafts();
       }
@@ -965,7 +978,7 @@ async function refresh() {
       const d = drafts.get(selected);
       if (d && d.rootId && t.rootId && (d.rootId !== t.rootId || d.dir !== (t.dir || ''))) {
         voice?.reset();
-        drafts.delete(selected); setDraft(''); renderAttachments(); saveDrafts();
+        cancelTransfers(d); drafts.delete(selected); setDraft(''); renderAttachments(); saveDrafts();
         toast('工作目录已变更，原草稿已清空。');
       }
       renderThread(t);
@@ -975,7 +988,7 @@ async function refresh() {
   } catch(err) {
     if (ticket !== req) return;
     if (selected && [403,404].includes(err.status)) {
-      drafts.delete(selected); switchTo(null); toast(err.message); return;
+      cancelTransfers(drafts.get(selected)); drafts.delete(selected); switchTo(null); toast(err.message); return;
     }
     if (selected && !current) write('loading',err.message + '，正在重试…');
     fail(err);
@@ -1128,8 +1141,18 @@ function renderAttachments() {
     const title = make('span','',file.name);
     title.title = file.path || file.name;
     chip.append(icon('document'),title);
-    if (file.uploading) chip.append(make('small','','上传中…'));
-    else {
+    if (file.uploading) {
+      const state = make('small','',file.percent == null ? '等待上传' : file.percent + '%');
+      file.indicator = state; chip.append(state);
+    } else {
+      if (file.error) {
+        chip.classList.add('uploadIssue');
+        chip.title = file.error;
+        const retry = make('button','sxLink','重试');
+        retry.type = 'button';
+        retry.onclick = () => retryUpload(d,file);
+        chip.append(make('small','','上传失败'),retry);
+      }
       const remove = make('button','iconBtn');
       remove.type = 'button';
       remove.setAttribute('aria-label','移除 ' + file.name);
@@ -1147,34 +1170,76 @@ function renderAttachments() {
   $('attachments').replaceChildren(...chips);
   visible('attachments',!!files.length);
 }
+function cancelTransfers(d) {
+  for (const file of d?.files || []) file.controller?.abort();
+}
+async function retryUpload(d,item) {
+  if (drafts.get(selected) !== d || !item.error || !item.file || d.posting || d.pending || uploading(d)) return;
+  if (!online || !rootById(d.rootId) || isReadOnly(current)) return toast('请等连接恢复、任务可操作后再重试。');
+  if (!confirm(item.name + ' 未确认上传成功。请先核对电脑上的「手机上传」目录，重试可能会生成副本。继续吗？')) return;
+  await transferBatch(d,[item]);
+}
+async function transferBatch(d,items) {
+  const stamp = screen, from = selected;
+  const valid = () => stamp === screen && drafts.get(from) === d && rootById(d.rootId) && mode === 'chat';
+  const update = () => {
+    if (!valid()) return;
+    saveDrafts();
+    if (from === selected) { renderAttachments(); controls(); }
+  };
+  for (const item of items) Object.assign(item,{uploading:true,error:'',percent:null});
+  update();
+  let failed = 0;
+  for (const item of items) {
+    if (!valid()) return;
+    try {
+      if (item.convert) {
+        item.file = await SxTransfer.convert(item.file);
+        if (!valid()) return;
+        item.convert = false; item.name = item.file.name;
+      }
+      if (item.file.size > 50 * 1024 * 1024) throw Error('单个文件不能超过 50 MB。');
+      item.controller = new AbortController();
+      const path = 'upload?' + params({rootId:d.rootId,dir:d.dir,name:item.name});
+      const progress = value => {
+        if (!valid() || !item.uploading) return;
+        item.percent = value;
+        if (item.indicator) item.indicator.textContent = value + '%';
+      };
+      progress(0);
+      const result = await SxTransfer.upload(path,item.file,progress,item.controller.signal);
+      if (!valid()) return;
+      Object.assign(item,{name:result.name || item.name,path:result.path});
+      delete item.file;
+    } catch (err) {
+      if (!valid()) return;
+      if (err.status === 401) return notifyError(err);
+      if (err.status === 403) {
+        d.files = d.files.filter(f => !f.uploading);
+        update(); toast('上传授权发生变化，剩余传输已停止。'); refresh(); return;
+      }
+      item.error = err.message || '传输中断。';
+      failed++;
+    } finally {
+      delete item.controller; delete item.indicator; item.uploading = false;
+    }
+    update();
+  }
+  if (failed && selected === from) toast(failed + ' 个文件上传失败，点「重试」或移除后再发送。');
+}
 async function uploadFiles(files) {
   if (!files.length || mode !== 'chat' || $('add').disabled) return;
+  if (!globalThis.SxTransfer) return toast('文件功能加载失败，请刷新后重试。');
   const d = draft(), from = selected, stamp = screen;
   if (d.files.length + files.length > 8) return toast('本次最多还能添加 ' + (8-d.files.length) + ' 个文件。');
   const large = files.find(f => f.size > 50 * 1024 * 1024);
   if (large) return toast(large.name + ' 超过 50 MB，请重新选择。');
-  const items = files.map(file => ({name:file.name,uploading:true}));
+  const where = [rootById(d.rootId)?.path || rootById(d.rootId)?.name,d.dir].filter(Boolean).join(' / ');
+  const choice = await SxTransfer.confirmFiles(files,where);
+  if (!choice || stamp !== screen || selected !== from || drafts.get(from) !== d || $('add').disabled || !rootById(d.rootId)) return;
+  const items = files.map(file => ({name:file.name,file,convert:choice.convert}));
   d.files.push(...items);
-  renderAttachments(); controls();
-  const errors = [];
-  for (let i = 0; i < files.length; i++) {
-    if (stamp !== screen || drafts.get(from) !== d) return;
-    const item = items[i];
-    try {
-      const path = 'upload?' + params({rootId:d.rootId,dir:d.dir,name:item.name});
-      const result = await api(path,files[i]);
-      if (stamp !== screen || drafts.get(from) !== d) return;
-      Object.assign(item,{path:result.path,uploading:false});
-      saveDrafts();
-    } catch(err) {
-      if (stamp !== screen || drafts.get(from) !== d) return;
-      if (err.status === 401) return notifyError(err);
-      d.files = d.files.filter(f => f !== item);
-      errors.push(item.name + ' · ' + err.message);
-    }
-    if (from === selected) { renderAttachments(); controls(); }
-  }
-  if (errors.length) toast('上传失败 · ' + errors.join('、'));
+  await transferBatch(d,items);
 }
 $('add').onclick = () => show('picker');
 for (const [btn,input] of [['upload','uploadInput'],['cameraBtn','cameraInput']]) {
@@ -1194,8 +1259,8 @@ function updateBrowser() {
   visible('useDir',!selected);
   write('doneFiles',d.files.length ? '完成 · 已选 ' + d.files.length : '完成');
   write('folderHint',outside && !switching ? (selected ? '可下载文件。附件应位于本对话的工作目录内。' : '请先设为工作目录，再添加文件。') :
-    selected ? '当前对话已绑定目录。点文件附加，点右侧箭头下载。' :
-    switching ? '切换工作区后，先设为工作目录，再添加文件。' : '点文件附加，点右侧箭头下载。新对话可设置工作目录。');
+    selected ? '当前对话已绑定目录。点文件附加，点右侧箭头预览并校验下载。' :
+    switching ? '切换工作区后，先设为工作目录，再添加文件。' : '点文件添加附件，点右侧箭头预览并校验下载。');
   for (const row of $('entries').children) {
     if (!row.filePath) continue;
     const chosen = d.files.some(f => f.path === row.filePath);
@@ -1237,6 +1302,7 @@ function fileRow(entry) {
       a.href = '/api/download?' + params({rootId:browseRoot,path:entry.path});
     }
     a.setAttribute('aria-label','下载 ' + entry.name);
+    if (!tooLarge) globalThis.SxTransfer?.attach(a);
     a.append(icon('download'));
     row.append(a);
   }

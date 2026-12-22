@@ -1,0 +1,17 @@
+dialog.transfer{overflow:auto;max-height:82dvh;overflow-wrap:anywhere}
+.transfer .sxBar,.sxPreview .sxBar{display:flex;align-items:center;gap:12px;justify-content:space-between;min-height:44px}
+.transfer>.sxBar{position:sticky;top:0;background:#fff;z-index:2;border-bottom:1px solid #e3eae8;padding:10px 20px}
+.transfer h2{font-size:17px;margin:0}
+.sxLink{font-weight:600;color:var(--accent);min-height:42px;padding:4px 8px}
+.sxPreview{padding:16px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px;grid-template-columns:minmax(0,1fr);font-size:14px;line-height:1.6}
+.sxPreview p{margin:0}.sxPreview small{flex:none;color:#526765}
+.sxPrimary{display:block;background:var(--accent);font-weight:600;color:#fff;text-align:center;border-radius:14px;min-height:46px;padding:12px;text-decoration:none}
+.sxThumb{width:46px;height:46px;border-radius:9px;object-fit:cover}.sxPhoto{max-height:30dvh;max-width:100%;margin:auto;border-radius:10px}
+.sxText{margin:0;padding:12px;border-radius:12px;background:#f2f6f6;white-space:pre-wrap;max-height:34dvh;overflow:auto;word-break:break-word;font-size:13px}
+.sxHash{font-size:11px;font-family:monospace}
+.chip .sxLink{padding:4px;color:var(--accent);min-height:30px;font-size:12px}
+.transfer input[type=checkbox]{appearance:auto;flex:none;width:20px;height:20px;accent-color:var(--accent)}
+.chip.uploadIssue{color:#883e28;background:#fff1eb;max-width:94%}
+.chip .sxLink{min-width:38px;flex:none}
+.chip small{font-variant-numeric:tabular-nums}
+.sxBar span{min-width:0;overflow-wrap:anywhere}

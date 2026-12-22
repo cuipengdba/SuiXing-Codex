@@ -5,12 +5,14 @@ import {pipeline,Transform} from 'node:stream';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
+import {inspectFile} from './preview.mjs';
 const base=import.meta.dirname;
 const pcCookie='sx_community_admin';
 const generation=new WeakMap();
 const uploadTimeout=5*60*1000;
 const downloadPaths=new Set(['/api/file','/api/download']);
 const allowed=new Map([
+  ['/transfer.js','public-v2/transfer.js'],['/transfer.css','public-v2/transfer.css'],
   ['/voice.js','public-v2/voice.js'],
   ['/','public-v2/index.html'],['/app.css','public-v2/app.css'],['/app.js','public-v2/app.js'],['/icon-180.png','public/icon-180.png'],
   ['/icon-192.png','public/icon-192.png'],['/icon-512.png','public/icon-512.png'],['/favicon.ico','public/icon-180.png'],['/manifest.webmanifest','public/manifest.webmanifest']
@@ -170,6 +172,7 @@ export function listener(services,pc){
         case '/api/earlier':return finish(jobs.earlier(id,cursor));
         case '/api/browse':return json(spaces.browse(rootId,dir,Number(query.get('offset')??0)));
         case '/api/file':return download(res,jobs.file(id),authorized);
+        case '/api/inspect':return finish(inspectFile(id?jobs.file(id):spaces.file(rootId,query.get('path')),authorized));
         case '/api/download':return download(res,spaces.file(rootId,query.get('path')),authorized);
       }
     }else{
@@ -189,7 +192,7 @@ export function listener(services,pc){
   }
   const server=http.createServer({maxHeaderSize:16384,requestTimeout:uploadTimeout,headersTimeout:13000},(req,res)=>{
     res.setHeader('Cache-Control','private, no-store, max-age=0');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'");
     res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=()');
     res.setHeader('Cross-Origin-Resource-Policy','same-origin');

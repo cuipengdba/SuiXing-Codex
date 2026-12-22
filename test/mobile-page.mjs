@@ -21,9 +21,18 @@ class Element {
   get childElementCount() { return this.children.length; }
   get isConnected() { return true; }
   getAttribute(key) { return this[key]; }
-  append(...nodes) { this.children.push(...nodes); }
-  replaceChildren(...nodes) { this.children = nodes; }
-  addEventListener(name,callback) { this['on'+name] = callback; }
+  append(...nodes) {
+    for (const node of nodes) if (node instanceof Element) node.parent=this;
+    this.children.push(...nodes);
+  }
+  prepend(...nodes) { this.children.unshift(...nodes); }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  replaceWith(node) { this.parent.children.splice(this.parent.children.indexOf(this),1,node); }
+  remove() { if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this); }
+  addEventListener(name,callback) {
+    const old=this['on'+name];
+    this['on'+name] = (...args)=>{old?.(...args);callback(...args);};
+  }
   setAttribute(key,value) { this[key] = value; }
   blur() {}
   showModal() { this.open = true; }
@@ -34,12 +43,16 @@ export function fakeStorage() {
   const store = new Map();
   return {getItem:key=>store.get(key) ?? null,setItem:(key,v)=>store.set(key,v),removeItem:key=>store.delete(key)};
 }
-export function mockPage({storage = fakeStorage(),local = fakeStorage(),search='',scope='test-scope',route,windowProps={},confirm=true}={}) {
+export function mockPage({storage = fakeStorage(),local = fakeStorage(),search='',scope='test-scope',route,windowProps={},confirm=true,transfer=false}={}) {
   const ui = Object.fromEntries(Array.from(asset('index.html').matchAll(/<(\w+)\b[^<>]*\bid="([^"]+)"/g),
     m => [m[2],new Element(m[1])]));
   const dialogs = Object.values(ui).filter(el => el.tag === 'dialog');
   const document = {
-    body:new Element('body'), createElement:tag => new Element(tag),
+    body:new Element('body'), createElement:tag => {
+      const el = new Element(tag);
+      if (tag === 'dialog') dialogs.push(el);
+      return el;
+    },
     createElementNS:(_,tag) => new Element(tag),
     getElementById:id => ui[id], addEventListener(name,fn){this['on'+name]=fn;},
     querySelector:() => null,
@@ -60,15 +73,16 @@ export function mockPage({storage = fakeStorage(),local = fakeStorage(),search='
     throw Error('Unexpected mock request');
   };
   const browser = {
-    document,location:{hash:'',search},navigator:{userAgent:'iPhone'},
+    document,location:{hash:'',search,href:'https://localhost/'},navigator:{userAgent:'iPhone'},
     window:{addEventListener(name,fn){this['on'+name]=fn;},setTimeout() {},clearTimeout() {},...windowProps},
     requestAnimationFrame:callback => callback(),setTimeout() {},clearTimeout() {},confirm:()=>confirm,
-    sessionStorage:storage,localStorage:local,URLSearchParams,AbortController,File,fetch,crypto:webcrypto,
+    sessionStorage:storage,localStorage:local,URL,URLSearchParams,AbortController,Blob,File,fetch,crypto:webcrypto,
     Option:class {constructor(text,value) {this.text=text;this.value=value;}}
   };
   const context = vm.createContext(browser);
   const run = src => vm.runInContext(src,context);
   run(asset('voice.js'));
+  if (transfer) run(asset('transfer.js'));
   run(asset('app.js'));
   const type=text=>{ui.prompt.value=text;ui.prompt.oninput();};
   const send=()=>ui.compose.onsubmit({preventDefault(){}});

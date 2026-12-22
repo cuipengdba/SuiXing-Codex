@@ -155,6 +155,21 @@ test('draft scopes isolate devices, adding a root preserves drafts, revocation g
   assert.equal((await phone(receipt,{token:b.token})).status,401);
 });
 
+test('previews use normal file grants and verified bytes, including when removed',async t=>{
+  const {phone,pc,pair,root}=setup(t);
+  const {token,id,admin}=await pair();
+  fs.writeFileSync(path.join(root,'sample.txt'),'abc');
+  const url='/api/inspect?rootId=default&path=sample.txt';
+  assert.equal((await phone(url)).status,401);
+  const summary=(await phone(url,{token})).value;
+  assert.equal(summary.sha256,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(summary.text,'abc');
+  assert.equal((await phone('/api/inspect?rootId=default&path=../sample.txt',{token})).status,403);
+  assert.match((await phone('/')).headers['content-security-policy'],/img-src 'self' data: blob:/);
+  await pc('/admin/revoke',{token:admin,data:{id}});
+  assert.equal((await phone(url,{token})).status,401);
+});
+
 test('only idle PC sessions can add, share or revoke a workspace', async t => {
   const {pc,unlock,jobs,project,spaces} = setup(t);
   const token = await unlock();
