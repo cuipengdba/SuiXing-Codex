@@ -67,8 +67,15 @@ export class Receipts{
     if(this.entries.size+this.pending.size>=capacity)fault('最近发送请求过多，请稍后再试。',429);
     const entry={key,intent,owner:principal};
     const reserve=id=>{
-      this.entries.set(key,{...entry,id,createdAt:Date.now()});
+      const record={...entry,id,createdAt:Date.now()};
+      this.entries.set(key,record);
       try{this.flush()}catch(e){this.entries.delete(key);throw e}
+      // A fork's new ID is allocated by Codex after the durable reservation.
+      // Until acceptance, read() never discloses the provisional source ID.
+      return destination=>{
+        if(!destination||record.acceptedAt||this.entries.get(key)!==record)conflict();
+        record.id=destination;
+      };
     };
     // The pending map is populated before dispatch reaches any async check.
     const promise=Promise.resolve().then(async()=>{

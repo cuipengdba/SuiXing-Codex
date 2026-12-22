@@ -45,6 +45,10 @@ export class TaskQueue{
       if(!this.allowed(row)||(finished(row)&&Date.now()-row.finishedAt>30*60000))this.drop(row);
     }
   }
+  pendingFor(threadId){
+    this.prune();
+    return [...this.rows.values()].some(row=>!finished(row)&&row.threadId===threadId);
+  }
   add(v,owner,authorized){
     this.prune();
     const jobs=this.jobs;
@@ -64,7 +68,7 @@ export class TaskQueue{
     }
     if(this.rows.size>=100||this.list(owner).length>=30)fault('队列已满，请先移除不需要的记录。',409);
     const {t,rootId,dir,workspace,files}=target(jobs,body);
-    if(t&&(t.revision!==v.revision||jobs.active.has(t.id)||t.desktopBusy))fault('当前轮次未结束或记录已变化，请刷新后再排队。',409);
+    if(t&&(t.revision!==v.revision||jobs.active.has(t.id)||jobs.forks?.active.has(t.id)||t.desktopBusy))fault('当前轮次未结束或记录已变化，请刷新后再排队。',409);
     const id=randomUUID();
     this.rows.set(id,{id,body,owner,authorized,intent,requestId:body.requestId,rootId,dir,workspace,files,
       threadId:t?.id||null,account:jobs.bridge.accountKey,generation:jobs.catalog.generation,

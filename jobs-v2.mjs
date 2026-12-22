@@ -8,8 +8,9 @@ import {Task} from './task.mjs';
 import {Receipts} from './receipts.mjs';
 import {conflicts} from './queue.mjs';
 import {Review} from './review.mjs';
+import {Forks} from './fork.mjs';
 const now=()=>Date.now();
-const plain=t=>({id:t.id,title:t.title,updatedAt:t.updatedAt,status:t.status,source:t.source,rootId:t.rootId,dir:t.dir,model:t.model,effort:t.effort,workspace:t.workspace,desktopBusy:!!t.desktopBusy});
+const plain=t=>({id:t.id,...(t.forked?{forked:true}:{}),title:t.title,updatedAt:t.updatedAt,status:t.status,source:t.source,rootId:t.rootId,dir:t.dir,model:t.model,effort:t.effort,workspace:t.workspace,desktopBusy:!!t.desktopBusy});
 const relative=(a,b)=>path.relative(a,b).split(path.sep).join('/');
 const newest=(a,b)=>b.updatedAt-a.updatedAt;
 function summary(t){
@@ -29,6 +30,7 @@ export class Jobs {
       }
     };
     this.receipts=new Receipts(path.join(path.dirname(storage),'send-receipts.json'));
+    this.forks=new Forks(this,path.join(path.dirname(storage),'fork-receipts.json'));
     // Only this installation's index is trusted. Conversation text is re-read
     // from the current account, never imported from another edition's cache.
     const saved=fs.existsSync(storage)?JSON.parse(fs.readFileSync(storage,'utf8')):[];
@@ -93,7 +95,7 @@ export class Jobs {
   admin(){
     const tasks=[...this.active.values()].filter(j=>this.visible(j.t)).map(j=>plain(j.t));
     const desktopMode=this.bridge.ready&&this.catalog.pageTime?'history':'offline';
-    return {running:!!this.active.size,tasks,roots:this.spaces.list(),models:this.catalog.models,suggestions:this.catalog.suggestions(),desktopMode,
+    return {running:!!this.active.size||!!this.forks.active.size,tasks,roots:this.spaces.list(),models:this.catalog.models,suggestions:this.catalog.suggestions(),desktopMode,
       desktopNote:desktopMode==='history'?'可读取已开放项目的本机对话。请先等电脑回答结束，再到手机续聊。同一条对话请勿两端同时发送，电脑端可能需要重新打开才能看到更新。':'正在连接本机 Codex 并读取对话目录。'};
   }
   async desktop(cursor,canAccess=()=>true){
@@ -139,7 +141,7 @@ export class Jobs {
         // Cached attachment paths and draft revisions belong to the old root.
         Object.assign(t,{files:[],messages:[],review:null,revision:randomUUID(),refreshing:null,syncing:null,lastError:null});
       }
-      Object.assign(t,{dir:row.dir,rootId:row.rootId,workspace:row.workspace,title:row.title,checked:0});
+      Object.assign(t,{dir:row.dir,rootId:row.rootId,workspace:row.workspace,title:t.forked?t.title:row.title,checked:0});
     }
     await this.get(id);
     if(!this.save())fault('电脑暂时无法保存记录。',503);
@@ -184,7 +186,7 @@ export class Jobs {
       t.seenGeneration=gen;t.headKey=page.headKey;t.lastId=page.lastId;t.olderCursor=page.olderCursor;t.desktopBusy=busy;
       t.accountKey=this.bridge.accountKey;delete t.localGeneration;
       t.updatedAt=Math.max(t.updatedAt,entry.updatedAt,page.updatedAt);
-      if(t.source==='desktop'||!t.title)t.title=entry.title;
+      if((t.source==='desktop'&&!t.forked)||!t.title)t.title=entry.title;
       if(!t.model&&this.catalog.models.some(m=>m.id===entry.model)){t.model=entry.model;t.effort=entry.effort}
       t.checked=now();
     })().finally(()=>{if(t.refreshing===pending)delete t.refreshing});
@@ -192,6 +194,7 @@ export class Jobs {
     return pending;
   }
   control(t,owner){
+    if(this.forks.active.has(t.id))return {mode:'waiting',source:'history',canSend:false,canStop:false,canApprove:false,note:'正在核对分支对话，请稍候。'};
     const job=this.active.get(t.id);
     if(job){
       const own=owner===undefined||owner==='desktop'||owner===job.owner;
@@ -329,6 +332,7 @@ export class Jobs {
       if(t.revision!==revision)fault('对话已有更新，请刷新查看后再发送。',409);
     }
     if(!stillAuthorized())fault('配对已失效。',401);
+    if(this.forks.active.has(t.id))fault('正在创建分支，请稍后重试。',409);
     if(this.active.has(t.id))fault('这条对话刚开始运行，稍后可追加指令。',409);
     if(this.active.size>=this.limit)fault('已有 3 个任务在运行，请稍后再试。',409);
     const model=v.model||'',effort=v.effort||'';
@@ -362,13 +366,13 @@ export class Jobs {
     this.controller(id,owner).approve(approvalId,allow);
   }
   stop(id,owner){this.controller(id,owner).stop()}
-  revoke(owner){for(const j of this.active.values())if(j.owner===owner)j.stop()}
+  revoke(owner){this.forks.close(owner);for(const j of this.active.values())if(j.owner===owner)j.stop()}
   tick(){
     if(this.failedSave)this.save();
     if(this.bridge.ready&&now()-this.catalog.pageTime>30000)this.catalog.refresh().catch(()=>{});
     for(const j of this.active.values())j.tick();
   }
-  close(){for(const job of [...this.active.values()]){job.stopping=true;job.finish()}}
+  close(){this.forks.close();for(const job of [...this.active.values()]){job.stopping=true;job.finish()}}
   file(id,canAccess=()=>true){
     for(const t of this.threads){
       const f=t.files.find(x=>x.id===id);

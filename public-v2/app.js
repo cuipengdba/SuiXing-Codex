@@ -124,9 +124,9 @@ function saveDrafts() {
   for (const [id,d] of drafts) {
     const files = d.files.filter(f => !f.uploading && f.path).map(({path,name}) => ({path,name}));
     const skipped = d.files.length - files.length;
-    if (!d.text && !files.length && !d.pending && id !== null && !skipped) continue;
+    if (!d.text && !files.length && !d.pending && !d.forkRequest && id !== null && !skipped) continue;
     if (id === selected && isReadOnly(threadState())) d.waiting = !!d.text;
-    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,waiting:d.waiting,skipped});
+    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,forkRequest:d.forkRequest,waiting:d.waiting,skipped});
   }
   try {
     sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
@@ -165,7 +165,8 @@ function restoreDrafts(s) {
     if (d.id !== null && (!t || t.rootId !== d.rootId || (t.dir || '') !== d.dir)) continue;
     if (d.pending && (!d.pending.body?.requestId || d.pending.body.id !== d.id ||
         d.pending.body.text !== d.text.trim())) continue;
-    drafts.set(d.id,{...d,posting:false,checking:false});
+    if (!t || s.readOnly || typeof d.forkRequest !== 'string' || !/^[a-z0-9_-]{16,96}$/i.test(d.forkRequest)) delete d.forkRequest;
+    drafts.set(d.id,{...d,posting:false,checking:false,forking:false});
   }
   return cache.selected || 'new';
 }
@@ -745,6 +746,7 @@ function clearThread() {
   clearQuestions();
   renderActivity();
   clearMention();
+  forkNavigation++;
   clearHub();
   clearHandoff();
   closeFind();
@@ -1041,6 +1043,7 @@ function queueReason() {
   if (snapshot.readOnly) return '只读设备不能提交或调整队列。';
   const d = drafts.get(selected);
   if (!Array.isArray(snapshot.queue) || !online || !snapshot.ready) return '请先连接到电脑。';
+  if (d?.forkRequest) return '请先在工作台核对分支结果。';
   if (!d || !d.text.trim()) return '在输入框写好任务后，可在这里加入队列。';
   if (!rootById(d.rootId)) return '当前项目不可用。';
   if (d.posting || d.pending || voice?.state().listening || d.files.some(f => !f.path)) return '请先完成当前的输入或传输。';
@@ -2125,6 +2128,7 @@ $('slashOpen').onclick = () => {
 function submitDraft(path) {
   if (slashQuery() !== null) return;
   const text = $('prompt').value.trim(), d = draft();
+  if (d.forkRequest) return toast('请先在工作台核对分支结果。');
   if (!text) return;
   if (phone) $('prompt').blur();
   const body = {id:selected,text,attachments:d.files.map(f => f.path)};
@@ -2354,6 +2358,59 @@ async function uploadFiles(files) {
   d.files.push(...items);
   await transferBatch(d,items);
 }
+let forkNavigation = 0;
+function forkBlock(d) {
+  if (!d || !online || first || snapshot.ready === false) return '请等电脑重新连接。';
+  if (d.forking) return '请等待电脑返回分支结果。';
+  if (d.forkRequest) return '';
+  if (!globalThis.crypto?.randomUUID) return '浏览器无法生成分支请求编号。';
+  if (d.posting || d.pending || uploading(d)) return '请先完成传输或核对发送回执。';
+  if (!current?.revision || current.control?.mode !== 'ready' || !current.control.canSend ||
+      current.approval || running() || isReadOnly(current)) return '请等当前轮次结束并刷新。';
+  if (snapshot.queue?.some(row=>row.threadId===selected && ['running','waiting','paused'].includes(row.status)))
+    return '请先完成或移除原对话的排队任务。';
+  return '';
+}
+async function forkConversation() {
+  const from = selected, d = drafts.get(from), stamp = screen;
+  const navigation = forkNavigation;
+  const valid = () => mode === 'chat' && screen === stamp && navigation === forkNavigation && !!d && !snapshot.readOnly &&
+    from === selected && drafts.get(from) === d && canExport() && current.rootId === d.rootId;
+  if (!valid() || forkBlock(d)) return;
+  const revision = current.revision, existing = d.forkRequest;
+  if (!existing && !confirm('从最近已结束的一轮创建独立对话？\n\n原对话和草稿会保留。新分支沿用相同工作目录，两边修改的是同一批文件。此操作不会发送新任务。')) return;
+  if (!valid() || forkBlock(d) || current.revision !== revision || existing !== d.forkRequest) return;
+  const requestId = d.forkRequest = existing || crypto.randomUUID();
+  d.forking = true; saveDrafts(); renderHub();
+  const clearAfterCheck = () => {
+    if (confirm('暂时无法确认是否创建成功。请先查看电脑和最近对话，避免创建重复分支。\n\n已经核对过，清除此处的待查记录吗？')) delete d.forkRequest;
+  };
+  try {
+    const result = existing ? await api('fork-receipt?' + params({requestId})) :
+      await api('fork',{id:from,revision,requestId});
+    if (!valid() || requestId !== d.forkRequest) return;
+    if (result.requestId === requestId && result.status === 'accepted' &&
+        typeof result.id === 'string' && result.id && result.id !== from) {
+      delete d.forkRequest;
+      switchTo(result.id);
+      toast('已打开分支，原草稿留在原对话中。');
+    } else if (result.status === 'pending') toast('电脑正在创建分支，请稍后核对。');
+    else clearAfterCheck();
+  } catch (err) {
+    if (!valid()) return;
+    if (existing && err.status === 404) clearAfterCheck();
+    else if (err.status === 501 || (err.status >= 400 && err.status < 500 && err.status !== 408)) {
+      delete d.forkRequest;
+      notifyError(err);
+      if (err.status === 409 || err.status === 403) refresh();
+    } else toast('分支结果待核对，请从工作台查询回执。');
+  } finally {
+    d.forking = false;
+    if (screen === stamp && drafts.get(from) === d) { saveDrafts(); renderHub(); }
+  }
+}
+$('hubFork').onclick = forkConversation;
+
 // The hub links to existing controls. It never sends, approves or resumes tasks.
 let hubRevision = '';
 function clearHub() {
@@ -2362,6 +2419,7 @@ function clearHub() {
   for (const key of ['hubProject','hubStatus','hubThread','hubProgress']) write(key,'');
   $('hubDrafts').replaceChildren();
   visible('hubDraftSection',false);
+  visible('hubFork',false); visible('forkHint',false); write('forkHint','');
 }
 function draftVisible(id,d) {
   const t = id === null ? null : byThread(id);
@@ -2390,6 +2448,13 @@ function renderHub() {
   visible('hubPrompts',!viewer); visible('hubModel',!viewer);
   $('hubPrompts').disabled = viewer || !editableDraft();
   $('hubModel').disabled = viewer || $('settings').disabled;
+  const offer = loaded && !viewer;
+  visible('hubFork',offer);
+  const reason = offer ? forkBlock(d) : '';
+  $('hubFork').disabled = !offer || !!reason;
+  write('forkLabel',d?.forking ? '正在核对分支…' : d?.forkRequest ? '核对分支回执' : '创建对话分支');
+  write('forkHint',reason || (d?.forkRequest ? '结果待核对，只查询回执，不会重复创建。' : ''));
+  visible('forkHint',offer && !!(reason || d?.forkRequest));
   const list = [];
   for (const [id,item] of drafts) {
     if (!draftVisible(id,item)) continue;

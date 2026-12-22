@@ -26,6 +26,7 @@
     <symbol id="endVoice" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
     <symbol id="skipVoice" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7zM19 5v14"/></symbol>
     <symbol id="listVoice" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+    <symbol id="forkIcon" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M6 8v8m12-8c0 7-12 2-12 8"/></symbol>
     <symbol id="plane" viewBox="0 0 48 48">
       <path fill="#133f43" d="M3.5 19.7 42 4.3c1.6-.7 3.1.9 2.5 2.6L30 44.1c-.6 1.6-2.9 1.7-3.6.2l-7.6-15.4L3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
       <path fill="#31c9aa" d="M42 4.3c.9-.4 1.9 0 2.3.8L18.8 28.9 3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
@@ -424,6 +425,8 @@
         <button id="hubVoice"><svg class="icon"><use href="#speaker"/></svg>语音设置</button>
         <button id="hubDisplay"><svg class="icon"><use href="#displayIcon"/></svg>显示设置</button>
       </div>
+      <button id="hubFork" hidden><svg class="icon"><use href="#forkIcon"/></svg><span id="forkLabel">创建对话分支</span></button>
+      <p id="forkHint" class="tip" role="status" hidden></p>
       <section id="hubDraftSection" hidden><h3>继续草稿</h3><div id="hubDrafts"></div></section>
       <p class="tip">点对话标题可随时回到工作台。草稿只在当前浏览器标签页保留。</p>
     </div>

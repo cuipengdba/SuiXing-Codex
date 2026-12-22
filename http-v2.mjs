@@ -147,7 +147,7 @@ export function listener(services,pc){
         case '/admin/root-add':
         case '/admin/root-share':
         case '/admin/root-remove': {
-          if(jobs.active.size||access.closing)fault('请等待任务结束后再修改工作区。',409);
+          if(jobs.active.size||jobs.forks?.active.size||access.closing)fault('请等待任务结束后再修改工作区。',409);
           let root;
           if(key==='/admin/root-add')root=spaces.add(v.path,v.desktop);
           else if(key==='/admin/root-share')root=spaces.share(v.id,v.desktop);
@@ -158,10 +158,10 @@ export function listener(services,pc){
           return json({ok:true,root});
         }
         case '/admin/backup':
-          if(access.closing||jobs.active.size||jobs.failedSave)fault('请等任务和保存完成后再备份。',409);
+          if(access.closing||jobs.active.size||jobs.forks?.active.size||jobs.failedSave)fault('请等任务和保存完成后再备份。',409);
           return json(backup(path.dirname(services.ticket)));
         case '/admin/shutdown':
-          if(jobs.active.size||access.closing)fault('请等待任务结束后再关闭。',409);
+          if(jobs.active.size||jobs.forks?.active.size||access.closing)fault('请等待任务结束后再关闭。',409);
           access.closing=true;
           setTimeout(shutdown,180);break;
         default:fault('无此功能。',404);
@@ -205,6 +205,9 @@ export function listener(services,pc){
             .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly])).digest('hex'):null;
           return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views),draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
         }
+        case '/api/fork-receipt':
+          if(policy.readOnly)fault('此设备只有查看权限。',403);
+          return finish(jobs.forks.receipt(query.get('requestId'),d.id,t=>policy.can(t)));
         case '/api/receipt':return finish(jobs.receipt(query.get('requestId'),d.id,t=>policy.can(t)));
         case '/api/thread':{
           policy.thread(id);
@@ -234,6 +237,12 @@ export function listener(services,pc){
       switch(key){
         case '/api/open':return finish(jobs.open(v.id,t=>authorized()&&policy.can(t),policy.views));
         case '/api/queue':policy.send(v);return json(queue.add(v,d.id,authorized));
+        case '/api/fork':{
+          const source=policy.thread(v.id);
+          const result=await jobs.forks.create(v,d.id,t=>authorized()&&policy.can(t)&&policy.can(source),queue);
+          check();policy.thread(v.id);policy.thread(result.id);
+          return json(result);
+        }
         case '/api/queue-control':return json(queue.control(v.id,d.id,v.action));
         case '/api/send':policy.send(v);return finish(jobs.send(v,d.id,authorized));
         case '/api/answer':policy.thread(v.id);jobs.answer(v.id,v.questionId,v.answers,v.cancel,d.id);return json();

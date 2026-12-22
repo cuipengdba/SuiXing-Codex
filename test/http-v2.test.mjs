@@ -90,6 +90,32 @@ function setup(t) {
   return {phone,pc,unlock,pair,jobs,pairs,queue,spaces,project,root};
 }
 
+test('fork creation and receipts are bound to the device and denied for read-only or hidden sources',async t=>{
+  const {phone,pair,jobs,pairs}=setup(t);
+  const viewer=await pair(true),user=await pair(false);
+  let created=0;
+  jobs.forks={
+    create(body,owner,allowed){
+      assert.equal(owner,user.id);assert(allowed({rootId:'default'}));created++;
+      return {status:'accepted',id:'child'};
+    },
+    receipt(requestId,owner,allowed){
+      assert.equal(owner,user.id);assert(allowed({rootId:'default'}));
+      return {id:'child',status:'accepted',requestId};
+    }
+  };
+  const data={id:'source',requestId:'synthetic-request',revision:'rev'};
+  const read=token=>phone('/api/fork-receipt?requestId=synthetic-request',{token});
+  const create=token=>phone('/api/fork',{token,data});
+  assert.equal((await create(viewer.token)).status,403);
+  assert.equal((await read(viewer.token)).status,403);
+  assert.equal((await create(user.token)).value.id,'child');
+  assert.equal((await read(user.token)).value.id,'child');
+  pairs.records.get(user.id).roots=[];
+  assert.equal((await create(user.token)).status,404);
+  assert.equal(created,1);
+});
+
 test('static assets, admin unlock, pairing and request origin checks stay separate', async t => {
   const {phone,pc,pair} = setup(t);
   assert.equal((await pc('/admin/status')).status,401);
