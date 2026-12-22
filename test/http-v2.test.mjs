@@ -76,7 +76,7 @@ function setup(t) {
   };
   const phone = client(false), pc = client(true);
   const unlock = async () => { opts.ticket=path.join(dir,'ticket.key'); const key=randomBytes(32).toString('hex'); fs.writeFileSync(opts.ticket,key); return (await pc('/unlock',{data:{key}})).token; };
-  const pair = async (readOnly) => {
+  const pair = async (readOnly,desktopRelay) => {
     const admin = await unlock();
     await pc('/admin/code',{token:admin,data:{}});
     const {value:{link}} = await pc('/admin/status',{token:admin});
@@ -84,11 +84,167 @@ function setup(t) {
     const [{id,check}] = pairs.info().pending;
     assert.equal(check, value.check);
     assert.equal((await phone('/api/state',{token})).status,401);
-    assert.equal((await pc('/admin/decision',{token:admin,data:{id,allow:true,readOnly}})).status,200);
+    assert.equal((await pc('/admin/decision',{token:admin,data:{id,allow:true,readOnly,desktopRelay}})).status,200);
     return {token,id,admin};
   };
-  return {phone,pc,unlock,pair,jobs,pairs,queue,spaces,project,root};
+  return {phone,pc,unlock,pair,jobs,pairs,queue,spaces,project,root,bridge:opts.bridge};
 }
+
+const relayUrl='/api/desktop-relay';
+const relayInput={id:'a1',revision:'v1',text:'继续原对话',requestId:'01900000-1234-4000-8000-000000000000'};
+const relayReceipt=relayUrl+'?requestId='+relayInput.requestId;
+
+test('desktop relay is a separate explicit grant and delegates only checked text to the owner', async t=>{
+  const {phone,pc,pair,jobs,queue,spaces}=setup(t);
+  spaces.share('default',true);
+  const legacy=await pair(),viewer=await pair(true),user=await pair(false,true);
+  let calls=0;
+  const {id,requestId}=relayInput;
+  const accepted={id,requestId,status:'accepted'};
+  jobs.relay={
+    async send(input,owner,allowed,scheduler){
+      assert.deepEqual(input,relayInput);
+      assert.equal(owner,user.id);
+      assert.equal(scheduler,queue);
+      assert(allowed(jobs.find(id)));
+      assert(!allowed({rootId:'private'}));
+      calls++;
+      return accepted;
+    },
+    async receipt(key,owner,allowed){
+      assert.equal(key,requestId);assert.equal(owner,user.id);
+      assert(allowed(jobs.find(id)));calls++;return accepted;
+    }
+  };
+  assert.equal((await phone(relayReceipt)).status,401);
+  assert.equal((await pc('/api/state',{token:user.admin})).value.desktopRelay,true);
+  assert.equal((await pc('/admin/status',{token:user.admin})).value.devices.find(d=>d.id===user.id).desktopRelay,true);
+  for(const {token} of [viewer,legacy]){
+    const {desktopRelay,draftScope}=(await phone('/api/state',{token})).value;
+    assert.equal(desktopRelay,false);
+    assert.equal((await phone(relayUrl,{token,data:{...relayInput,draftScope,desktopRelay:true}})).status,403);
+    assert.equal((await phone(relayReceipt,{token})).status,403);
+  }
+  const {token}=user;
+  const {desktopRelay,draftScope}=(await phone('/api/state',{token})).value;
+  assert.equal(desktopRelay,true);
+  const data={...relayInput,draftScope};
+  assert.equal((await phone(relayUrl,{token,data:{...data,draftScope:'stale'}})).status,403);
+  for(const extra of [{id:undefined},{revision:''},{text:' '},{requestId:null},{draftScope:null},
+    {owner:'desktop'},{model:'other'},{attachments:[]},{rootId:'default'}]){
+    assert.equal((await phone(relayUrl,{token,data:{...data,...extra}})).status,400);
+  }
+  assert.equal((await phone(relayReceipt,{token,data})).status,400);
+  assert.equal((await phone(relayReceipt+'&requestId=different',{token})).status,400);
+  assert.equal(calls,0);
+  assert.deepEqual((await phone(relayUrl,{token,data})).value,accepted);
+  assert.deepEqual((await phone(relayReceipt,{token})).value,accepted);
+  assert.equal(calls,2);
+  assert.equal(jobs.sent,undefined);
+  jobs.relay.receipt=async()=>({requestId,status:'pending'});
+  assert.deepEqual((await phone(relayReceipt,{token})).value,{requestId,status:'pending'});
+});
+
+test('desktop relay requires both current project access and desktop sharing, even on receipt lookup',async t=>{
+  const {phone,pc,pair,jobs,spaces,project}=setup(t);
+  const {token,id,admin}=await pair();
+  const state=async()=>(await phone('/api/state',{token})).value;
+  const initial=await state();
+  const scope=async payload=>(await pc('/admin/scope',{token:admin,data:{id,roots:['default'],...payload}})).status;
+  assert.equal(await scope({desktopRelay:true}),409);
+  assert.equal(await scope({scopeVersion:1,desktopRelay:'true'}),400);
+  assert.equal(await scope({scopeVersion:1,desktopRelay:true,readOnly:true}),400);
+  assert.equal((await state()).desktopRelay,false);
+  assert.equal(await scope({scopeVersion:1,desktopRelay:true}),200);
+  const active=await state();
+  assert.equal(active.desktopRelay,true);
+  assert.notEqual(active.draftScope,initial.draftScope);
+  const send=draftScope=>phone(relayUrl,{token,data:{...relayInput,draftScope}});
+  let calls=0;
+  jobs.relay={
+    async send(){calls++;return {id:'a1',status:'accepted'}},
+    async receipt(requestId,owner,allowed){
+      assert(!allowed(jobs.find('a1')));
+      return {id:'a1',requestId,status:'accepted'};
+    }
+  };
+  assert.equal((await send(active.draftScope)).status,403);
+  assert.equal((await phone(relayReceipt,{token})).status,403);
+  spaces.share('default',true);
+  assert.equal((await send(initial.draftScope)).status,403);
+  const extra=spaces.add(project,true);
+  assert.equal(await scope({scopeVersion:2,roots:[extra.id],desktopRelay:true}),200);
+  assert.equal((await send((await state()).draftScope)).status,404);
+  assert.equal((await phone(relayReceipt,{token})).status,404);
+  assert.equal(await scope({scopeVersion:2,desktopRelay:true}),409);
+  assert.equal(await scope({}),200);
+  assert.equal((await state()).desktopRelay,false);
+  assert.equal(calls,0);
+});
+
+test('desktop relay rechecks grants and account before returning asynchronous results',async t=>{
+  const {phone,pc,pair,jobs,spaces,bridge}=setup(t);
+  spaces.share('default',true);
+  const {token,id,admin}=await pair(false,true);
+  const {draftScope}=(await phone('/api/state',{token})).value;
+  const result={id:'a1',status:'accepted'};
+  let sends=0,reads=0;
+  jobs.relay={
+    async send(input,owner,allowed){
+      sends++;
+      assert(allowed(jobs.find(input.id)));
+      for(const scopeVersion of [1,2]){
+        const data={id,roots:['default'],scopeVersion,desktopRelay:scopeVersion===2};
+        assert.equal((await pc('/admin/scope',{token:admin,data})).status,200);
+      }
+      assert(!allowed(jobs.find(input.id)));
+      return result;
+    },
+    async receipt(requestId,owner,allowed){
+      reads++;
+      assert(allowed(jobs.find('a1')));
+      bridge.accountKey='other';
+      assert(!allowed(jobs.find('a1')));
+      return result;
+    }
+  };
+  const post=await phone(relayUrl,{token,data:{...relayInput,draftScope}});
+  assert.equal(post.status,403);assert.equal(post.value.id,undefined);
+  const get=await phone(relayReceipt,{token});
+  assert.equal(get.status,403);assert.equal(get.value.id,undefined);
+  assert.equal(sends,1);assert.equal(reads,1);
+});
+
+test('a workspace change while receiving relay text prevents dispatch even if sharing is restored',async t=>{
+  const {phone,pc,pair,spaces,jobs}=setup(t);
+  spaces.share('default',true);
+  const {token,admin}=await pair(false,true);
+  const {draftScope}=(await phone('/api/state',{token})).value;
+  const raw=JSON.stringify({...relayInput,draftScope});
+  let submitted=false;
+  jobs.relay={async send(){submitted=true;return {id:'a1',status:'accepted'}}};
+  async function* stream(){
+    yield Buffer.from(raw.slice(0,5));
+    for(const desktop of [false,true]){
+      const r=await pc('/admin/root-share',{token:admin,data:{id:'default',desktop}});
+      assert.equal(r.status,200);
+    }
+    yield Buffer.from(raw.slice(5));
+  }
+  const response=await phone(relayUrl,{token,stream:stream(),headers:{'content-type':'application/json'}});
+  assert.equal(response.status,403);
+  assert.equal(submitted,false);
+});
+
+test('desktop relay blocks workspace changes, snapshots and shutdown during submission',async t=>{
+  const {pc,unlock,jobs}=setup(t);
+  const token=await unlock();
+  jobs.relay={active:new Map([['a1',{}]])};
+  for(const action of ['root-share','backup','shutdown']){
+    const r=await pc('/admin/'+action,{token,data:{id:'default',desktop:true}});
+    assert.equal(r.status,409,action);
+  }
+});
 
 test('fork creation and receipts are bound to the device and denied for read-only or hidden sources',async t=>{
   const {phone,pair,jobs,pairs}=setup(t);

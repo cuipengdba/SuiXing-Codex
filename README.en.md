@@ -2,22 +2,22 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v4.0.0](https://img.shields.io/badge/Version-v4.0.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi)
+[![Version v4.1.0](https://img.shields.io/badge/Version-v4.1.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v4.0.0 · Release highlights**
+**v4.1.0 · Release highlights**
 
-Quickly find projects, chats and actions on phones, with a persistent sidebar on wide screens. [Mobile guide (Chinese)](docs/MOBILE.md)
+Send a follow-up directly to the original desktop conversation while the PC keeps it open. [Mobile guide (Chinese)](docs/MOBILE.md)
 
-[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
+[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)
 
-V4.0 passed [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993492822), [upgrade from V3.0 and manual rollback](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993909067), [Safari on an iPhone 14 Pro simulator running iOS 18.5](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992749455/job/157426940988), and [Android 15 emulator WebView tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992755989). Mobile tests used synthetic data. Physical devices and iOS 17.7.1 remain untested.
+V4.1 passed two consecutive follow-ups on the same thread in an isolated test using local Codex and synthetic responses. Physical phone testing remains outstanding.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 
@@ -29,16 +29,11 @@ V4.0 passed [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/
 
 Use `/go` to find chats, projects and actions. Search source with `/search`, quote a line range or collect review comments. To try two approaches, prepare separate project directories. Each task can incur its own usage. Use `/compare` to inspect both results. Check the version in the [PC dashboard](docs/assets/desktop-v4-admin.png) or in the phone workspace.
 
-### Continue a desktop conversation from your phone
+### Continue while the desktop keeps the original conversation open
 
-The desktop can keep a conversation open for writing after it finishes a reply. If the phone reports that the conversation is still in use, your message has not been sent. Keep the tab open to retain the draft.
+On your PC, enable desktop history for the project and separately grant **允许发送到电脑原会话** to your own trusted, writable phone. If the desktop holds the conversation open, tap **发送到电脑原会话** above the phone composer. Check the confirmation before submitting. The desktop can then consume the follow-up on the same thread. After a reply, use the same button again.
 
-- **To keep a single conversation**, close it on the desktop, wait for the desktop to release it, refresh on the phone and check the latest message before sending again.
-- **To continue while away from your computer**, choose the option to fork with history and copy the draft. Review the text and attachments before sending. The new conversation has its own ID and shares the project files. Avoid simultaneous edits to the same files.
-
-[Draft retained](docs/assets/phone-v4-occupied.png) · [Follow up in a fork](docs/assets/phone-v4-branch.png) · [Resume the original](docs/assets/phone-v4-resumed.png)
-
-These examples use the installed V4.0 app with an isolated Codex profile, a mobile WebKit viewport and simulated replies.
+The [queued state](docs/assets/phone-v41-queued.png) is distinct from [confirmed receipt in history](docs/assets/phone-v41-again.png). Wait for the PC to consume the message before sending another. The desktop session supplies the model, permissions and approvals, which may grant more access than a regular mobile task. Text only. The phone cannot recall submitted messages. An unloaded session may wait until the desktop loads it again. [Mobile guide (Chinese)](docs/MOBILE.md)
 
 ## Pick up a project on your phone
 

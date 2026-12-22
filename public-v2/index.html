@@ -190,8 +190,11 @@
         <span id="receiptText" role="status"></span>
         <button id="checkReceipt">查询</button><button id="retrySend">原样重试</button><button id="clearPending">清除</button>
       </div>
-      <div id="handoff" hidden><strong id="controlBadge"></strong><span id="desktopHint"></span><button id="reload">刷新</button></div>
-      <button id="continueBranch" hidden>带历史建分支并复制当前草稿</button>
+      <div id="handoff" hidden><strong id="controlBadge"></strong><span id="desktopHint" role="status"></span><button id="reload">刷新</button></div>
+      <div id="handoffActions">
+        <button id="desktopRelaySend" type="button" class="primary" aria-describedby="desktopHint" hidden disabled>发送到电脑原会话</button>
+        <button id="continueBranch" type="button" hidden>带历史建分支并复制当前草稿</button>
+      </div>
       <div id="reader" role="group" aria-label="回答朗读" hidden>
         <button id="readPick" aria-haspopup="dialog" aria-controls="readChoices">
           <span id="readPosition"></span><span id="readPreview"></span>

@@ -1,5 +1,12 @@
 # 版本记录
 
+## V4.1.0 · 电脑原会话直发
+
+- 桌面端仍持有写入权时，手机可以直接投递文字到同一条会话。原窗口保持打开，无需创建分支。
+- 电脑上按设备单独授权，手机每次投递前确认。沿用桌面的模型、工具和审批。只读设备不开放。
+- 区分进入原生队列、历史确认收到和回执待核对。遇到断网只查询回执，防止重复提交。首次送达后可以继续直发。
+- [使用说明](docs/QUICKSTART.md) · [安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0)
+
 ## V4.0.0 · 自适应指挥台
 
 在手机快速查找项目、对话和常用操作，宽屏可常驻项目与会话侧栏。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)

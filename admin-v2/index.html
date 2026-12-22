@@ -168,9 +168,16 @@
   </main>
   <dialog id="scopeEditor" aria-labelledby="scopeTitle">
     <h2 id="scopeTitle">选择设备可访问的项目</h2>
-    <label class="rootOption"><input type="checkbox" id="viewOnly"><span><strong>将这台设备设为只读</strong><small>只读时可查看对话、预览并下载文件。未勾选时还可发送、上传、排队、停止和审批任务。</small></span></label>
-    <p class="small">仅勾选可信项目。未选子项目时，上级项目也会暂停访问。保存更改将请求停止该设备的任务，清空它的队列和草稿。</p>
-    <div id="deviceRoots"></div>
+    <div id="scopeBody">
+      <label class="rootOption"><input type="checkbox" id="viewOnly"><span><strong>将这台设备设为只读</strong><small>只读时可查看对话、预览并下载文件。未勾选时还可发送、上传、排队、停止和审批任务。</small></span></label>
+      <div class="relayOption">
+        <label><input type="checkbox" id="desktopRelay" aria-describedby="relayNote relayWarning" autocomplete="off"><strong>允许发送到电脑原会话</strong></label>
+        <p id="relayNote">仅对本人的可信设备开启。可向已授权项目中仍由电脑占用的原会话发送纯文本。项目需开启「桌面对话」。</p>
+        <p id="relayWarning">沿用原会话的模型、桌面权限和审批设置，操作范围可能超出随行沙箱。取消勾选可停止后续发送，已提交的消息无法撤回。</p>
+      </div>
+      <p class="small">仅勾选可信项目。未选子项目时，上级项目也会暂停访问。修改权限将请求停止该设备的随行任务，清空随行队列和草稿。</p>
+      <div id="deviceRoots"></div>
+    </div>
     <div class="actions"><button id="cancelScope" class="outline">取消</button><button id="saveScope" class="solid">保存授权</button></div>
   </dialog>
   <dialog id="chooseRoot" aria-labelledby="folderTitle">
@@ -206,7 +213,7 @@
   <dialog id="models" aria-labelledby="modelsTitle">
     <form method="dialog">
       <h2 id="modelsTitle">可用模型</h2>
-      <p class="small">在手机或电脑的对话页选择模型，下一条消息就会使用它。</p>
+      <p class="small">在手机或电脑的对话页选择模型，下一条随行任务会使用它。交给桌面端处理的消息沿用原会话模型。</p>
       <div id="modelList"></div>
       <div class="actions"><button class="outline" autofocus>关闭</button></div>
     </form>

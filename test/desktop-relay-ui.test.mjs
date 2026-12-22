@@ -1,0 +1,200 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mockPage,settle} from './mobile-page.mjs';
+
+const endpoint='/api/desktop-relay';
+const writes=p=>p.requests.filter(r=>r.body);
+function phone(opts={}) {
+  const p=mockPage({search:'?thread=a',...opts});
+  p.state.desktopRelay=true;
+  p.state.roots[0].desktop=true;
+  p.thread.control={mode:'ready',writerBusy:true,canSend:true,note:'原对话占用'};
+  return p;
+}
+
+test('relay is restricted to writable, authorized, occupied desktop threads with a text-only draft',async()=>{
+  const conditions=[
+    ['legacy','delete snapshot.desktopRelay'],
+    ['denied','snapshot.desktopRelay=false'],
+    ['viewer','snapshot.readOnly=true'],
+    ['project','snapshot.roots[0].desktop=false'],
+    ['source','current.source="phone"'],
+    ['free','current.control.writerBusy=false'],
+    ['busy','current.status="running"'],
+    ['blocked','current.control.canSend=false'],
+    ['revision','current.revision=null'],
+    ['empty','draft().text="";setDraft("")'],
+    ['scope','scope=""'],
+    ['files','draft().files.push({path:"one.txt",name:"one.txt"})'],
+    ['pending','draft().pending={status:"pending"}'],
+    ['fork','draft().forkRequest="some-id"'],
+    ['queued','snapshot.queue=[{threadId:"a",status:"waiting"}]']
+  ];
+  for (const [name,condition] of conditions) {
+    const p=phone();
+    await settle();p.type('测试');
+    assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled,name);
+    p.run(condition+';controls()');
+    if (name==='denied') assert.match(p.ui.desktopHint.textContent,/允许发送到电脑原会话/);
+    if (name==='legacy') assert.equal(p.ui.continueBranch.hidden,false);
+    if (name==='files') assert.match(p.ui.desktopHint.textContent,/附件/);
+    assert(p.ui.desktopRelaySend.disabled || p.ui.desktopRelaySend.hidden,name);
+    await p.ui.desktopRelaySend.onclick();
+    assert.equal(writes(p).length,0,name);
+  }
+});
+
+test('confirmation explains desktop settings, waits and withdrawal, and rechecks after confirmation',async()=>{
+  const p=phone();
+  await settle();p.type('测试');
+  let warning;
+  p.browser.confirm=text=>{warning=text;return false};
+  await p.ui.desktopRelaySend.onclick();
+  for(const word of ['模型','权限','审批','更大','等待','无法从手机撤回']) assert(warning.includes(word));
+  p.browser.confirm=()=>{p.run('current.revision="another"');return true};
+  await p.ui.desktopRelaySend.onclick();
+  assert.equal(writes(p).length,0);
+  assert.equal(p.ui.prompt.value,'测试');
+});
+
+test('one confirmed handoff, same original ID, no client model override or optimistic execution',async()=>{
+  let resolve;
+  const p=phone({route:({path,body,result,thread})=>{
+    if (path===endpoint) return new Promise(done=>{resolve=()=>{
+      thread.control={mode:'waiting',canSend:false,desktopDelivery:'queued'};
+      done(result({id:body.id,requestId:body.requestId,status:'accepted',delivery:'queued'}));
+    }});
+  }});
+  await settle();p.type('  接着检查  ');
+  const task=p.ui.desktopRelaySend.onclick();
+  await p.ui.desktopRelaySend.onclick();p.send();
+  assert.equal(writes(p).length,1);
+  const {path,body}=writes(p)[0];
+  assert.equal(path,endpoint);
+  assert.match(body.requestId,/^[a-f0-9-]{36}$/);
+  assert.deepEqual(body,{id:'a',revision:'revA',text:'接着检查',requestId:body.requestId,draftScope:p.state.draftScope});
+  resolve();await task;await settle();
+  assert.equal(p.ui.prompt.value,'');
+  assert.equal(p.run('selected'),'a');
+  assert.equal(p.run('current.messages.length'),0);
+  assert.equal(p.ui.controlBadge.textContent,'已交桌面');
+  assert.match(p.ui.desktopHint.textContent,/等待电脑接收/);
+  p.type('新的草稿');
+  assert(p.ui.send.disabled);
+  p.thread.control.desktopDelivery='unknown';
+  await p.run('refresh()');
+  assert.equal(p.ui.controlBadge.textContent,'待核对');
+  assert(p.ui.send.disabled);
+  p.thread.control={mode:'ready',canSend:true,desktopDelivery:'received'};
+  p.thread.messages=[{role:'user',text:body.text}];
+  await p.run('refresh()');
+  assert.equal(p.ui.controlBadge.textContent,'桌面已收到');
+  assert.equal(p.ui.prompt.value,'新的草稿');
+  assert.equal(p.run('current.messages[0].text'),body.text);
+  assert(!p.ui.send.disabled);
+  assert.equal(writes(p).length,1);
+});
+
+test('after an explicit busy response and desktop receipt, continue directly with a fresh revision and request ID',async()=>{
+  let turn=0;
+  const p=phone({route:({path,body,result,thread})=>{
+    if (path==='/api/send') {
+      thread.revision='revBusy';thread.control.writerBusy=true;
+      return result({error:'电脑仍占用原会话'},423);
+    }
+    if (path===endpoint) {
+      thread.revision='revReceived'+(++turn);
+      thread.control={mode:'ready',canSend:true,desktopDelivery:'received'};
+      thread.messages.push({role:'user',text:body.text});
+      return result({id:body.id,requestId:body.requestId,status:'accepted',delivery:'received'});
+    }
+  }});
+  delete p.thread.control.writerBusy;
+  await settle();p.type('第一次');
+  assert(p.ui.desktopRelaySend.hidden);
+  p.send();await settle();
+  assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled);
+  assert.equal(p.ui.prompt.value,'第一次');
+  await p.ui.desktopRelaySend.onclick();await settle();
+  assert(p.ui.continueBranch.hidden);
+  assert.equal(p.ui.controlBadge.textContent,'桌面已收到');
+  p.type('后续问题');
+  p.run('draft().files.push({name:"one.txt",path:"one.txt"});controls()');
+  assert(p.ui.desktopRelaySend.hidden);
+  p.run('draft().files=[];controls()');
+  assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled);
+  await p.ui.desktopRelaySend.onclick();await settle();
+  assert.deepEqual(writes(p).map(r=>r.path),['/api/send',endpoint,endpoint]);
+  assert.deepEqual(writes(p).map(r=>r.body.revision),['revA','revBusy','revReceived1']);
+  assert.equal(new Set(writes(p).map(r=>r.body.requestId)).size,3);
+  assert.equal(p.run('selected'),'a');
+  assert.equal(p.ui.prompt.value,'');
+});
+
+test('uncertain delivery preserves the draft across reload and queries only the original desktop receipt',async()=>{
+  for (const code of [0,408,429,503,'unknown','mismatch']) {
+    let key;
+    const p=phone({route:({path,body,result})=>{
+      if (path===endpoint) {
+        key=body.requestId;
+        if (!code) throw Error('network');
+        if (typeof code==='number') return result({},code);
+        return result({id:code==='mismatch'?'b':'a',status:'accepted',delivery:code==='unknown'?code:'queued',requestId:key});
+      }
+      if (path===endpoint+'?requestId='+key) return result({},404);
+    }});
+    await settle();p.type('断线测试');
+    await p.ui.desktopRelaySend.onclick();await settle();
+    assert.equal(p.ui.prompt.value,'断线测试');
+    assert(p.ui.retrySend.hidden&&p.ui.clearPending.hidden&&p.ui.send.disabled&&p.ui.prompt.readOnly);
+    p.ui.retrySend.onclick();p.ui.clearPending.onclick();p.send();await p.ui.desktopRelaySend.onclick();
+    assert.equal(writes(p).length,1);
+    let delivery='unknown';
+    const q=phone({storage:p.storage,route:({path,result,thread})=>{
+      if (path===endpoint+'?requestId='+key) {
+        if (delivery==='received') thread.control={mode:'ready',canSend:true,desktopDelivery:delivery};
+        return result({id:'a',status:'accepted',requestId:key,delivery});
+      }
+    }});
+    await settle();
+    assert.equal(q.ui.prompt.value,'断线测试');
+    assert(q.ui.send.disabled);
+    delivery='received'; await q.ui.checkReceipt.onclick(); await settle();
+    assert.equal(q.ui.prompt.value,'');
+    assert.equal(q.run('selected'),'a');
+    assert.equal(writes(q).length,0);
+    assert.equal(q.requests.filter(r=>r.path===endpoint+'?requestId='+key).length,2);
+    assert(![...p.requests,...q.requests].some(r=>r.path.startsWith('/api/receipt')));
+  }
+});
+
+test('confirmed rejection never falls back to a fork, local queue or model call',async()=>{
+  for (const code of [403,409,501]) {
+    const p=phone({route:({path,result})=>{if(path===endpoint)return result({error:'未受理'},code)}});
+    await settle();p.type('保留草稿');
+    await p.ui.desktopRelaySend.onclick();await settle();
+    assert.equal(p.ui.prompt.value,'保留草稿');
+    assert(!p.ui.prompt.readOnly);
+    assert.deepEqual(writes(p).map(r=>r.path),[endpoint]);
+    assert(!p.requests.some(r=>r.path.startsWith(endpoint+'?')));
+  }
+});
+
+test('a late acceptance cannot overwrite another draft, restore a revoked project or navigate the user',async()=>{
+  for (const scenario of ['switch','change','revoke']) {
+    let resolve;
+    const p=phone({route:({path,result,body})=>{
+      if(path===endpoint)return new Promise(done=>{resolve=()=>done(result({id:'a',requestId:body.requestId,status:'accepted',delivery:'queued'}))});
+    }});
+    await settle();p.type('原话');
+    const task=p.ui.desktopRelaySend.onclick();
+    if (scenario==='switch') { p.ui.new.onclick();await settle();p.type('新稿'); }
+    if (scenario==='change') p.type('新稿');
+    if (scenario==='revoke') { p.state.roots=[];p.state.threads=[];await p.run('refresh()');await settle(); }
+    resolve();await task;await settle();
+    assert.equal(p.run('selected'),scenario==='change'?'a':null);
+    assert.equal(p.ui.prompt.value,scenario==='revoke'?'':'新稿');
+    assert.equal(writes(p).length,1);
+    if (scenario==='revoke') assert(!p.storage.getItem('sx.drafts.v2')?.includes('原话'));
+  }
+});

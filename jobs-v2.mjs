@@ -9,6 +9,7 @@ import {Receipts} from './receipts.mjs';
 import {conflicts,overlappingWorkspaces} from './queue.mjs';
 import {Review} from './review.mjs';
 import {Forks} from './fork.mjs';
+import {DesktopRelay} from './desktop-relay.mjs';
 const now=()=>Date.now();
 const plain=t=>({id:t.id,...(t.forked?{forked:true}:{}),title:t.title,updatedAt:t.updatedAt,status:t.status,source:t.source,rootId:t.rootId,dir:t.dir,model:t.model,effort:t.effort,workspace:t.workspace,desktopBusy:!!t.desktopBusy});
 const relative=(a,b)=>path.relative(a,b).split(path.sep).join('/');
@@ -30,6 +31,7 @@ export class Jobs {
       }
     };
     this.receipts=new Receipts(path.join(path.dirname(storage),'send-receipts.json'));
+    this.relay=new DesktopRelay(this,path.join(path.dirname(storage),'desktop-receipts.json'));
     this.forks=new Forks(this,path.join(path.dirname(storage),'fork-receipts.json'));
     // Only this installation's index is trusted. Conversation text is re-read
     // from the current account, never imported from another edition's cache.
@@ -100,8 +102,8 @@ export class Jobs {
   admin(){
     const tasks=[...this.active.values()].filter(j=>this.visible(j.t)).map(j=>plain(j.t));
     const desktopMode=this.bridge.ready&&this.catalog.pageTime?'history':'offline';
-    return {running:!!this.active.size||!!this.forks.active.size,tasks,roots:this.spaces.list(),models:this.catalog.models,suggestions:this.catalog.suggestions(),desktopMode,
-      desktopNote:desktopMode==='history'?'可读取已开放项目的本机对话。请先等电脑回答结束，再到手机续聊。同一条对话请勿两端同时发送，电脑端可能需要重新打开才能看到更新。':'正在连接本机 Codex 并读取对话目录。'};
+    return {running:!!this.active.size||!!this.forks.active.size||!!this.relay.active.size,tasks,roots:this.spaces.list(),models:this.catalog.models,suggestions:this.catalog.suggestions(),desktopMode,
+      desktopNote:desktopMode==='history'?'可查看已开放项目的桌面对话。原会话占用时，已获单独授权的设备可把文字交给桌面端接收。请勿同时从两端发送。':'正在连接本机 Codex 并读取对话目录。'};
   }
   async desktop(cursor,canAccess=()=>true){
     const offset=Number(cursor||0);
@@ -180,6 +182,7 @@ export class Jobs {
       const busy=this.catalog.blocked(t.remote)||page.desktopBusy;
       if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
       if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.writerBusy=false;t.lastError=null;t.status='idle'}
+      this.relay.observe(t,page.clientIds);
       t.messages=page.messages;
       if(t.lastId!==page.lastId||!t.review||t.seenGeneration!==gen){
         t.review=new Review(t,this.spaces);
@@ -199,6 +202,10 @@ export class Jobs {
     return pending;
   }
   control(t,owner){
+    const desktopDelivery=this.relay.delivery(t,owner);
+    if(this.relay.blocked(t))return {mode:'waiting',source:'history',canSend:false,canStop:false,canApprove:false,
+      ...(desktopDelivery?{desktopDelivery}:{}),
+      note:desktopDelivery==='queued'?'已进入电脑原会话队列，等待桌面端接收。':desktopDelivery==='unknown'?'尚未核对到原会话消息，请先查看记录，勿重复发送。':'原会话投递中，请稍候。'};
     if(this.forks.active.has(t.id))return {mode:'waiting',source:'history',canSend:false,canStop:false,canApprove:false,note:'正在核对分支对话，请稍候。'};
     const job=this.active.get(t.id);
     if(job){
@@ -216,11 +223,11 @@ export class Jobs {
     const blocked=!t.checked||t.seenGeneration!==this.catalog.generation||t.desktopBusy||this.catalog.blocked(t.remote)||!t.lastId;
     const mode=!blocked?'ready':t.runningOnDesktop||event?.type==='active'?'desktop':'waiting';
     const writerBusy=mode==='ready'&&!!t.writerBusy;
-    const note=writerBusy?'电脑仍占用原对话。可带历史建分支，或等电脑释放后重新发送。':
+    const note=writerBusy?'电脑仍占用原对话。可以选择接续方式，或等待电脑释放。':
       mode==='ready'?'本轮已结束，发送时核对原对话写入权。':
       mode==='desktop'?'电脑正在执行。当前轮次由电脑处理，可先写草稿，结束后手动发送。':
       '暂时无法确认本轮是否结束，请先保留草稿并刷新进度。';
-    return {mode,...(writerBusy?{writerBusy}:{}),source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
+    return {mode,...(desktopDelivery?{desktopDelivery}:{}),...(writerBusy?{writerBusy}:{}),source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
   }
   async get(id,owner,views){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);
@@ -343,6 +350,7 @@ export class Jobs {
       if(t.revision!==revision)fault('对话已有更新，请刷新查看后再发送。',409);
     }
     if(!stillAuthorized())fault('配对已失效。',401);
+    if(this.relay.blocked(t))fault('已交给电脑原会话，请先核对进度。',409);
     if(this.forks.active.has(t.id))fault('正在创建分支，请稍后重试。',409);
     if(this.active.has(t.id))fault('这条对话刚开始运行，稍后可追加指令。',409);
     if(this.active.size>=this.limit)fault('已有 3 个任务在运行，请稍后再试。',409);
@@ -393,13 +401,13 @@ export class Jobs {
     this.controller(id,owner).approve(approvalId,allow);
   }
   stop(id,owner){this.controller(id,owner).stop()}
-  revoke(owner){this.forks.close(owner);for(const j of this.active.values())if(j.owner===owner)j.stop()}
+  revoke(owner){this.relay.close(owner);this.forks.close(owner);for(const j of this.active.values())if(j.owner===owner)j.stop()}
   tick(){
     if(this.failedSave)this.save();
     if(this.bridge.ready&&now()-this.catalog.pageTime>30000)this.catalog.refresh().catch(()=>{});
     for(const j of this.active.values())j.tick();
   }
-  close(){this.forks.close();for(const job of [...this.active.values()]){job.stopping=true;job.finish()}}
+  close(){this.relay.close();this.forks.close();for(const job of [...this.active.values()]){job.stopping=true;job.finish()}}
   file(id,canAccess=()=>true){
     for(const t of this.threads){
       const f=t.files.find(x=>x.id===id);

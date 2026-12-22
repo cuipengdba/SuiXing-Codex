@@ -134,7 +134,7 @@ export class Task{
     }catch(e){
       if(t.remote && /already has an active writer/i.test(e?.message||'')){
         t.writerBusy=true;
-        fault('电脑仍占用这条对话，本次没有发送。可带历史建分支，或等占用解除后再发送原稿。',423);
+        fault('电脑仍占用原会话，本次没有发送。草稿已保留，请在输入框上方选择接续方式。',423);
       }
       throw e;
     }

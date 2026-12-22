@@ -1,3 +1,7 @@
+# 随行Codex · V4.1
+
+[电脑原会话直发](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0) 解决桌面端答完后仍占用原会话的问题。手机经单独授权后可以给同一条记录投递文字消息。原窗口一直打开，测试中两次追问都留在同一会话。详见[使用说明](docs/QUICKSTART.md)和[验证范围](docs/COMPATIBILITY.md)。
+
 # 随行Codex · V3.0 到 V4.0
 
 这一阶段围绕离开电脑后怎样继续做开发。先把需要人处理的任务提出来，再从源码、差异和截图补齐上下文，最后把并行方案放在同一处比较。

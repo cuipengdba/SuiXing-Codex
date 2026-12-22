@@ -50,6 +50,7 @@ export class Forks{
              t.revision!==revision||t.lastId!==expected.id||t.headKey!==expected.key||
              t.desktopBusy||j.catalog.blocked(remote)||t.syncing||j.active.has(id)||
              ['running','approval'].includes(t.status))stale();
+          if(j.relay?.blocked(t))fault('请先核对发往电脑原会话的消息。',409);
           if(queue?.pendingFor(id))fault('原对话还有排队任务，请先完成或移除。',409);
           if(j.failedSave)fault('电脑暂时无法保存记录，请稍后再试。',503);
           if(op.worker&&(!op.worker.ready||op.worker.accountKey!==account))

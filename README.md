@@ -2,8 +2,8 @@
 
 **语言 / Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v4.0.0](https://img.shields.io/badge/Version-v4.0.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi)
+[![Version v4.1.0](https://img.shields.io/badge/Version-v4.1.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%E5%86%85%E7%BD%AE-43853D?logo=node.js)](package.json)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
@@ -12,15 +12,15 @@
 
 手机用浏览器，电脑用你已经登录的 Codex。中文听写先写入可编辑的草稿，回答可以分段朗读。Windows 安装包自带 Node.js、网页依赖和 Cloudflare 隧道工具，**不重复安装 Codex**。
 
-[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
+[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
 
-**v4.0.0 · 自适应指挥台**
+**v4.1.0 · 电脑原会话直发**
 
-在手机快速查找项目、对话和常用操作，宽屏可常驻项目与会话侧栏。 [手机操作指南](docs/MOBILE.md)
+桌面端仍占用原对话时，现在可以从手机发文字追问。电脑保持打开，消息和回答写入同一条会话。 [手机操作指南](docs/MOBILE.md)
 
-**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V3.9.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
+**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V4.0.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)
 
-V4.0 已通过 [Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993492822)、[V3.0 直升 V4.0 与手动回退](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993909067)、[iPhone 14 Pro 模拟器 Safari（iOS 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992749455/job/157426940988) 和 [Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992755989) 测试。手机测试使用合成数据，未实测 iOS 17.7.1 和实体手机。
+V4.1 已在隔离环境中通过同一会话连续两次追问测试。使用本机 Codex 与模拟模型，尚未在实体手机上验证。
 
 [项目授权与配对](docs/QUICKSTART.md) · [语音与隐私](SECURITY.md) · [版本记录](CHANGELOG.md)
 
@@ -37,20 +37,17 @@ V4.0 已通过 [Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/a
 - 用两个已获授权、互不嵌套的项目副本试不同方案。分别选择模型和推理强度，确认后独立提交，两项任务分别消耗额度。打开 `/compare` 对照回答和变更。
 - 在电脑左上角和手机工作台核对运行版本。[查看电脑控制台示例](docs/assets/desktop-v4-admin.png)
 
-### 手机上如何接着电脑里的对话
+### 电脑端保持打开，手机在原会话追问
 
-旧版可能同时显示「可继续」和「原对话暂时无法接续」。桌面已经答完，仍可能占用原对话。新版会在发送前核验。若显示「原对话占用」，本次消息没有发出，请保留当前标签页和草稿。
+1. 电脑上给自己的手机开启「允许发送到电脑原会话」。首次配对时可勾选，已配对时在「已授权设备 → 项目权限」中设置。项目也要开启「桌面对话」。
+2. 手机上打开原对话，输入文字。普通发送若提示「原对话占用」，草稿还在。点输入框上方的 **发送到电脑原会话**，核对提示后确认。不用关闭桌面窗口，也不用创建分支。
+3. 看到「已交桌面」后，等电脑端接收。显示「桌面已收到」时，已在原记录中核对到该消息。等本轮结束后，可以继续用这个按钮追问。
 
-- **想保留同一条记录**，在电脑上关闭这条对话，等占用释放。手机刷新后核对最新消息，再点发送。关闭标签页后可能需要稍等。
-- **暂时不方便操作电脑**，点「带历史建分支并复制当前草稿」。确认后进入新对话，检查文字和附件，再点发送。新对话保留先前的上下文，和原对话共用项目文件，避免两边同时改同一文件。
-
-| 原对话占用，保留草稿 | 立即带历史建分支 | 释放后在原对话追问 |
+| 确认原稿 | 等待电脑接收 | 继续在原记录追问 |
 | :---: | :---: | :---: |
-| ![保留文字并显示带历史建分支按钮](docs/assets/phone-v4-occupied.png) | ![分支中包含先前问答和本次追问](docs/assets/phone-v4-branch.png) | ![回到原对话后继续，分支单独保存](docs/assets/phone-v4-resumed.png) |
+| ![电脑占用时可直接发送原稿](docs/assets/phone-v41-offer.png) | ![已交桌面，等待接收](docs/assets/phone-v41-queued.png) | ![两次追问留在同一条会话](docs/assets/phone-v41-again.png) |
 
-上图使用已安装的 V4.0、隔离的本机 Codex、手机尺寸的 WebKit 和模拟回答。示例先在分支追问，再回到原对话发送另一条消息。两种做法任选一种即可。
-
-[配对、断线和回执异常的处理方法](docs/QUICKSTART.md)
+上图使用手机尺寸 WebKit 和合成对话。原会话投递只支持纯文字，沿用桌面模型、权限和审批。桌面权限可能更大，请只给本人可信设备开启。消息提交后无法从手机撤回。若电脑休眠、会话卸载或等待批准，处理可能延迟。回执未明时请勿重复发送。[使用条件与排查](docs/QUICKSTART.md)
 
 ## 在手机上继续一个项目
 
@@ -78,6 +75,7 @@ V4.0 已通过 [Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/a
 
 | 场景 | 可以做什么 |
 | --- | --- |
+| **电脑答完仍占用原会话** | 单独授权后，手机点「发送到电脑原会话」。使用桌面模型、权限与审批，可留在原记录继续。 |
 | **电脑答完且已释放写入权** | 手机点「继续电脑上的对话」，从已授权项目中选标题，沿用原线程 ID、上下文和工作目录继续。 |
 | **任务由随行Codex发起** | 手机和电脑管理页能看进度、补充指令、处理本次审批、单独停止任务。 |
 | **桌面版仍在执行** | 可以查看已保存的消息。当前步骤和审批仍在桌面处理。等本轮结束后刷新手机，再继续。 |
@@ -87,7 +85,7 @@ V4.0 已通过 [Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/a
 
 | 方式 | 适合谁 | 从哪里开始 |
 | --- | --- | --- |
-| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi) |
+| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi) |
 | **手机浏览器** | 临时离开电脑，想继续原有工作 | 管理页开启手机访问，生成配对码，扫码核对 |
 | **iPhone 主屏幕** | 想像打开 App 一样使用 | 先添加主屏幕图标，再从图标输入 12 位配对码 |
 | **源码运行** | 想修改功能或参与开发 | [源码启动说明](docs/QUICKSTART.md) · [贡献指南](CONTRIBUTING.md) |
@@ -113,7 +111,7 @@ V4.0 已通过 [Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/a
 
 ## 快速开始
 
-1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
+1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
 2. 点击「从 Codex 批量添加」，勾选需要的目录。也可手动添加文件夹，按需开启「桌面对话」。
 3. 阅读中转说明，确认后点「开启手机访问」和「生成配对码」。手机扫码后核对两端的 4 位数字，再在电脑上选择项目并允许连接。
 4. 手机上点「继续电脑上的对话」。电脑需要保持开机、联网且不休眠。

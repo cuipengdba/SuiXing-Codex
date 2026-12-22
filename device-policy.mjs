@@ -10,14 +10,16 @@ function contains(parent,child){
 // Do not attach preview content to a device record. Pairing.info() exposes
 // those records to the admin UI. Changing a grant invalidates even A → B → A.
 const previews=new WeakMap();
-const rootSignature=d=>JSON.stringify([d?.scopeVersion||0,d?.readOnly===true,d?.roots??null]);
-export function assignRoots(d,ids,spaces,readOnly=d?.readOnly??false,expected){
+const rootSignature=d=>JSON.stringify([d?.scopeVersion||0,d?.readOnly===true,d?.desktopRelay===true,d?.roots??null]);
+export function assignRoots(d,ids,spaces,readOnly=d?.readOnly??false,expected,desktopRelay=false){
   const known=new Set(spaces.list().map(r=>r.id));
   if(!d||!Array.isArray(ids)||ids.some(id=>!known.has(id)))fault('请重新选择当前项目。',400);
-  if(typeof readOnly!=='boolean')fault('设备权限无效。',400);
+  if(typeof readOnly!=='boolean'||typeof desktopRelay!=='boolean'||(readOnly&&desktopRelay))fault('设备权限无效。',400);
   if(expected!==undefined&&expected!==(d.scopeVersion||0))fault('权限已变化，请重新打开设备设置。',409);
   d.roots=[...new Set(ids)];
   d.readOnly=readOnly;
+  // An old panel cannot carry a relay grant over to a different set of roots.
+  d.desktopRelay=desktopRelay;
   d.scopeVersion=(d.scopeVersion||0)+1;
   previews.delete(d);
   return d.roots;
@@ -28,6 +30,7 @@ export class DevicePolicy{
     this.spaces=spaces;this.jobs=jobs;this.device=device;this.pc=pc;
     this.before=rootSignature(device);
     this.readOnly=!pc&&device?.readOnly===true;
+    this.desktopRelay=pc||(!this.readOnly&&!device?.pending&&device?.desktopRelay===true);
     if(this.readOnly){
       const generation=jobs.catalog?.generation;
       let cache=previews.get(device);
@@ -49,6 +52,9 @@ export class DevicePolicy{
   }
   current(){return this.pc||!!this.device&&!this.device.pending&&this.before===rootSignature(this.device)}
   can(t){return this.current()&&!!t&&this.allowed.has(t.rootId)}
+  canRelay(t){
+    return this.desktopRelay&&this.can(t)&&this.roots.some(r=>r.id===t.rootId&&r.desktop===true);
+  }
   root(rootId='default'){
     if(!this.current()||!this.allowed.has(rootId))denied();
     return rootId;
@@ -82,7 +88,8 @@ export class DevicePolicy{
     const threads=obj.threads.filter(t=>this.can(t));
     const visible=new Set(threads.map(t=>t.id));
     const activeIds=(obj.activeIds||[]).filter(id=>visible.has(id));
-    return {...obj,readOnly:this.readOnly,...(Array.isArray(obj.queue)?{queue:this.queue(obj.queue)}:{}),
+    return {...obj,readOnly:this.readOnly,desktopRelay:this.desktopRelay&&this.current(),
+      ...(Array.isArray(obj.queue)?{queue:this.queue(obj.queue)}:{}),
       workspace:this.workspace(),roots:obj.roots.filter(r=>this.allowed.has(r.id)&&this.current()),
       threads,activeIds,activeId:activeIds[0]||null};
   }

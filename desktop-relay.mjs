@@ -1,0 +1,139 @@
+import {randomUUID} from 'node:crypto';
+import {fault} from './jobs.mjs';
+import {Receipts} from './receipts.mjs';
+
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const stale=()=>fault('原会话状态已变化，请刷新并核对最新消息。',409);
+const uncertain=()=>fault('尚未核对到电脑端回执。请保留草稿，先检查原会话，勿重复发送。',503);
+const unsupported=()=>fault('这台电脑的 Codex 不支持原会话队列，请先更新电脑上的 Codex。',501);
+
+// The desktop remains the writer. This path never resumes a session, changes
+// its settings, takes over approvals, or starts another turn on a timeout.
+export class DesktopRelay{
+  constructor(jobs,file){
+    this.jobs=jobs;
+    this.log=new Receipts(file);
+    this.active=new Map();
+    this.tracked=new WeakMap();
+  }
+  close(owner){
+    for(const op of this.active.values())if(!owner||op.owner===owner){
+      op.cancelled=true;
+      op.worker?.close();
+    }
+  }
+  observe(t,clientIds){
+    const row=this.tracked.get(t);
+    if(!row||row.received||row.account!==t.accountKey||row.remote!==t.remote)return;
+    if(clientIds?.includes(row.clientId)){
+      row.received=true;
+      t.writerBusy=false;
+      t.lastError=null;t.errorHead=null;
+      t.status='idle';
+    }
+  }
+  blocked(t){
+    const row=this.tracked.get(t);
+    return this.active.has(t.id)||!!(row&&!row.received);
+  }
+  delivery(t,owner,requestId){
+    const row=this.tracked.get(t);
+    if(!row||row.owner!==owner||row.account!==this.jobs.bridge.accountKey||
+      row.remote!==t.remote||requestId&&requestId!==row.requestId)return;
+    if(row.received)return 'received';
+    if(!row.accepted||Date.now()-row.at>90000)return 'unknown';
+    return 'queued';
+  }
+  visible(id,allowed){
+    const t=this.jobs.threads.find(t=>t.id===id);
+    return !!t&&this.jobs.visible(t)&&allowed(t);
+  }
+  receipt(requestId,owner,allowed){
+    const r=this.log.read(requestId,owner,this.jobs.bridge.accountKey,id=>this.visible(id,allowed));
+    if(r.status==='unknown'){
+      // A queue RPC may have arrived even though the response was lost.
+      // Recover only on the same device after an exact match in saved history.
+      const t=this.jobs.threads.find(row=>this.delivery(row,owner,requestId)==='received');
+      if(t&&this.jobs.visible(t)&&allowed(t))return {requestId,id:t.id,status:'accepted',delivery:'received'};
+    }
+    if(r.status!=='accepted')return r;
+    const t=this.jobs.find(r.id);
+    return {...r,delivery:this.delivery(t,owner,requestId)||'unknown'};
+  }
+  async send(input,owner,allowed,queue){
+    const {id,text,revision,requestId}=input;
+    if(!owner||typeof id!=='string'||typeof text!=='string'||!text.trim()||text.length>16000||
+       typeof revision!=='string'||!revision||typeof requestId!=='string'||!uuid.test(requestId)||
+       Object.keys(input).some(k=>!['id','text','revision','requestId'].includes(k)))
+      fault('仅支持向原会话提交 1 至 16000 个字符的纯文字。');
+    const j=this.jobs,t=j.find(id),account=j.bridge.accountKey;
+    if(t.source!=='desktop'||!uuid.test(t.remote)||id!=='desk-'+t.remote||
+       !account||account!==t.accountKey||!allowed(t))fault('无法向这个项目的原会话发送。',403);
+    const {remote,rootId,dir,workspace}=t;
+    const expected={generation:j.catalog.generation,id:t.lastId,key:t.headKey};
+    const authorized=()=>account===j.bridge.accountKey&&allowed(t)&&expected.generation===j.catalog.generation&&j.catalog.current();
+    const r=await this.log.send(input,owner,account,key=>authorized()&&this.visible(key,allowed),async reserve=>{
+      if(this.blocked(t)||this.active.size>=j.limit)fault('已有投递等待确认，请先查看原会话。',409);
+      const op={owner};
+      const guard=()=>{
+        if(op.cancelled||!authorized()||account!==t.accountKey||t.rootId!==rootId||
+           t.dir!==dir||t.workspace!==workspace||t.remote!==remote||j.find(id)!==t||
+           !j.spaces.list().some(r=>r.id===rootId&&r.desktop))fault('账户或项目授权已变化。',403);
+        if((!t.writerBusy&&this.delivery(t,owner)!=='received')||!expected.id||!expected.key||!t.checked||t.seenGeneration!==expected.generation||
+           t.revision!==revision||t.headKey!==expected.key||t.lastId!==expected.id||t.desktopBusy||
+           t.syncing||j.catalog.blocked(remote)||j.active.has(id)||j.forks.active.has(id)||
+           ['running','approval'].includes(t.status)||queue?.pendingFor(id))stale();
+        if(j.failedSave)fault('目前无法保存回执，请稍后再试。',503);
+        if(op.worker&&(!op.worker.ready||op.worker.accountKey!==account))fault('无法核对桌面账户。',409);
+      };
+      this.active.set(id,op);
+      try{
+        guard();
+        const worker=op.worker=j.create(workspace);
+        // Only this short-lived client opts into the experimental queue API.
+        worker.queueApi=true;
+        worker.on('request',m=>worker.reject(m.id));
+        await worker.connect();
+        guard();
+        let pending;
+        try{pending=await worker.call('thread/queue/list',{threadId:remote,limit:1})}
+        catch(e){
+          if(e?.rpcCode===-32601||e?.rpcCode===-32602)unsupported();
+          fault('无法核对电脑原会话队列，本次没有发送。',409);
+        }
+        guard();
+        if(!Array.isArray(pending?.data)||pending.data.length||pending.nextCursor)
+          fault('原会话队列中可能还有消息，请等待处理并刷新。',409);
+        await j.verifyHead(t,expected);
+        guard();
+        const row={requestId,owner,remote,account,clientId:randomUUID(),at:Date.now()};
+        // Reserve before the only write. Never equate disappearance from the
+        // native queue with delivery. Only a userMessage matching clientId counts.
+        reserve(id);
+        this.tracked.set(t,row);
+        t.checked=0;t.revision=randomUUID();
+        t.messages=t.messages.filter(m=>m!==t.lastError);
+        t.lastError=null;t.errorHead=null;t.status='idle';t.writerBusy=false;
+        try{
+          const result=await worker.call('thread/queue/add',{threadId:remote,clientUserMessageId:row.clientId,
+            input:[{type:'text',text:text.trim(),text_elements:[]}]});
+          const sent=result?.queuedSubmission;
+          if(!sent?.id||typeof sent.id!=='string'||sent.clientUserMessageId!==row.clientId)uncertain();
+          row.accepted=true;
+          return {id};
+        }catch(e){
+          if(e?.rpcCode===-32601||e?.rpcCode===-32602){
+            this.tracked.delete(t);t.writerBusy=true;
+            unsupported();
+          }
+          uncertain();
+        }
+      }finally{
+        op.worker?.close();
+        this.active.delete(id);
+      }
+    });
+    if(!authorized())fault('设备授权已变化，请检查电脑原会话。',403);
+    return {...r,delivery:this.delivery(t,owner,requestId)||'unknown'};
+  }
+}

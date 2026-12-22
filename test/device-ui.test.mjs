@@ -4,11 +4,12 @@ import {mockPage,settle} from './mobile-page.mjs';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-test('电脑确认配对和编辑权限分别提交只读选择，重新打开不会沿用上一台设备的选择',async()=>{
+function adminPermissions(){
   const html=readFileSync(new URL('../admin-v2/index.html',import.meta.url),'utf8');
   const code=readFileSync(new URL('../admin-v2/admin.js',import.meta.url),'utf8');
   const node=()=>({
     items:[],append(...items){this.items.push(...items)},replaceChildren(...items){this.items=items},
+    addEventListener(name,fn){this['on'+name]=fn},
     showModal(){this.open=true},close(){this.open=false},
     querySelectorAll(){return this.items.map(row=>row.items[0]).filter(item=>item.checked)}
   });
@@ -17,18 +18,80 @@ test('电脑确认配对和编辑权限分别提交只读选择，重新打开�
   const ctx=vm.createContext({document:{createElement:node,getElementById:id=>ui[id]},requests,
     setInterval(){},setTimeout(){},clearTimeout(){},AbortController,fetch:()=>new Promise(()=>{})});
   vm.runInContext(code,ctx);
-  vm.runInContext("statusData={roots:[{id:'r'}]};post=(route,data)=>requests.push({route,data});chooseAccess({id:'new'},true)",ctx);
+  const run=script=>vm.runInContext(script,ctx);
+  run("statusData={roots:[{id:'r'}]};post=(route,data)=>requests.push({route,data})");
+  return {ui,requests,run};
+}
+
+test('电脑确认配对和编辑权限分别提交只读选择，重新打开不会沿用上一台设备的选择',async()=>{
+  const {ui,requests,run}=adminPermissions();
+  run("chooseAccess({id:'new'},true)");
   assert.equal(ui.viewOnly.checked,false);
   ui.viewOnly.checked=true;
   await ui.saveScope.onclick();
-  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['r'],readOnly:true}});
-  vm.runInContext("chooseAccess({id:'other',readOnly:false},false)",ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['r'],readOnly:true,desktopRelay:false}});
+  run("chooseAccess({id:'other',readOnly:false},false)");
   assert.equal(ui.viewOnly.checked,false);
-  vm.runInContext("chooseAccess({id:'new',readOnly:true,scopeVersion:3,roots:['r']},false)",ctx);
+  run("chooseAccess({id:'new',readOnly:true,scopeVersion:3,roots:['r']},false)");
   assert.equal(ui.viewOnly.checked,true);
   ui.viewOnly.checked=false;
   await ui.saveScope.onclick();
-  assert.deepEqual(JSON.parse(JSON.stringify(requests[1])),{route:'scope',data:{id:'new',allow:true,roots:['r'],readOnly:false,scopeVersion:3}});
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[1])),{route:'scope',data:{id:'new',allow:true,roots:['r'],readOnly:false,desktopRelay:false,scopeVersion:3}});
+});
+
+test('原会话发送要求电脑单独勾选，配对申请和上次编辑都不能预先授权',async()=>{
+  const {ui,requests,run}=adminPermissions();
+  run("chooseAccess({id:'new',desktopRelay:true},true)");
+  assert.equal(ui.desktopRelay.checked,false);
+  assert.equal(ui.desktopRelay.disabled,false);
+  ui.desktopRelay.checked=true;
+  await ui.saveScope.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['r'],readOnly:false,desktopRelay:true}});
+  run("chooseAccess({id:'old'},false)");
+  assert.equal(ui.desktopRelay.checked,false);
+  ui.desktopRelay.checked=true;
+  ui.cancelScope.onclick();
+  run("chooseAccess({id:'another'},true)");
+  assert.equal(ui.desktopRelay.checked,false);
+  assert.equal(requests.length,1);
+});
+
+test('只读设备不能启用原会话发送，切换到只读后原授权不会自行恢复',async()=>{
+  const {ui,requests,run}=adminPermissions();
+  run("chooseAccess({id:'x',readOnly:true,desktopRelay:true},false)");
+  assert.equal(ui.desktopRelay.disabled,true);
+  assert.equal(ui.desktopRelay.checked,false);
+  ui.viewOnly.checked=false;ui.viewOnly.onchange();
+  assert.equal(ui.desktopRelay.disabled,false);
+  assert.equal(ui.desktopRelay.checked,false);
+  ui.desktopRelay.checked=true;
+  ui.viewOnly.checked=true;ui.viewOnly.onchange();
+  assert.equal(ui.desktopRelay.disabled,true);
+  assert.equal(ui.desktopRelay.checked,false);
+  ui.desktopRelay.checked=true;
+  await ui.saveScope.onclick();
+  assert.equal(requests[0].data.desktopRelay,false);
+});
+
+test('已授权设备显示原会话发送权限，支持重新授权和单独撤回',async()=>{
+  const {ui,requests,run}=adminPermissions();
+  const access=()=>ui.devices.items[0].items[0].items[2].items;
+  run("drawDevices([{id:'x',scopeVersion:7,roots:['r']}])");
+  assert.match(access()[1].textContent,/未开启/);
+  access()[0].onclick();
+  ui.desktopRelay.checked=true;
+  await ui.saveScope.onclick();
+  run("drawDevices([{id:'x',scopeVersion:8,roots:['r'],desktopRelay:true}])");
+  assert.match(access()[1].textContent,/已开启/);
+  access()[0].onclick();
+  assert.equal(ui.desktopRelay.checked,true);
+  ui.desktopRelay.checked=false;
+  await ui.saveScope.onclick();
+  for(const [index,desktopRelay] of [true,false].entries()){
+    assert.deepEqual(JSON.parse(JSON.stringify(requests[index])),{route:'scope',data:{id:'x',allow:true,roots:['r'],readOnly:false,desktopRelay,scopeVersion:7+index}});
+  }
+  run("drawDevices([{id:'x',scopeVersion:8,roots:['r'],desktopRelay:false}])");
+  assert.match(access()[1].textContent,/未开启/);
 });
 
 test('只读设备可查看对话和浏览文件，不能发送、审批、排队或上传',async()=>{

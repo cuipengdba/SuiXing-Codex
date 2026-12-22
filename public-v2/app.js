@@ -190,6 +190,8 @@ function restoreDrafts(s) {
     if (d.id !== null && (!t || t.rootId !== d.rootId || (t.dir || '') !== d.dir)) continue;
     if (d.pending && (!d.pending.body?.requestId || d.pending.body.id !== d.id ||
         d.pending.body.text !== d.text.trim())) continue;
+    if (d.pending?.relay && (s.readOnly || !t || t.source !== 'desktop' ||
+        d.pending.body.draftScope !== scope || typeof d.pending.body.requestId !== 'string')) continue;
     if (!t || s.readOnly || typeof d.forkRequest !== 'string' || !/^[a-z0-9_-]{16,96}$/i.test(d.forkRequest)) delete d.forkRequest;
     drafts.set(d.id,{...d,posting:false,checking:false,forking:false});
   }
@@ -915,6 +917,30 @@ function clearThread() {
   scrollPane.scrollTop = 0;
   if (drafts.has(selected)) renderAttachments();
 }
+function relayWaiting(thread,d) {
+  return !!d?.pending?.relay || d?.relayQueued || ['queued','unknown'].includes(thread?.control?.desktopDelivery);
+}
+function relayAvailable(d) {
+  return mode==='chat' && !first && !!selected && current?.id===selected && current.source==='desktop' &&
+    (current.control?.writerBusy===true || (current.control?.desktopDelivery==='received' && !d?.files?.length)) &&
+    current.control.mode==='ready' && current.control.canSend===true &&
+    !current.approval && !current.question && !isReadOnly(current) && !running() && !relayWaiting(current,d) &&
+    snapshot.desktopRelay===true && !!scope && snapshot.draftScope===scope && !!current.revision &&
+    !!d?.rootId && current.rootId===d.rootId && (current.dir||'')===d.dir && byThread(selected)?.rootId===d.rootId &&
+    !!rootById(d.rootId) && rootById(d.rootId).desktop!==false;
+}
+function relayBlock(d) {
+  if (!online || !snapshot.ready) return '请等待电脑重新连接。';
+  if (!globalThis.crypto?.randomUUID) return '请使用支持生成请求编号的浏览器。';
+  if (d.posting || d.pending || d.checking || d.forking || d.forkRequest) return '请先核对上一次提交的结果。';
+  if (d.files.length) return '直发只支持文字，请先移除附件。';
+  if (voice?.state().listening || slashQuery()!==null) return '请先完成当前输入。';
+  if (snapshot.queue?.some(row=>row.threadId===selected && ['running','waiting','paused'].includes(row.status)))
+    return '请先在队列中处理这条对话的任务。';
+  if (!d.text.trim() || $('prompt').value!==d.text) return '输入文字，交给电脑在原会话中处理。';
+  if (d.text.trim().length>16000) return '请将消息缩短到 16000 字符以内。';
+  return '';
+}
 function controls() {
   if (mode !== 'chat') return;
   const thread = threadState(), tasks = active(), isRunning = running();
@@ -960,18 +986,33 @@ function controls() {
   $('returnTask').classList.toggle('pending',!!pending);
   write('returnTask',pending ? '有其他任务需要确认，点此查看' : '另有 ' + other.length + ' 个任务进行中 · 查看');
   const waitingDraft = d.waiting && !!d.text && !locked && control?.mode === 'ready';
-  const occupied=!!control?.writerBusy&&!viewer&&!locked;
+  const previousDelivery=control?.desktopDelivery;
+  const delivery=desktop&&!viewer && (d.pending?.relay?'unknown':d.relayQueued?'queued':
+    previousDelivery==='received'&&(control.writerBusy||locked)?null:previousDelivery);
+  const waitingRelay=relayWaiting(thread,d);
+  const occupied=!!control?.writerBusy&&!viewer&&!locked&&!waitingRelay;
+  const direct=relayAvailable(d), reason=direct?relayBlock(d):'';
   visible('handoff',desktop || locked || isRunning || waitingDraft || occupied);
+  visible('desktopRelaySend',direct);
+  $('desktopRelaySend').disabled=!direct||!!reason;
   visible('continueBranch',occupied);
   $('continueBranch').disabled=!occupied||!!forkBlock(d);
   write('continueBranch',d.forkRequest?'核对分支回执':'带历史建分支并复制当前草稿');
   $('handoff').classList.toggle('locked',locked);
-  write('controlBadge',viewer ? '只读' : occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中'));
-  write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' : occupied ? control.note : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
+  const relayLabel=delivery==='queued'?'已交桌面':delivery==='unknown'?'待核对':delivery==='received'?'桌面已收到':'';
+  write('controlBadge',viewer ? '只读' : relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
+  write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' :
+    delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
+    delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
+    direct ? reason || (delivery==='received'?'可继续发到电脑原会话，沿用桌面设置。':'可以直接在原会话继续，沿用电脑端的模型与权限。') :
+    occupied && desktop && snapshot.desktopRelay===false?'可在电脑「已授权设备 → 项目权限」开启「允许发送到电脑原会话」。' :
+    delivery==='received'?'已收到上次消息，请在原会话查看最新进度。' :
+    occupied ? control.note : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
     control?.note || (locked ? '可以写草稿，请等待本轮结束。' : '正在核对任务状态。'));
   visible('reload',locked);
   visible('progress',!!current);
-  const step = !online ? '正在重连，显示上次进度' : thread?.progress ||
+  const step = !online ? '正在重连，显示上次进度' :
+    delivery==='queued' ? '等待电脑接收' : delivery==='unknown' ? '原会话回执待核对' : thread?.progress ||
     (thread?.approval ? '等待你的确认' : locked ? '电脑上的任务尚未结束' : isRunning ? '电脑正在处理' : '已载入最近的消息');
   write('step',step);
   const stamp = thread?.syncedAt || lastSync;
@@ -979,19 +1020,19 @@ function controls() {
   write('synced',clock ? clock + ' 同步' : '刷新');
   visible('receipt',!!d.pending && !d.posting);
   if (d.pending) {
-    const missing = d.pending.status === 'missing';
+    const missing = !d.pending.relay && d.pending.status === 'missing';
     const uncertain = d.pending.status === 'unknown';
-    write('receiptText',uncertain ? '执行结果待核对，请查看最近对话，勿重复发送。' :
+    write('receiptText',d.pending.relay ? '草稿已保留，仅查询原会话回执。' : uncertain ? '执行结果待核对，请查看最近对话，勿重复发送。' :
       missing ? '电脑尚未返回回执。重试会沿用同一请求编号。' : '正在核对回执，未自动重发。');
     visible('retrySend',missing);
-    visible('clearPending',uncertain || missing);
+    visible('clearPending',!d.pending.relay && (uncertain || missing));
     visible('checkReceipt',!missing);
     $('checkReceipt').disabled = d.checking;
     $('retrySend').disabled = !available || control?.canSend === false || d.checking || limit || !root;
   }
   visible('stop',isRunning && !locked && control?.canStop === true);
   const listening = !!voice?.state().listening;
-  $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || hasUploads || failedUploads || !root ||
+  $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || waitingRelay || hasUploads || failedUploads || !root ||
     !$('prompt').value.trim() || !!thread?.approval;
   $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
   const choices = allowedResponses();
@@ -1033,11 +1074,11 @@ function controls() {
 $('reload').onclick = $('syncNow').onclick = $('checkReceipt').onclick = refresh;
 $('retrySend').onclick = () => {
   const d = draft();
-  if (d.pending?.status === 'missing' && !$('retrySend').disabled) postTask('send',d.pending.body);
+  if (!d.pending?.relay && d.pending?.status === 'missing' && !$('retrySend').disabled) postTask('send',d.pending.body);
 };
 $('clearPending').onclick = () => {
   const d = draft();
-  if (d.posting || !d.pending || !confirm('清除本页待核对的草稿？此操作不会取消电脑上已收到的任务。')) return;
+  if (d.posting || !d.pending || d.pending.relay || !confirm('清除本页待核对的草稿？此操作不会取消电脑上已收到的任务。')) return;
   delete d.pending; d.text = ''; d.files = [];
   setDraft(''); renderAttachments(); saveDrafts(); controls(); refresh();
 };
@@ -1720,6 +1761,7 @@ $('boardRefresh').onclick = refresh;
 $('taskBoard').addEventListener('close',() => { if (!$('taskBoard').open) clearBoard(); });
 const changingQueue = new Set();
 function queueReason() {
+  if (relayWaiting(current,drafts.get(selected))) return '请等电脑接收原会话消息后再排队。';
   if (slashQuery() !== null) return '请先选择或取消快捷命令。';
   if (snapshot.readOnly) return '只读设备不能提交或调整队列。';
   const d = drafts.get(selected);
@@ -2577,11 +2619,74 @@ function fail(err) {
   if (retries === 0) toast(err.message);
   retries++;
 }
+// Only the desktop can author a turn while it owns the conversation. Never
+// replay an uncertain handoff through /send, /queue or the desktop endpoint.
+function acceptDesktopReceipt(d,pending,result) {
+  const {id,requestId,text,draftScope}=pending.body;
+  if (d.pending!==pending || drafts.get(id)!==d || draftScope!==scope) return;
+  if (result?.requestId!==requestId || result.id!==id || result.status!=='accepted' ||
+      !['queued','received'].includes(result.delivery)) {
+    pending.status='unknown';
+    saveDrafts();
+    return;
+  }
+  delete d.pending;
+  d.relayQueued=result.delivery==='queued';
+  if (d.text.trim()===text && !d.files.length) {
+    d.text=''; d.waiting=false;
+    if (selected===id && $('prompt').value.trim()===text) setDraft('');
+  }
+  saveDrafts();
+  if (selected===id) toast(d.relayQueued?'已排入电脑原会话，等待接收。':'电脑已收到，请查看原会话进度。');
+}
+$('desktopRelaySend').onclick=async()=>{
+  const from=selected, d=drafts.get(from), stamp=screen;
+  if (!relayAvailable(d) || relayBlock(d)) return;
+  const revision=current.revision, text=d.text.trim(), draftScope=scope;
+  const valid=()=>mode==='chat' && stamp===screen && drafts.get(from)===d && scope===draftScope && !snapshot.readOnly;
+  if (!confirm('发送到电脑原会话？\n\n沿用桌面端的模型、权限和审批设置，权限可能比手机端更大。只发送文字，可能需要等待桌面接收或审批。入队后无法从手机撤回。')) return;
+  if (!valid() || selected!==from || !relayAvailable(d) || relayBlock(d) || current.revision!==revision || d.text.trim()!==text) return;
+  const body={id:from,revision,text,requestId:crypto.randomUUID(),draftScope};
+  const pending=d.pending={relay:true,body,status:'pending',time:Date.now()};
+  d.posting=true;
+  if (phone) $('prompt').blur();
+  saveDrafts(); controls();
+  try {
+    const result=await api('desktop-relay',body);
+    if (valid()) acceptDesktopReceipt(d,pending,result);
+  } catch (err) {
+    if (!valid() || d.pending!==pending) return;
+    if (err.status===501 || (err.status>=400 && err.status<500 && ![408,429].includes(err.status))) {
+      delete d.pending;
+      if (selected===from || err.status===401) notifyError(err);
+    } else pending.status='unknown';
+  } finally {
+    d.posting=false;
+    if (valid()) {
+      saveDrafts();
+      if (selected===from) { controls(); refresh(); }
+    }
+  }
+};
 async function reconcile(req) {
   if (snapshot.readOnly) return;
   const from = selected, d = drafts.get(from), pending = d?.pending;
   if (!pending || d.posting || d.checking) return;
   const {requestId} = pending.body;
+  if (pending.relay) {
+    if (!scope || pending.body.draftScope!==scope || snapshot.desktopRelay!==true) return;
+    d.checking=true;
+    try {
+      const result=await api('desktop-relay?'+params({requestId}));
+      if (ticket===req && selected===from) acceptDesktopReceipt(d,pending,result);
+    } catch (err) {
+      // An unavailable receipt is not a missing conversation. Keep the
+      // draft locked and continue refreshing the authorized history.
+      if (err.status===401) throw err;
+      if (ticket===req && d.pending===pending) { pending.status='unknown'; saveDrafts(); }
+    } finally { d.checking=false; }
+    return;
+  }
   if (pending.queue) {
     const row = snapshot.queue?.find(r => r.requestId === requestId);
     if (row) {
@@ -2708,6 +2813,7 @@ async function refresh() {
         cancelTransfers(d); drafts.delete(selected); setDraft(''); renderAttachments(); saveDrafts();
         toast('工作目录已变更，原草稿已清空。');
       }
+      if (d?.relayQueued && t.id===selected && t.control?.desktopDelivery) delete d.relayQueued;
       renderThread(t);
     }
     lastSync = Date.now();
@@ -2723,7 +2829,7 @@ async function refresh() {
     if (ticket === req && mode === 'chat') {
       controls();
       const delay = retries ? Math.min(retries * 2600,12000) :
-        (running() || (isReadOnly(current) && !snapshot.readOnly) || current?.desktopBusy || active().length || drafts.get(selected)?.pending || !snapshot.ready ||
+        (running() || (isReadOnly(current) && !snapshot.readOnly) || current?.desktopBusy || active().length || drafts.get(selected)?.pending || relayWaiting(current,drafts.get(selected)) || !snapshot.ready ||
           snapshot.queue?.some(row => ['waiting','running'].includes(row.status))) ? 1800 : 7000;
       timer = setTimeout(refresh,document.hidden ? 25000 : delay);
     }
@@ -3260,6 +3366,7 @@ async function uploadFiles(files) {
 let forkNavigation = 0;
 function forkBlock(d) {
   if (!d || !online || first || snapshot.ready === false) return '请等电脑重新连接。';
+  if (relayWaiting(current,d)) return '请等电脑接收原会话消息后再创建分支。';
   if (d.forking) return '请等待电脑返回分支结果。';
   if (d.forkRequest) return '';
   if (!globalThis.crypto?.randomUUID) return '浏览器无法生成分支请求编号。';

@@ -738,3 +738,110 @@ test('parallel plans require new, non-nested and available workspace roots; each
   assert.equal((await jobs.send(body,'phone')).id,a.id);
   assert.equal(workers.length,2);
 });
+
+// Queue requests originate from an explicitly authorized HTTP route. All
+// app-server calls in this fixture are local fakes, including the desktop.
+async function desktopFixture(t){
+  const rpc=[],control={pending:[],writes:0};
+  const f=await fixture(t,{onConnect(worker){
+    worker.call=async(method,params)=>{
+      rpc.push({method,params});
+      if(method==='thread/resume')throw Object.assign(Error('already has an active writer'),{rpcCode:-32600});
+      assert.equal(worker.queueApi,true);
+      if(method==='thread/queue/list'){
+        await control.onList?.();
+        return {data:control.pending};
+      }
+      if(method==='thread/queue/add'){
+        ++control.writes;control.sent=params;
+        if(control.onAdd)return control.onAdd(params);
+        return {queuedSubmission:{id:randomUUID(),clientUserMessageId:params.clientUserMessageId}};
+      }
+      throw Error('Unexpected desktop action');
+    };
+  }});
+  await f.open();
+  const from='origin-phone';
+  await assert.rejects(f.jobs.send({id:f.id,text:'草稿',model:'demo',requestId:randomUUID()},from),status(423));
+  const view=await f.jobs.get(f.id,from);
+  const v={id:f.id,requestId:randomUUID(),text:'保留这条追问',revision:view.revision};
+  const send=(body=v,owner=from,allowed=()=>true,queue)=>f.jobs.relay.send(body,owner,allowed,queue);
+  const seen=async(clientId=control.sent.clientUserMessageId)=>{
+    f.head.id=randomUUID();
+    f.head.items=[{type:'userMessage',content:[{type:'text',text:v.text}],clientId}];
+    f.jobs.find(f.id).checked=0;
+    return f.jobs.get(f.id,from);
+  };
+  return {...f,rpc,control,v,send,seen,from};
+}
+test('desktop relay issues one queue write, verifies the matching message and continues in the same conversation',async t=>{
+  const {jobs,id,rpc,control,v,send,seen,remote,storage,from}=await desktopFixture(t);
+  const [a,b]=await Promise.all([send(),send()]);
+  assert.equal(a.id,id);assert.equal(a.delivery,'queued');assert.equal(b.replayed,true);
+  assert.deepEqual(rpc.map(x=>x.method),['thread/resume','thread/queue/list','thread/queue/add']);
+  assert.equal(control.sent.threadId,remote);
+  assert.deepEqual(Object.keys(control.sent).sort(),['clientUserMessageId','input','threadId']);
+  assert.deepEqual(control.sent.input,[{type:'text',text:v.text,text_elements:[]}]);
+  const pending=await jobs.get(id,from);
+  assert(!pending.control.canSend);assert.equal(pending.control.desktopDelivery,'queued');
+  assert(!pending.messages.some(m=>m.role==='error'));
+  assert.equal((await jobs.get(id,'other')).control.desktopDelivery,undefined);
+  assert.equal(jobs.relay.receipt(v.requestId,from,()=>true).delivery,'queued');
+  assert.throws(()=>jobs.relay.receipt(v.requestId,'other',()=>true),status(404));
+  await assert.rejects(send({...v,requestId:randomUUID()}),status(409));
+  await assert.rejects(jobs.send({id,text:v.text,requestId:randomUUID()},from),status(409));
+  const unrelated=await seen(randomUUID());
+  assert.equal(unrelated.control.desktopDelivery,'queued');
+  const received=await seen();
+  assert.equal(received.control.desktopDelivery,'received');
+  assert(received.control.canSend);
+  assert.equal((await send()).delivery,'received');
+  const next={...v,requestId:randomUUID(),revision:received.revision,text:'新的追问'};
+  await assert.rejects(send(next,'other'),status(409));
+  await send(next);
+  assert.equal(control.writes,2);assert.equal(control.sent.threadId,remote);
+  const log=fs.readFileSync(path.join(path.dirname(storage),'desktop-receipts.json'),'utf8');
+  assert(!log.includes(v.text)&&!log.includes(next.text)&&!log.includes(v.requestId));
+});
+test('desktop relay refuses attachments, changed settings, stale revision, missing scope and busy queues',async t=>{
+  const {send,v,control}=await desktopFixture(t);
+  for(const more of [{model:'demo'},{attachments:['a']},{text:' '},{requestId:'x'},{text:'A'.repeat(16001)}])
+    await assert.rejects(send({...v,...more}),status(400));
+  await assert.rejects(send({...v,revision:'stale'}),status(409));
+  await assert.rejects(send(v,'phone',()=>false),status(403));
+  await assert.rejects(send(v,'phone',()=>true,{pendingFor:()=>true}),status(409));
+  control.pending=[{}];await assert.rejects(send(),status(409));
+  assert.equal(control.writes,0);
+});
+test('desktop relay revalidates the device, model host, latest turn and desktop grant before writing',async t=>{
+  for(const change of ['device','account','head','root','revoke','unsupported']){
+    const {jobs,v,send,from,spaces,head,bridge,control}=await desktopFixture(t);
+    let allowed=true;
+    control.onList=()=>{
+      if(change==='device')allowed=false;
+      if(change==='account')bridge.accountKey='b'.repeat(64);
+      if(change==='head')head.id=randomUUID();
+      if(change==='root')spaces.share('default',false);
+      if(change==='revoke')jobs.revoke(from);
+      if(change==='unsupported')throw Object.assign(Error('method not supported'),{rpcCode:-32601});
+    };
+    await assert.rejects(send(v,from,()=>allowed),e=>[403,404,409,501].includes(e.httpStatus));
+    assert.equal(control.writes,0);assert.equal(jobs.relay.active.size,0);
+  }
+});
+test('lost desktop RPC receipt cannot trigger a second write and is recovered only on exact history evidence',async t=>{
+  for(const problem of ['lost','wrongId']){
+    const {jobs,v,send,seen,from,control}=await desktopFixture(t);
+    control.onAdd=()=>{
+      if(problem==='lost')throw Error('stdio lost');
+      return {queuedSubmission:{id:'a',clientUserMessageId:randomUUID()}};
+    };
+    await assert.rejects(send(),status(503));
+    await assert.rejects(send(),status(409));
+    await assert.rejects(send({...v,requestId:randomUUID()}),status(409));
+    const read=()=>jobs.relay.receipt(v.requestId,from,()=>true);
+    assert.equal(read().status,'unknown');await seen(randomUUID());assert.equal(read().status,'unknown');
+    await seen();assert.equal(read().delivery,'received');
+    assert.equal(control.writes,1);
+  }
+});

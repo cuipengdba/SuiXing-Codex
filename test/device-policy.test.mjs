@@ -66,6 +66,36 @@ test('scope changes invalidate in-flight requests and invalid selections never a
   assert.equal(new DevicePolicy(spaces,{},device).root('other'),'other');
 });
 
+test('desktop relay is opt-in, requires a writable grant and cannot extend nested project access',()=>{
+  const spaces={list:()=>[
+    {id:'default',path:path.resolve('demo'),desktop:true},
+    {id:'child',path:path.resolve('demo/private'),desktop:true},
+    {id:'local',path:path.resolve('demo-local'),desktop:false}
+  ]};
+  const d={id:'demo',roots:['default','local']};
+  const legacy=new DevicePolicy(spaces,{},d);
+  assert.equal(legacy.desktopRelay,false);
+  assignRoots(d,d.roots,spaces,false,0,true);
+  const phone=new DevicePolicy(spaces,{},d);
+  assert(!legacy.current());
+  assert(phone.desktopRelay);
+  assert(!phone.canRelay({rootId:'default'}));
+  assert(!phone.canRelay({rootId:'child'}));
+  assert(!phone.canRelay({rootId:'local'}));
+  assert.throws(()=>assignRoots(d,['child'],spaces,true,1,true),status(400));
+  assert.throws(()=>assignRoots(d,['child'],spaces,false,1,'yes'),status(400));
+  assert(phone.current());
+  assignRoots(d,['child'],spaces,false,1,true);
+  const granted=new DevicePolicy(spaces,{},d);
+  assert(granted.canRelay({rootId:'child'}));
+  const viewer=new DevicePolicy(spaces,{}, {...d,readOnly:true});
+  assert(!viewer.desktopRelay&&!viewer.canRelay({rootId:'child'}));
+  assert(new DevicePolicy(spaces,{},d,true).canRelay({rootId:'default'}));
+  assignRoots(d,['child'],spaces);
+  assert(!granted.canRelay({rootId:'child'}));
+  assert.equal(d.desktopRelay,false);
+});
+
 test('read-only previews are isolated from the device record, other devices, other generations and changed grants',()=>{
   const {device,spaces}=sample(['other']);
   const jobs={catalog:{generation:1}};

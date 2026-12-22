@@ -14,6 +14,7 @@ const pcCookie='sx_community_admin';
 const generation=new WeakMap();
 const uploadTimeout=5*60*1000;
 const downloadPaths=new Set(['/api/file','/api/download']);
+const relayFields=['id','revision','text','requestId','draftScope'];
 const allowed=new Map([
   ['/appearance.css','public-v2/appearance.css'],
   ['/transfer.js','public-v2/transfer.js'],['/transfer.css','public-v2/transfer.css'],
@@ -60,6 +61,7 @@ export function listener(services,pc){
   // The admin and the mobile listeners share a revocation counter.
   if(!generation.has(spaces))generation.set(spaces,{version:0,closing:false});
   const access=generation.get(spaces);
+  const busy=()=>access.closing||jobs.active.size||jobs.forks?.active.size||jobs.relay?.active?.size;
   const basic=()=>({ready:bridge.ready&&!jobs.failedSave,notice:jobs.failedSave?'电脑无法保存记录，正在重试。请检查磁盘空间。':bridge.notice,workspace:jobs.root,name:'我的 Windows 电脑'});
   async function route(req,res){
     const write=req.method==='POST';
@@ -120,7 +122,7 @@ export function listener(services,pc){
           pairs.clean();
           const device=pairs.records.get(v.id);
           if(!device?.pending)fault('配对请求已过期。',409);
-          if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces,v.readOnly);
+          if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces,v.readOnly,undefined,v.desktopRelay);
           pairs.decide(v.id,v.allow);
           audit.record(v.allow?'allow':'deny',device,device.roots?.length);break;
         }
@@ -128,9 +130,9 @@ export function listener(services,pc){
           pairs.clean();
           const device=pairs.records.get(v.id);
           if(!device||device.pending)fault('该设备未配对。',409);
-          // Old control panels may change project lists, never the access mode.
-          if(v.readOnly!==undefined&&v.scopeVersion===undefined)fault('请刷新管理页后再调整权限。',409);
-          assignRoots(device,v.roots,spaces,v.readOnly,v.scopeVersion);
+          // Legacy project-only edits may not enable new access modes.
+          if((v.readOnly!==undefined||v.desktopRelay!==undefined)&&v.scopeVersion===undefined)fault('请刷新管理页后再调整权限。',409);
+          assignRoots(device,v.roots,spaces,v.readOnly,v.scopeVersion,v.desktopRelay);
           queue?.revoke(device.id);jobs.revoke?.(device.id);
           audit.record('scope',device,device.roots.length);break;
         }
@@ -148,7 +150,7 @@ export function listener(services,pc){
         case '/admin/root-add':
         case '/admin/root-share':
         case '/admin/root-remove': {
-          if(jobs.active.size||jobs.forks?.active.size||access.closing)fault('请等待任务结束后再修改工作区。',409);
+          if(busy())fault('请等待任务结束后再修改工作区。',409);
           let root;
           if(key==='/admin/root-add')root=spaces.add(v.path,v.desktop);
           else if(key==='/admin/root-share')root=spaces.share(v.id,v.desktop);
@@ -159,10 +161,10 @@ export function listener(services,pc){
           return json({ok:true,root});
         }
         case '/admin/backup':
-          if(access.closing||jobs.active.size||jobs.forks?.active.size||jobs.failedSave)fault('请等任务和保存完成后再备份。',409);
+          if(busy()||jobs.failedSave)fault('请等任务和保存完成后再备份。',409);
           return json(backup(path.dirname(services.ticket)));
         case '/admin/shutdown':
-          if(jobs.active.size||jobs.forks?.active.size||access.closing)fault('请等待任务结束后再关闭。',409);
+          if(busy())fault('请等待任务结束后再关闭。',409);
           access.closing=true;
           setTimeout(shutdown,180);break;
         default:fault('无此功能。',404);
@@ -197,9 +199,37 @@ export function listener(services,pc){
     const finish=async (promise,threadId)=>{const result=await promise;check();if(threadId)policy.thread(threadId);return json(result)};
     check();
     const currentScope=()=>bridge.ready?createHmac('sha256',secret)
-      .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly])).digest('hex'):null;
+      .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly,policy.desktopRelay])).digest('hex'):null;
     const query=url.searchParams;
     const rootId=query.get('rootId'),dir=query.get('dir')??'';
+    if(key==='/api/desktop-relay'){
+      if(!policy.desktopRelay)fault('请在电脑上为此设备勾选「允许发送到电脑原会话」。',403);
+      const scope=currentScope();
+      const allowed=t=>authorized()&&policy.canRelay(t)&&!!scope&&scope===currentScope();
+      const verify=id=>{
+        check();
+        if(!scope||scope!==currentScope())fault('账户或授权已变化，请刷新后重试。',403);
+        if(id!==undefined&&!policy.canRelay(policy.thread(id)))fault('请先在电脑上为该项目开启桌面对话。',403);
+      };
+      let result;
+      if(write){
+        const v=await body(req);
+        if(query.size||Object.keys(v).length!==relayFields.length||
+          relayFields.some(k=>typeof v[k]!=='string'||!v[k].trim()))fault('原会话发送参数无效。',400);
+        verify(v.id);
+        const {draftScope,...input}=v;
+        if(!equal(draftScope,scope))fault('项目授权已变化，请刷新后重新核对草稿。',403);
+        result=await jobs.relay.send(input,d.id,allowed,queue);
+        verify(v.id);
+      }else{
+        const requestId=query.get('requestId');
+        if(query.size!==1||!requestId?.trim())fault('发送编号无效。',400);
+        verify();
+        result=await jobs.relay.receipt(requestId,d.id,allowed);
+        verify(result.id);
+      }
+      return json(result);
+    }
     if(!write){
       const id=query.get('id'),cursor=query.get('cursor');
       switch(key){
