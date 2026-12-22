@@ -17,7 +17,7 @@ Quickly find projects, chats and actions on phones, with a persistent sidebar on
 
 [Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
 
-V3.0 passed [Safari on iPhone 14 Pro simulators (iOS 17.5 and 18.5)](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983277167), [Android 15 emulator WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983283149), [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983566127) and [V2.0 to V3.0 installation, upgrade, manual rollback and uninstall](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50984555341). Mobile tests used synthetic data. We have yet to test on physical devices or iOS 17.7.1.
+V4.0 passed [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993492822), [upgrade from V3.0 and manual rollback](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993909067), [Safari on an iPhone 14 Pro simulator running iOS 18.5](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992749455/job/157426940988), and [Android 15 emulator WebView tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992755989). Mobile tests used synthetic data. Physical devices and iOS 17.7.1 remain untested.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 
@@ -29,7 +29,12 @@ V3.0 passed [Safari on iPhone 14 Pro simulators (iOS 17.5 and 18.5)](https://git
 
 Use `/go` to find chats, projects and actions. Search source with `/search`, quote a line range or collect review comments. To try two approaches, prepare separate project directories. Each task can incur its own usage. Use `/compare` to inspect both results. Check the version in the [PC dashboard](docs/assets/desktop-v4-admin.png) or in the phone workspace.
 
-The desktop may retain the writer after completing a turn. If this blocks a send, the phone keeps your draft. Close the conversation at the original client and wait for it to release the writer before retrying. You can also confirm a fork with prior context. The fork has a new conversation ID and shares the project files.
+### Continue a desktop conversation from your phone
+
+The desktop can keep a conversation open for writing after it finishes a reply. If the phone reports that the conversation is still in use, your message has not been sent. Keep the tab open to retain the draft.
+
+- **To keep a single conversation**, close it on the desktop, wait for the desktop to release it, refresh on the phone and check the latest message before sending again.
+- **To continue while away from your computer**, choose the option to fork with history and copy the draft. Review the text and attachments before sending. The new conversation has its own ID and shares the project files. Avoid simultaneous edits to the same files.
 
 ## Pick up a project on your phone
 

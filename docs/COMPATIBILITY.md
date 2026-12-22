@@ -46,7 +46,17 @@
 
 [完整操作指南](MOBILE.md) · [十版路线图](../ROADMAP.md)
 
-## V3.0 测试记录
+## V4.0 测试记录
+
+V4.0 已通过 [Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993492822)、[V3.0 直升 V4.0 与手动回退](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993909067)、[iPhone 14 Pro 模拟器 Safari（iOS 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992749455/job/157426940988) 和 [Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992755989) 测试。手机测试使用合成数据，未实测 iOS 17.7.1 和实体手机。
+
+- 在 Windows 的 Node.js 22 和 24 上各通过 237 项测试。另通过 4 项构建测试，校验安装包中的 237 个文件。已比对 V3.1 到 V4.0 的 10 个标签与 30 个发布文件，并从公开地址重新下载 V4.0 的 3 个文件核对摘要。
+- 在独立 Windows 环境中安装 V3.0、直接升级 V4.0、卸载，再装回 V3.0 并卸载。逐步检查注册产品、启动器、桌面和开始菜单快捷方式以及保留的测试数据。另用隔离资料解包检查各中间版本和 V3.0 → V3.9 → V4.0。
+- 手机模拟器使用[与 V4.0 发行包一致的页面和测试代码](https://github.com/cuipengdba/SuiXing-Codex/compare/55d7384...v4.0.0)。模拟电脑持有原对话写入权，第一次发送返回 HTTP 423，检查草稿保留。模拟释放后手动重试，核对仍是原对话编号、原稿和更新后的进度。还检查版本号、指挥台、收件箱、时间线、代码搜索、按行引用、批量审阅、并行和对比入口。
+- 在隔离的 Windows 环境使用本机 Codex、两个独立的 App Server 进程和本地模拟模型，确认电脑答完后仍可能占用原对话。占用时可创建有历史的新分支并追问。释放后可沿用原编号继续，两边的新增消息各自保留。未向用户的真实对话发送测试消息。
+- 实体手机、iOS 17.7.1、麦克风和蓝牙中断、主屏幕模式、蜂窝网络切换还需真机验证。[iOS 17.5 补充测试](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50994874937) 单独列出，暂未计入通过范围。
+
+## V3.0 历史测试记录
 
 [iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983277167)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983283149)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983566127) 和 [V2.0 → V3.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50984555341) 均已通过。
 

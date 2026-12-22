@@ -20,7 +20,7 @@
 
 **[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V3.9.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
 
-V3.0 已完成验证。[iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983277167)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983283149)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983566127) 和 [V2.0 → V3.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50984555341) 均已通过。手机测试使用合成数据，未实测 iOS 17.7.1 和实体手机。
+V4.0 已通过 [Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993492822)、[V3.0 直升 V4.0 与手动回退](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50993909067)、[iPhone 14 Pro 模拟器 Safari（iOS 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992749455/job/157426940988) 和 [Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50992755989) 测试。手机测试使用合成数据，未实测 iOS 17.7.1 和实体手机。
 
 [项目授权与配对](docs/QUICKSTART.md) · [语音与隐私](SECURITY.md) · [版本记录](CHANGELOG.md)
 
@@ -37,7 +37,14 @@ V3.0 已完成验证。[iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](h
 - 用两个已获授权、互不嵌套的项目副本试不同方案。分别选择模型和推理强度，确认后独立提交，两项任务分别消耗额度。打开 `/compare` 对照回答和变更。
 - 在电脑左上角和手机工作台核对运行版本。[查看电脑控制台示例](docs/assets/desktop-v4-admin.png)
 
-**看到「原对话占用」怎么办？** 桌面这一轮答完后仍可能持有写入权。手机会保留这次未发送的草稿。需要同一条记录时，在原端关闭该会话，等占用释放后从手机手动重试。急需继续时可选择带历史建分支。分支有新的对话编号，共用项目文件。
+### 手机上如何接着电脑里的对话
+
+旧版可能同时显示「可继续」和「原对话暂时无法接续」。桌面已经答完，仍可能占用原对话。新版会在发送前核验。若显示「原对话占用」，本次消息没有发出，请保留当前标签页和草稿。
+
+- **想保留同一条记录**，在电脑上关闭这条对话，等占用释放。手机刷新后核对最新消息，再点发送。关闭标签页后可能需要稍等。
+- **暂时不方便操作电脑**，点「带历史建分支并复制当前草稿」。确认后进入新对话，检查文字和附件，再点发送。新对话保留先前的上下文，和原对话共用项目文件，避免两边同时改同一文件。
+
+[配对、断线和回执异常的处理方法](docs/QUICKSTART.md)
 
 ## 在手机上继续一个项目
 
