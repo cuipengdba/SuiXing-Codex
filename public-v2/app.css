@@ -147,6 +147,14 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 .file{border:1px solid var(--line);border-radius:15px;margin:10px 0;padding:14px;font-size:15px}
 .file .icon{color:var(--accent);width:20px}
 .file small{margin-left:auto;color:var(--muted);white-space:nowrap}
+#openQuestions{display:flex;width:100%;padding:14px 16px;margin:12px 0;background:var(--mint);border-radius:14px;color:var(--accent);align-items:center;justify-content:space-between;gap:6px;text-align:left;line-height:1.5}
+#openQuestions small{display:block;font-size:13px;margin-top:3px}
+#askFields fieldset{margin:16px 0 0;padding:0;border:0;min-width:0}
+#askFields legend{font-weight:600;max-width:100%;padding:0;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+#askFields button,#askFields textarea{display:block;width:100%;margin:8px 0 0;padding:11px 12px;min-height:46px;border:1px solid var(--line);border-radius:12px;line-height:1.5;text-align:left;background:var(--soft);color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+#askFields button[aria-pressed=true]{border-color:var(--accent);background:var(--mint);color:var(--accent)}
+#askFields small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
+#askFields textarea{font-size:16px;resize:vertical}
 #approval{padding:18px;border:1px solid #d2dfdc;border-radius:18px;margin:14px 0;overflow-wrap:anywhere}
 #approval small{color:#996124;font-weight:600}
 #approval h2{font-size:18px;margin:7px 0 12px}

@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.4.0 · 任务中的追问
+
+处理 Codex 在任务中发来的结构化问题，支持选择和补充回答。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.4.0)
+
 ## V2.3.0 · 任务计划与上下文
 
 显示随行任务的步骤进度、工具活动和可用的上下文用量。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.3.0)

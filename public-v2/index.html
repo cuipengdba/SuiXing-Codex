@@ -153,6 +153,10 @@
           <h2 id="changeTitle">文件改动</h2>
           <div id="changedFiles"></div>
         </section>
+        <button type="button" id="openQuestions" aria-controls="questionSheet" aria-haspopup="dialog" hidden>
+          <span><strong id="askHeading">Codex 正在等待回答</strong><small id="askRemaining"></small></span>
+          <svg class="icon"><use href="#chevron"/></svg>
+        </button>
         <section id="approval" hidden>
           <small id="approvalTime">等待你的确认</small>
           <h2 id="approvalTitle"></h2>
@@ -231,6 +235,15 @@
         <button class="primary" id="enqueue">将当前草稿加入队列</button>
       </div>
       <div id="queueRows"></div>
+    </div>
+  </dialog>
+  <dialog id="questionSheet" class="sheet" aria-labelledby="askTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="askTitle">回答 Codex</h2><button type="button" class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip">回答将发给当前任务。请勿填写密码、验证码、密钥等敏感信息。操作审批仍需单独确认。</p>
+      <div id="askFields"></div>
+      <p id="askHint" role="status" class="tip"></p>
+      <div class="actions"><button type="button" id="skipQuestions">跳过本次</button><button type="button" class="primary" id="answerQuestions">提交回答</button></div>
     </div>
   </dialog>
   <dialog id="taskBoard" class="sheet" aria-labelledby="boardHeading">

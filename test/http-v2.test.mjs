@@ -40,6 +40,7 @@ function setup(t) {
     file(){ return spaces.file('default', '结果.txt'); },
     stop(id,device){ this.stopped = id;this.stopOwner=device; },
     receipt(requestId,device){this.receiptOwner=device;return {requestId,status:'accepted'};},
+    answer(...args){this.answered=args;},
     approve(...args){ this.approved = args; }
   };
   const queue = {list:()=>[],clear(){},revoke(id){this.revoked=id}};
@@ -133,6 +134,8 @@ test('desktop continuation, messages, model selection, approvals and interruptio
   const data = {id:'a1',text:'继续',model:'m1',rootId:'default',dir:'',files:[]};
   assert.deepEqual((await phone('/api/send',{token,data})).value,{id:'b2'});
   assert.deepEqual(jobs.sent,{v:data,owner:id,authorized:true});
+  await phone('/api/answer',{token,data:{id:'b2',questionId:'batch',answers:[0,'ok'],owner:'desktop'}});
+  assert.deepEqual(jobs.answered,['b2','batch',[0,'ok'],undefined,id]);
   await phone('/api/approve',{token,data:{id:'b2',approvalId:'check',allow:false}});
   await phone('/api/stop',{token,data:{id:'b2'}});
   assert.deepEqual(jobs.approved,['b2','check',false,id]);
@@ -189,7 +192,7 @@ test('two paired phones can receive distinct projects, including uploads and con
   assert.equal((await phone('/api/browse?rootId='+extra.id,phoneB)).status,200);
   assert.equal((await phone('/api/upload?rootId=default&name=test.txt',{...phoneB,data:Buffer.from('x')})).status,403);
   assert.equal((await phone('/api/send',{...phoneB,data:{text:'no'}})).status,403);
-  for(const action of ['send','approve','stop','queue'])assert.equal((await phone('/api/'+action,{...phoneB,data:{id:'a1'}})).status,404);
+  for(const action of ['send','approve','answer','stop','queue'])assert.equal((await phone('/api/'+action,{...phoneB,data:{id:'a1'}})).status,404);
   assert.equal(jobs.stopped,undefined);
   for(const url of ['thread','earlier','diff'])assert.equal((await phone('/api/'+url+'?id=a1',phoneB)).status,404);
   const {audit}= (await pc('/admin/status',{token:a.admin})).value;
@@ -210,10 +213,11 @@ test('read-only pairing allows scoped browsing, but no mutation or approval from
   assert.equal((await get('desktop')).value.threads[0].id,'a1');
   jobs.open=async(id,can,views)=>({id,visible:can({rootId:'default'}),temporary:views instanceof Map});
   assert.deepEqual((await phone('/api/open',{token,data:{id:'a1'}})).value,{id:'a1',visible:true,temporary:true});
-  jobs.get=async()=>({messages:[{text:'read me'}],approval:{id:'x'},control:{mode:'local',canStop:true,canApprove:true,canSend:true}});
+  jobs.get=async()=>({messages:[{text:'read me'}],approval:{id:'x'},question:{id:'y'},activity:{plan:['private']},control:{mode:'local',canStop:true,canApprove:true,canAnswer:true,canSend:true}});
   const detail=(await get('thread?id=a1')).value;
   assert.equal(detail.messages[0].text,'read me');
   assert.equal(detail.approval,undefined);
+  assert.equal(detail.question,undefined);assert.equal(detail.activity,undefined);assert(!detail.control.canAnswer);
   for(const action of ['canSend','canApprove','canStop'])assert.equal(detail.control[action],false);
   assert.equal((await get('earlier?id=a1&cursor=prev')).status,200);
   fs.writeFileSync(path.join(root,'结果.txt'),'abc');
@@ -222,13 +226,13 @@ test('read-only pairing allows scoped browsing, but no mutation or approval from
   assert.equal((await get('download?rootId=default&path=结果.txt')).value.toString(),'abc');
   assert.equal((await get('file?id=doc')).value.toString(),'abc');
   assert.equal((await get('browse?rootId='+hidden.id)).status,403);
-  for(const name of ['queue','queue-control','send','stop','approve','future']){
+  for(const name of ['queue','queue-control','send','stop','approve','answer','future']){
     const attempt=await phone('/api/'+name,{token,data:{id:'a1',text:'x',allow:true,readOnly:false}});
     assert.equal(attempt.status,403,name);
   }
   assert.equal((await phone('/api/upload?rootId=default&name=x.txt',{token,data:Buffer.from('x')})).status,403);
   assert.equal(fs.existsSync(path.join(root,'手机上传')),false);
-  assert.equal(jobs.sent,undefined);assert.equal(jobs.stopped,undefined);assert.equal(jobs.approved,undefined);
+  assert.equal(jobs.sent,undefined);assert.equal(jobs.stopped,undefined);assert.equal(jobs.approved,undefined);assert.equal(jobs.answered,undefined);
   assert.equal((await pc('/api/send',{token:admin,data:{text:'allowed'}})).status,200);
   assert.equal(jobs.sent.owner,'desktop');
   assert.equal((await phone('/api/logout',{token,data:{}})).status,200);

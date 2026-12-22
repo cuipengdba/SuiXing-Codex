@@ -195,12 +195,14 @@ export class Jobs {
     const job=this.active.get(t.id);
     if(job){
       const own=owner===undefined||owner==='desktop'||owner===job.owner;
-      const canApprove=own&&!job.stopping&&!!job.queue.length;
+      const question=job.queue[0]?.kind==='question';
+      const canAnswer=own&&!job.stopping&&question;
+      const canApprove=own&&!job.stopping&&!!job.queue.length&&!question;
       const canSend=own&&!job.stopping&&!!job.turn&&!job.queue.length&&!job.steering;
       const note=!own?'另一台设备发起的任务，请在原设备或电脑管理页操作。':
-        job.stopping?'正在停止，等任务结束后再继续。':canApprove?'等待你核对并决定本次操作。':
+        job.stopping?'正在停止，等任务结束后再继续。':canAnswer?'Codex 正在等待你回答问题。':canApprove?'等待你核对并决定本次操作。':
         canSend?'随行Codex 正在执行，可向本轮追加指令。':'正在同步本轮任务，请稍候。';
-      return {mode:own?'local':'other',source:'worker',canApprove,canSend,canStop:own&&!job.stopping,note};
+      return {mode:own?'local':'other',source:'worker',canApprove,...(canAnswer?{canAnswer}:{}),canSend,canStop:own&&!job.stopping,note};
     }
     const event=this.catalog.runtime.get(t.remote);
     const blocked=!t.checked||t.seenGeneration!==this.catalog.generation||t.desktopBusy||this.catalog.blocked(t.remote)||!t.lastId;
@@ -221,10 +223,12 @@ export class Jobs {
     t.revision??=randomUUID();
     const control=this.control(t,owner);
     const a=control.canApprove?this.active.get(id)?.queue[0]:undefined;
+    const q=control.canAnswer?this.active.get(id)?.queue[0]:undefined;
     return {...this.describe(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
       activity:control.mode==='local'?this.active.get(id)?.activity.view():undefined,
       changes:control.mode==='other'?[]:t.review?.list()||[],
+      question:q&&{id:q.id,items:q.questions,expires:q.expires},
       approval:a&&{id:a.id,label:a.label,detail:a.detail,cwd:a.cwd,risk:a.risk,kind:a.kind,
         changes:a.changes,expires:a.expires,canAccept:a.canAccept}};
   }
@@ -349,6 +353,10 @@ export class Jobs {
     }
     job.start(input).catch(e=>job.finish(job.describe(e)));
     return {id:t.id};
+  }
+  answer(id,questionId,answers,cancel,owner){
+    if(!owner)fault('请在发起设备或电脑上回答。',403);
+    this.controller(id,owner).answer(questionId,answers,cancel);
   }
   approve(id,approvalId,allow,owner){
     this.controller(id,owner).approve(approvalId,allow);

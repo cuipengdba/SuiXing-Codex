@@ -415,6 +415,7 @@ function authorizeView(next, msg = '', check = '') {
   clearEditor();
   closeSlash();
   renderActivity();
+  clearQuestions();
   clearHub();
   closeFind();
   waitingAnswer = heldMic = null; autoRead = false;
@@ -732,6 +733,7 @@ function switchTo(id) {
 function clearThread() {
   clearEditor();
   closeSlash();
+  clearQuestions();
   renderActivity();
   clearHub();
   clearHandoff();
@@ -822,6 +824,7 @@ function controls() {
     !$('prompt').value.trim() || !!thread?.approval;
   $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
   const choices = allowedResponses();
+  syncQuestions();
   $('deny').disabled = d.posting || !ready || locked || !choices.deny;
   $('allow').disabled = d.posting || !ready || locked || !choices.allow;
   $('prompt').readOnly = viewer || listening || first || frozen || noProjects || (!!selected && !current);
@@ -829,7 +832,7 @@ function controls() {
   visible('dictate',!listening || heldMic);
   for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = viewer || listening || first || frozen || noProjects;
   $('resume').disabled = noProjects;
-  $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.approval ? '请先确认上面的操作…' :
+  $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.question ? '点上方提问卡片作答…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
   $('add').disabled = !available || !root || frozen || hasUploads || d.files?.length >= 8;
   $('project').disabled = !online || noProjects || frozen || (!!selected && !current) || hasUploads;
@@ -1454,6 +1457,108 @@ function changeButtons(list,approval = null) {
     return btn;
   });
 }
+// A question batch is separate from task approvals and never enters saved drafts.
+let answerView = null, questionTimer;
+function pendingQuestions() {
+  const batch=current?.question;
+  return mode==='chat' && !snapshot.readOnly && current?.id===selected && current?.control?.mode==='local' &&
+    current.control.canAnswer===true && !current.approval &&
+    batch?.items?.length && batch.expires>Date.now()+serverDelta ? batch : null;
+}
+function discardAnswers() {
+  for (const area of answerView?.inputs || []) area.value='';
+  if (answerView) answerView.values.length=0;
+  answerView=null;
+  $('askFields').replaceChildren();
+  write('askHint','');
+  $('answerQuestions').onclick=$('skipQuestions').onclick=null;
+  if ($('questionSheet').open) $('questionSheet').close();
+}
+function clearQuestions() {
+  clearTimeout(questionTimer);
+  discardAnswers();
+  visible('openQuestions',false);
+  write('askHeading',''); write('askRemaining','');
+}
+$('questionSheet').addEventListener('close',()=>{if (!$('questionSheet').open) discardAnswers();});
+function syncQuestions() {
+  clearTimeout(questionTimer);
+  const batch=pendingQuestions();
+  if (!batch || !online || snapshot.ready===false) {
+    if (answerView || !$('openQuestions').hidden) clearQuestions();
+    return;
+  }
+  if (answerView && answerView.id!==batch.id) discardAnswers();
+  const total=batch.items.length, sec=Math.max(0,Math.ceil((batch.expires-Date.now()-serverDelta)/1000));
+  const countdown=Math.floor(sec/60)+' 分 '+sec%60+' 秒后过期';
+  write('askHeading','Codex 正在等待回答 · ' + total + ' 题');
+  write('askRemaining','点此作答 · ' + countdown);
+  visible('openQuestions',true);
+  const posting=!!drafts.get(selected)?.posting;
+  $('openQuestions').disabled=posting;
+  if (answerView) {
+    const answered=answerView.values.filter(v=>Number.isInteger(v)||!!v?.trim()).length;
+    write('askHint','已回答 ' + answered + '/' + total + ' · ' + countdown);
+    $('answerQuestions').disabled=posting || answered!==total;
+    $('skipQuestions').disabled=posting;
+  }
+  questionTimer=setTimeout(syncQuestions,1000);
+}
+$('openQuestions').onclick=()=>{
+  const batch=pendingQuestions();
+  if (!batch || !online || snapshot.ready===false || $('openQuestions').disabled || answerView) return;
+  const view=answerView={id:batch.id,thread:selected,values:[],inputs:[]};
+  const valid=()=>view===answerView && selected===view.thread && $('questionSheet').open &&
+    pendingQuestions()?.id===view.id && online && snapshot.ready!==false && !drafts.get(selected)?.posting;
+  for (const [index,q] of batch.items.entries()) {
+    const group=make('fieldset'), buttons=[];
+    const prefix=(index+1) + '. ' + (q.header ? q.header+' · ' : '');
+    group.append(make('legend','',prefix+q.text));
+    const area=make('textarea');
+    function choice(value,label,description) {
+      const button=make('button','',label);
+      button.type='button';
+      if(description) button.append(make('small','',description));
+      button.setAttribute('aria-pressed','false');
+      button.onclick=()=>{
+        if (!valid()) return;
+        for(const b of buttons)b.setAttribute('aria-pressed',String(b===button));
+        area.hidden=value!==null;
+        view.values[index]=area.hidden?value:area.value;
+        syncQuestions();
+        if (!area.hidden) area.focus?.();
+      };
+      buttons.push(button);
+      group.append(button);
+    }
+    q.options.forEach((o,k)=>choice(k,o.label,o.description));
+    if(q.free) {
+      if(q.options.length) choice(null,'自行填写');
+      area.hidden=!!q.options.length;
+      area.autocomplete='off';area.spellcheck=false;area.maxLength=1600;area.rows=3;
+      area.setAttribute('aria-label','第 '+(index+1)+' 题的回答');
+      area.placeholder='填写回答，最多 1600 字符';
+      area.oninput=()=>{
+        if (!valid() || area.hidden)return;
+        view.values[index]=area.value;
+        syncQuestions();
+      };
+      view.inputs.push(area);group.append(area);
+    }
+    $('askFields').append(group);
+  }
+  function submit(cancel) {
+    if(!valid() || $(cancel?'skipQuestions':'answerQuestions').disabled)return;
+    if(cancel && !confirm('跳过本次所有问题？不会向 Codex 提交已填写的回答。'))return;
+    if(!valid())return;
+    const body={id:view.thread,questionId:view.id,...(cancel?{cancel:true}:{answers:view.values.slice()})};
+    discardAnswers();
+    return postTask('answer',body);
+  }
+  $('answerQuestions').onclick=()=>submit(false);
+  $('skipQuestions').onclick=()=>submit(true);
+  show('questionSheet');syncQuestions();
+};
 function updateExpiry() {
   clearTimeout(expiresTimer);
   const a = current?.approval;
@@ -1523,7 +1628,8 @@ function renderActivity(t) {
 }
 function renderThread(t) {
   const key = JSON.stringify(t);
-  const newApproval = t.approval && current?.approval?.id !== t.approval.id;
+  const newApproval = (t.approval && current?.approval?.id !== t.approval.id) ||
+    (t.question && current?.question?.id !== t.question.id);
   if (findState && (newApproval || current?.rootId !== t.rootId || current?.dir !== t.dir)) closeFind();
   const pinned = !contentKey || nearBottom() || newApproval;
   current = t;
@@ -1766,6 +1872,7 @@ async function postTask(path,body) {
   try {
     const s = await api(path,body);
     if (stamp !== screen || drafts.get(from) !== d) return;
+    if (path === 'answer') toast(body.cancel ? '已跳过本次提问。' : '已向 Codex 提交回答。');
     if (path === 'approve') toast(body.allow ? '已允许本次操作。' : '已拒绝本次操作。');
     if (path === 'stop') toast('已请求停止，已完成的修改将保留。');
     if (path === 'queue') {

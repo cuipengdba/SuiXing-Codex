@@ -2,8 +2,8 @@
 
 **语言 / Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v2.3.0](https://img.shields.io/badge/Version-v2.3.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.3.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.3.0/SuiXing-Codex-2.3.0-win-x64.msi)
+[![Version v2.4.0](https://img.shields.io/badge/Version-v2.4.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.4.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.4.0/SuiXing-Codex-2.4.0-win-x64.msi)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%E5%86%85%E7%BD%AE-43853D?logo=node.js)](package.json)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
@@ -12,13 +12,13 @@
 
 手机用浏览器，电脑用你已经登录的 Codex。中文听写先写入可编辑的草稿，回答可以分段朗读。Windows 安装包自带 Node.js、网页依赖和 Cloudflare 隧道工具，**不重复安装 Codex**。
 
-[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.3.0/SuiXing-Codex-2.3.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.3.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
+[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.4.0/SuiXing-Codex-2.4.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.4.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
 
-**v2.3.0 · 任务计划与上下文**
+**v2.4.0 · 任务中的追问**
 
-显示随行任务的步骤进度、工具活动和可用的上下文用量。 [手机操作指南](docs/MOBILE.md)
+处理 Codex 在任务中发来的结构化问题，支持选择和补充回答。 [手机操作指南](docs/MOBILE.md)
 
-**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V2.2.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.2.0)
+**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V2.3.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.3.0)
 
 V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976802404)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976807708)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50977551525) 和 [V1.0 → V2.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50978097109) 均已通过。手机测试使用合成数据，仍需真机确认主屏幕、语音中断和网络切换。
 
@@ -53,7 +53,7 @@ V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 1
 
 | 方式 | 适合谁 | 从哪里开始 |
 | --- | --- | --- |
-| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.3.0/SuiXing-Codex-2.3.0-win-x64.msi) |
+| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.4.0/SuiXing-Codex-2.4.0-win-x64.msi) |
 | **手机浏览器** | 临时离开电脑，想继续原有工作 | 管理页开启手机访问，生成配对码，扫码核对 |
 | **iPhone 主屏幕** | 想像打开 App 一样使用 | 先添加主屏幕图标，再从图标输入 12 位配对码 |
 | **源码运行** | 想修改功能或参与开发 | [源码启动说明](docs/QUICKSTART.md) · [贡献指南](CONTRIBUTING.md) |
@@ -79,7 +79,7 @@ V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 1
 
 ## 快速开始
 
-1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.3.0/SuiXing-Codex-2.3.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
+1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.4.0/SuiXing-Codex-2.4.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
 2. 点击「从 Codex 批量添加」，勾选需要的目录。也可手动添加文件夹，按需开启「桌面对话」。
 3. 阅读中转说明，确认后点「开启手机访问」和「生成配对码」。手机扫码后核对两端的 4 位数字，再在电脑上选择项目并允许连接。
 4. 手机上点「继续电脑上的对话」。电脑需要保持开机、联网且不休眠。

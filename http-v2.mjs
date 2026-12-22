@@ -236,6 +236,7 @@ export function listener(services,pc){
         case '/api/queue':policy.send(v);return json(queue.add(v,d.id,authorized));
         case '/api/queue-control':return json(queue.control(v.id,d.id,v.action));
         case '/api/send':policy.send(v);return finish(jobs.send(v,d.id,authorized));
+        case '/api/answer':policy.thread(v.id);jobs.answer(v.id,v.questionId,v.answers,v.cancel,d.id);return json();
         case '/api/approve':policy.thread(v.id);jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();
         case '/api/stop':policy.thread(v.id);jobs.stop(v.id,d.id);return json();
       }

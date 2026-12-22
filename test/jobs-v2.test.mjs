@@ -587,3 +587,92 @@ test('活动过滤异常字段并限制步骤和工具记录',async t=>{
   w.event('turn/plan/updated',{plan:[]});
   assert.equal((await jobs.get(id,'mobile')).activity.plan.length,0);
 });
+
+const questionItem={id:'decision',header:'范围',question:'要处理哪些？',isSecret:false,isOther:false,
+  options:[{label:'第一项',description:'先看一项'},{label:'全部',description:'看所有项目'}]};
+function ask(w,id,questions=[questionItem],extra={}) {
+  w.emit('request',{method:'item/tool/requestUserInput',id,params:{threadId:w.threadId,turnId:w.turnId,itemId:'item-'+id,
+    questions,isBlocking:true,autoResolutionMs:null,...extra}});
+}
+test('结构化追问与操作审批隔离，一次回答绑定发起者、任务和问题编号',async t=>{
+  const {jobs,workers,storage}=await fixture(t);
+  const {id}=await jobs.send({text:'go'},'phone');await settle();
+  const w=workers[0];
+  ask(w,5,[questionItem,{...questionItem,id:'typed',options:null},{...questionItem,id:'custom',isOther:true}]);
+  w.request(6,'commandExecution',{command:'Get-Date'});
+  const {question,control,approval}=await jobs.get(id,'phone');
+  assert.equal(control.canAnswer,true);assert(!control.canApprove&&!control.canSend);
+  assert.equal(approval,undefined);
+  assert.equal(question.items[1].free,true);
+  assert.equal((await jobs.get(id,'other')).question,undefined);
+  assert.equal((await jobs.get(id,'desktop')).question.id,question.id);
+  assert(!JSON.stringify(jobs.state()).includes('要处理哪些'));
+  assert.throws(()=>jobs.approve(id,question.id,true,'phone'),status(409));
+  assert.throws(()=>jobs.answer(id,question.id,[],true,'phone'),status(400));
+  assert.throws(()=>jobs.answer(id,question.id,[0,'x',0],undefined,'other'),status(403));
+  assert.throws(()=>jobs.answer(id,'wrong',[0,'x',0],undefined,'phone'),status(409));
+  for(const wrong of [[],[1],[2,'x',1],[0,'',1],[0,'x'.repeat(1601),0],['third','x',0],[0,42,1],[null,'x',0]]) {
+    assert.throws(()=>jobs.answer(id,question.id,wrong,undefined,'phone'),status(400));
+  }
+  assert.deepEqual(w.replies,[]);
+  jobs.answer(id,question.id,[1,'自定义答案','文本补充'],undefined,'phone');
+  assert.deepEqual(w.replies,[{id:5,answers:{decision:{answers:['全部']},typed:{answers:['自定义答案']},custom:{answers:['文本补充']}}}]);
+  assert.throws(()=>jobs.answer(id,question.id,undefined,true,'phone'),status(409));
+  const next=await jobs.get(id,'phone');
+  assert.equal(next.question,undefined);
+  assert(next.control.canApprove&&!next.control.canAnswer);
+  assert.throws(()=>jobs.answer(id,next.approval.id,[1],undefined,'phone'),status(409));
+  assert(!JSON.stringify(next.messages).includes('自定义答案'));
+  const data=fs.readFileSync(storage,'utf8');
+  assert(!data.includes('自定义答案')&&!data.includes('要处理哪些'));
+  jobs.approve(id,next.approval.id,false,'phone');
+  assert.deepEqual(w.replies.at(-1),{id:6,decision:'decline'});
+  ask(w,7);jobs.answer(id,(await jobs.get(id,'phone')).question.id,undefined,true,'desktop');
+  assert.deepEqual(w.replies.at(-1),{id:7,answers:{}});
+});
+
+test('敏感、过长、错轮和不完整追问不下发，不替用户选择',async t=>{
+  const {jobs,workers}=await fixture(t);
+  const {id}=await jobs.send({text:'go'},'phone');await settle();
+  const w=workers[0];
+  ask(w,1,[{...questionItem,isSecret:true,question:'secret-field'}]);
+  ask(w,2,[questionItem,questionItem]);
+  ask(w,3,[{...questionItem,id:'__proto__'}]);
+  ask(w,4,[{...questionItem,question:'x'.repeat(1601)}]);
+  ask(w,5,undefined,{turnId:'foreign'});
+  ask(w,6,undefined,{threadId:'foreign'});
+  ask(w,7,[{...questionItem,options:[null]}]);
+  assert.equal(w.replies.length,7);
+  for (const result of w.replies) assert.deepEqual(result.answers,{});
+  const data=await jobs.get(id,'phone');
+  assert.equal(data.question,undefined);
+  assert(!JSON.stringify(data).includes('secret-field'));
+  assert.equal(data.status,'running');
+});
+
+test('追问超时、撤回、断开或失去授权后不能再答复',async t=>{
+  const {jobs,workers}=await fixture(t);
+  let ok=true;
+  const {id}=await jobs.send({text:'go'},'phone',()=>ok);await settle();
+  const w=workers[0],job=jobs.active.get(id);
+  ask(w,1);
+  const first=job.queue[0];
+  first.expires=Date.now()-1;
+  assert.throws(()=>jobs.answer(id,first.id,[0],undefined,'phone'),status(409));
+  assert.deepEqual(w.replies,[{id:1,answers:{}}]);
+  ask(w,2);
+  w.event('serverRequest/resolved',{requestId:2});
+  assert.equal(job.queue.length,0);
+  assert.equal(w.replies.length,1);
+  ask(w,3);
+  const next=job.queue[0];
+  ok=false;
+  assert.throws(()=>jobs.answer(id,next.id,[0],undefined,'phone'),status(409));
+  assert.equal(w.replies.length,1);
+  jobs.revoke('phone');
+  assert.deepEqual(w.replies.at(-1),{id:3,answers:{}});
+  assert.throws(()=>jobs.answer(id,next.id,[1],undefined,'phone'),status(409));
+  w.emit('offline');
+  assert(!jobs.active.size);
+  assert.throws(()=>jobs.answer(id,next.id,[1],undefined,'phone'),status(409));
+});

@@ -46,6 +46,41 @@ class Activity {
   }
 }
 
+// Request-user-input is a conversation tool, never a permission decision.
+// Reject the entire batch if the user cannot see and answer every field safely.
+function questionsForPhone(items) {
+  if (!Array.isArray(items) || items.length<1 || items.length>6) return;
+  const ids = new Set(), questions = [];
+  const safe = (text,max) => typeof text === 'string' && text.length<=max &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(text);
+  for (const q of items) {
+    if (q?.isSecret!==false || typeof q.isOther!=='boolean' ||
+        !safe(q.id,128) || !q.id.trim() || q.id in Object.prototype || ids.has(q.id) ||
+        !safe(q.header,120) || !safe(q.question,1600) || !q.question.trim()) return;
+    ids.add(q.id);
+    const options=q.options??[];
+    if (!Array.isArray(options) || options.length>8) return;
+    const choices=[], labels=new Set();
+    for (const o of options) {
+      if (!safe(o?.label,200) || !o.label.trim() || labels.has(o.label.trim()) || !safe(o.description,600)) return;
+      labels.add(o.label.trim());
+      choices.push({label:o.label,description:o.description});
+    }
+    questions.push({header:q.header,text:q.question,options:choices,free:!choices.length||q.isOther});
+  }
+  return {keys:[...ids],questions};
+}
+function answerBatch(batch,answers) {
+  if (!Array.isArray(answers) || answers.length!==batch.questions.length) fault('请逐项回答当前问题。');
+  const pairs = batch.questions.map((q,i)=>{
+    const answer=answers[i];
+    const text=Number.isInteger(answer) && answer>=0 ? q.options[answer]?.label :
+      q.free && typeof answer==='string' && answer.length<=1600 && !answer.includes('\0') ? answer.trim() : '';
+    if (!text) fault('请选择有效选项或填写回答。');
+    return [batch.keys[i],{answers:[text]}];
+  });
+  return {answers:Object.fromEntries(pairs)};
+}
 export class Task{
   activity = new Activity();
   constructor(jobs,t,owner,bridge,expected,authorized){
@@ -121,6 +156,21 @@ export class Task{
   }
   request(m){
     const p=m.params||{},b=this.bridge,command=m.method==='item/commandExecution/requestApproval';
+    if(this.queue.some(a=>a.rpc===m.id))return;
+    if(m.method==='item/tool/requestUserInput'){
+      const skip=()=>b.respond(m.id,{answers:{}});
+      if(this.done||this.stopping||!this.turn||p.threadId!==this.t.remote||p.turnId!==this.turn)return skip();
+      try{this.ensureSession()}catch{return skip()}
+      const batch=questionsForPhone(p.questions);
+      if(!batch||this.queue.length>=16){
+        skip();
+        this.message('status','已跳过敏感、无法完整展示或超出上限的提问，请让 Codex 用普通文字询问。');
+        return;
+      }
+      this.queue.push({kind:'question',id:randomUUID(),rpc:m.id,turn:this.turn,...batch,expires:Date.now()+300000});
+      this.t.status='approval';this.jobs.save();
+      return;
+    }
     if(!command&&m.method!=='item/fileChange/requestApproval'){
       if(m.method==='item/permissions/requestApproval')b.respond(m.id,{permissions:{},scope:'turn'});
       else if(m.method==='mcpServer/elicitation/request')b.respond(m.id,{action:'decline',content:null,_meta:null});
@@ -134,13 +184,26 @@ export class Task{
     if(!info||this.queue.length>=16){
       b.respond(m.id,{decision:'decline'});this.message('status','无法完整显示操作内容，已拒绝本次授权。');return;
     }
-    if(this.queue.some(a=>a.rpc===m.id))return;
     this.queue.push({id:randomUUID(),rpc:m.id,itemId:p.itemId,label,...info,expires:Date.now()+300000});
     this.t.status='approval';this.jobs.save();
   }
+  answer(id,answers,cancel){
+    const batch=this.queue[0];
+    if(this.done||this.stopping||batch?.kind!=='question'||batch.turn!==this.turn||batch.id!==id)
+      fault('本轮问题已变化或已处理，请刷新。',409);
+    if(batch.expires<=Date.now()){this.tick();fault('本轮问题已过期。',409)}
+    if((cancel!==undefined && typeof cancel!=='boolean') || (cancel && answers!==undefined))
+      fault('回答参数无效。');
+    this.ensureSession();
+    const response=cancel?{answers:{}}:answerBatch(batch,answers);
+    this.queue.shift();
+    this.t.status=this.queue.length?'approval':'running';
+    this.message('status',cancel?'已跳过本次提问。':'已向 Codex 提交回答。');
+    this.bridge.respond(batch.rpc,response);this.jobs.save();
+  }
   approve(id,allow){
     const a=this.queue[0];
-    if(!a||a.id!==id||typeof allow!=='boolean')fault('此请求已处理或失效。',409);
+    if(!a||a.kind==='question'||a.id!==id||typeof allow!=='boolean')fault('此请求已处理或失效。',409);
     if(a.expires<=Date.now()){this.tick();fault('此请求已过期，已拒绝本次操作。',409)}
     if(allow&&!a.canAccept)fault('无法完整预览，请拒绝本次操作。',409);
     if(allow)this.ensureSession();
@@ -148,19 +211,25 @@ export class Task{
     this.message('status',allow?'已允许本次操作。':'已拒绝本次操作。');
     this.bridge.respond(a.rpc,{decision:allow?'accept':'decline'});this.jobs.save();
   }
+  refuse(a,decision='decline'){
+    this.bridge.respond(a.rpc,a.kind==='question'?{answers:{}}:{decision});
+  }
   dismiss(match,note,respond=true){
     const old=this.queue.filter(match);
     if(!old.length)return;
     this.queue=this.queue.filter(a=>!old.includes(a));
-    if(respond)for(const a of old)this.bridge.respond(a.rpc,{decision:'decline'});
+    if(respond)for(const a of old)this.refuse(a);
     this.t.status=this.queue.length?'approval':'running';
     this.message('status',note);this.jobs.save();
   }
-  tick(){this.dismiss(a=>a.expires<=Date.now(),'请求已过期，已拒绝本次操作。')}
+  tick(){
+    this.dismiss(a=>a.kind==='question'&&a.expires<=Date.now(),'问题已过期，本次未提交回答。');
+    this.dismiss(a=>a.expires<=Date.now(),'请求已过期，已拒绝本次操作。');
+  }
   stop(){
     if(this.stopping||this.done)return;
     this.stopping=true;
-    for(const a of this.queue)this.bridge.respond(a.rpc,{decision:'cancel'});
+    for(const a of this.queue)this.refuse(a,'cancel');
     this.queue=[];this.t.status='running';this.message('status','正在停止任务…');
     if(this.turn)this.cancel();
     this.timer=setTimeout(()=>this.finish(),12000);this.timer.unref();
@@ -170,7 +239,7 @@ export class Task{
     const p=m.params||{};
     if(this.done||!this.t.remote||p.threadId!==this.t.remote)return;
     if(m.method==='serverRequest/resolved'){
-      this.dismiss(a=>a.rpc===p.requestId,'操作请求已由电脑处理或撤销。',false);return;
+      this.dismiss(a=>a.rpc===p.requestId,'请求已由电脑处理或撤销。',false);return;
     }
     // Notifications can arrive before the turn/start reply. Only the reply
     // proves which turn this client owns. Discard unrelated resume events.
@@ -214,7 +283,8 @@ export class Task{
     if(this.done)return;
     this.done=true;clearTimeout(this.timer);
     const {t,jobs}=this;
-    for(const a of this.queue)this.bridge.respond(a.rpc,{decision:'decline'});
+    for(const a of this.queue)this.refuse(a);
+    this.queue=[];
     if(this.stopping)t.lastError=this.message('status','任务已停止。');
     else if(error)t.lastError=this.message('error',error);
     t.status=error&&!this.stopping?'error':'idle';t.updatedAt=t.lastEventAt=Date.now();t.revision=randomUUID();
