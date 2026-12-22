@@ -291,6 +291,28 @@ dialog::backdrop{background:#0c292f4d}
 .parallelModel{display:grid;gap:6px;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .parallelSide button{font-weight:600;color:var(--accent);min-height:44px;width:100%;text-align:left}
 #parallelHint{margin:8px 0 12px}
+#comparePanel{width:min(100%,930px)}
+.comparePick{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;align-items:center}
+.comparePick label{color:var(--accent);font-weight:650}
+.comparePick select{min-width:0;height:44px}
+#compareHint{margin:10px 0}
+#compareSwitch{display:flex;gap:6px;margin-top:14px;border-radius:14px;padding:4px;background:var(--soft)}
+#compareSwitch button{flex:1;min-height:44px;color:var(--muted);font-size:14px;border-radius:10px}
+#compareSwitch button[aria-pressed="true"]{color:var(--accent);background:var(--mint);font-weight:650}
+#compareResults section{padding-top:14px;line-height:1.55;overflow-wrap:anywhere}
+#compareResults strong{display:block;color:var(--accent)}
+#compareResults small{display:block;color:var(--muted);font-size:13px;line-height:1.5;margin-top:5px}
+#compareResults p{background:var(--soft);padding:12px;border-radius:14px;white-space:pre-wrap;margin:9px 0}
+#compareResults summary{cursor:pointer;font-weight:550;font-size:14px}
+#compareResults .actions button{border:1px solid var(--line);font-size:15px;padding:8px;color:var(--accent);background:var(--soft)}
+#compareResults .actions button:first-child{background:var(--accent);color:white;border-color:transparent}
+@media(max-width:699px){
+  #compareResults[data-side="B"] #compareCardA,#compareResults[data-side="A"] #compareCardB{display:none}
+}
+@media(min-width:700px){
+  #compareResults{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+  #compareSwitch{display:none}
+}
 #taskBoard .sheetBody{display:flex;flex-direction:column;height:min(82dvh,730px,calc(var(--chat-height,100dvh) - 14px))}
 .boardTools{display:flex;align-items:center;gap:8px;flex:none;margin:4px 0 12px}
 #boardRoot{flex:1;min-width:0;height:44px}

@@ -108,6 +108,7 @@ const allowedResponses = () => {
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  clearCompare();
   clearParallel();
   clearMention();
   resetNotices();
@@ -898,6 +899,7 @@ function controls() {
   renderQueue();
   renderBoard();
   renderParallel();
+  renderCompare();
   renderHub();
   refreshChatTabs();
   renderProjects();
@@ -1181,6 +1183,7 @@ function renderParallel() {
   if (!$('parallelPanel').open) return;
   if (!parallelAllowed()) return clearParallel();
   const run=parallelRun;
+  visible('parallelCompare',!!run && run.rows.every(r=>r.id && byThread(r.id)?.rootId===r.rootId));
   visible('parallelSetup',!run);
   visible('parallelStart',!run);visible('parallelAgain',!!run);
   visible('parallelCheck',!!run?.rows.some(r=>!r.id&&!r.failed));
@@ -1301,6 +1304,196 @@ for (const side of parallelSides) {
 $('parallelText').oninput=renderParallel;
 $('parallelPanel').addEventListener('close',()=>{ if (!$('parallelPanel').open) clearParallelForm(); });
 $('hubParallel').onclick=openParallel;
+
+// Comparison is a user-requested snapshot. Retain only the latest answer
+// excerpt and change metadata while this dialog is open.
+let compareView=null;
+const compareId=side=>$('compareThread'+side).value;
+function compareTarget(t) {
+  const root=t && rootById(t.rootId);
+  return root && JSON.stringify([t.id,t.rootId,root.path,t.dir || '']);
+}
+const compareRevision=t=>JSON.stringify([t.updatedAt,t.status,t.progress,t.desktopBusy,t.model,t.effort]);
+const compareStatus=t=>t.status==='approval'?'待确认':busy(t.status) || t.desktopBusy?'执行中':
+  t.status==='error'?'执行未完成':'已结束';
+function clearCompareRows() {
+  if (compareView) { compareView.pending=null;compareView.data=null;compareView.key=''; }
+  for (const side of parallelSides) {
+    $('compareCard'+side).replaceChildren();write('compareShow'+side,'');
+  }
+  visible('compareSwitch',false);visible('compareResults',false);
+}
+function clearCompare() {
+  compareView=null;
+  if ($('comparePanel').open) $('comparePanel').close();
+  clearCompareRows();
+  for (const side of parallelSides) {
+    const el=$('compareThread'+side);el.value='';el.replaceChildren();
+  }
+  write('compareHint','');
+}
+function validCompare(view) {
+  return !!view && compareView===view && mode==='chat' && $('comparePanel').open &&
+    view.scope===scope && view.screen===screen && view.identities.every((key,i)=>
+      !key || compareTarget(byThread(compareId(parallelSides[i])))===key);
+}
+function pickCompare(side) {
+  const view=compareView;
+  if (!validCompare(view) || !view.data) return;
+  $('compareResults').dataset.side=side;
+  for (const s of parallelSides) $('compareShow'+s).setAttribute('aria-pressed',String(s===side));
+}
+function changeCompareSelection() {
+  if (!compareView) return;
+  clearCompareRows();
+  compareView.identities=parallelSides.map(s=>compareTarget(byThread(compareId(s))));
+  renderCompare();
+}
+function openCompare() {
+  if (mode!=='chat' || first || !snapshot.roots?.length || $('comparePanel').open) return;
+  clearHub();
+  if ($('parallelPanel').open) $('parallelPanel').close();
+  clearCompare();
+  const pair=parallelCurrent(parallelRun) && parallelRun.rows.every(r=>r.id && byThread(r.id)?.rootId===r.rootId);
+  compareView={scope,screen,identities:[],options:'',data:null};
+  show('comparePanel');renderCompare();
+  $('compareThreadA').value=pair ? parallelRun.rows[0].id : byThread(selected)?.id || '';
+  $('compareThreadB').value=pair ? parallelRun.rows[1].id : '';
+  changeCompareSelection();
+}
+function canQuoteCompare(view,data,i) {
+  if (!validCompare(view) || view.data!==data || !online || !snapshot.ready || snapshot.readOnly) return false;
+  const source=data[i],target=data[1-i],draft=drafts.get(target.id);
+  return !!source.text && source.rootId===target.rootId && data.every(r=>
+      r.revision===compareRevision(byThread(r.id)) && !busy(r.status) && !r.desktopBusy) &&
+    (!draft || draft.rootId===target.rootId && draft.dir===target.dir && !draft.pending &&
+      !draft.posting && !draft.forkRequest && !uploading(draft));
+}
+function quoteCompare(view,data,i) {
+  if (!canQuoteCompare(view,data,i)) return;
+  const source=data[i],target=data[1-i],d=drafts.get(target.id);
+  const excerpt=source.text.slice(0,2000).replace(/[\ud800-\udbff]$/,'');
+  const old=d?.text || '';
+  const next=old+(old?'\n\n':'')+'引用另一条对话的回答'+(source.text.length>2000?'（节选）':'')+
+    '\n> '+excerpt.replaceAll('\n','\n> ')+'\n\n';
+  if (next.length>16000) return toast('合并后超过 16000 字符，请缩短目标草稿。');
+  if (!confirm('引用到「'+titleOf(byThread(target.id))+'」的草稿末尾？最多 2000 字符，不会发送。')) return;
+  if (!canQuoteCompare(view,data,i)) return;
+  if (d) d.text=next;
+  else {
+    const m=modelById(target.model);
+    drafts.set(target.id,{text:next,rootId:target.rootId,dir:target.dir,files:[],model:m?.id || '',
+      effort:m?.efforts?.includes(target.effort)?target.effort:''});
+  }
+  switchTo(target.id);
+}
+function compareCard(view,data,i) {
+  const card=$('compareCard'+parallelSides[i]), result=data[i], live=byThread(result.id);
+  const counts=result.changes.length+' 项变更';
+  const model=(modelById(result.model)?.name || result.model || '模型自动')+' · '+(effortLabel(result.effort)||'强度自动');
+  write('compareShow'+parallelSides[i],parallelSides[i]+' · '+compareStatus(live)+' · '+counts);
+  card.replaceChildren(make('strong','',parallelSides[i]+' · '+titleOf(live)),
+    make('small','',result.path),make('small','',model+' · '+compareStatus(live)));
+  const actions=make('div','actions');
+  const open=make('button','',snapshot.readOnly?'打开对话':'打开并追问');
+  open.disabled=!online || !snapshot.ready;
+  open.onclick=()=>{
+    if (validCompare(view) && view.data===data && online && snapshot.ready) switchTo(result.id);
+  };
+  actions.append(open);
+  if (!snapshot.readOnly && result.rootId===data[1-i].rootId) {
+    const quote=make('button','','引用至 '+parallelSides[1-i]+' 草稿');
+    quote.disabled=!canQuoteCompare(view,data,i);
+    quote.onclick=()=>quoteCompare(view,data,i);
+    actions.append(quote);
+  }
+  card.append(actions);
+  if (result.changes.length) {
+    const detail=make('details');detail.open=result.changes.length<=4;
+    detail.append(make('summary','',counts+' · 本轮上报'));
+    for (const change of result.changes) {
+      const kind={add:'新增',delete:'删除',update:'修改'}[change.kind] || '变更';
+      const stats=change.stats?'  +'+change.stats.added+'  −'+change.stats.removed:'';
+      detail.append(make('small','',kind+' · '+change.path+stats));
+    }
+    card.append(detail);
+  } else card.append(make('small','','没有已上报的变更'));
+  card.append(make('p','',result.text || '本轮还没有回答。'));
+  if (result.truncated) card.append(make('small','','当前仅展示节选，打开对话查看完整回答。'));
+}
+function renderCompare() {
+  $('hubCompare').disabled=first || !snapshot.roots?.length;
+  const view=compareView;
+  if (!view) return;
+  if (!validCompare(view)) return clearCompare();
+  const options=snapshot.threads.filter(t=>rootById(t.rootId)).map(t=>[
+    t.id,rootById(t.rootId).name+' · '+titleOf(t)+' · '+t.id.slice(-6)]);
+  const key=JSON.stringify(options);
+  if (key!==view.options) {
+    view.options=key;
+    for (const side of parallelSides) {
+      const el=$('compareThread'+side), id=el.value;
+      el.replaceChildren(new Option('选择最近对话',''),...options.map(([id,name])=>new Option(name,id)));
+      el.value=byThread(id)?id:'';
+    }
+  }
+  const problem=!online || !snapshot.ready?'正在重连，请稍后刷新。':
+    options.length<2?'请先打开至少两条对话。可从项目工作台载入电脑对话。':
+    !compareId('A') || !compareId('B')?'选择两条最近对话，读取各自最新一轮回答和文件变更。':
+    compareId('A')===compareId('B')?'请选择不同的对话。':'';
+  const data=view.data;
+  $('compareRead').disabled=!!problem || !!view.pending;
+  write('compareRead',view.pending?'读取中…':data?'刷新两侧结果':'读取两侧结果');
+  const stale=data?.some(r=>r.revision!==compareRevision(byThread(r.id)));
+  write('compareHint',problem || (view.pending?'正在读取两条对话…':stale?'对话进度已变化，请刷新两侧结果。':
+    data && data[0].rootId!==data[1].rootId?'仅对比已上报结果。不同项目间不可引用。':'仅对比已上报的记录，打开原对话可继续查看。'));
+  if (!data) return;
+  const stamp=JSON.stringify([data.map(r=>compareRevision(byThread(r.id))),problem,
+    canQuoteCompare(view,data,0),canQuoteCompare(view,data,1)]);
+  if (view.key===stamp) return;
+  view.key=stamp;
+  visible('compareSwitch',true);visible('compareResults',true);
+  for (const i of [0,1]) compareCard(view,data,i);
+}
+async function readCompare() {
+  const view=compareView;
+  if (!validCompare(view) || view.pending || !online || !snapshot.ready ||
+      !view.identities[0] || !view.identities[1] || compareId('A')===compareId('B')) return;
+  const pending={};
+  clearCompareRows();view.pending=pending;
+  renderCompare();
+  try {
+    const rows=await Promise.all(parallelSides.map(async(side,i)=>{
+      const id=compareId(side);
+      const t=await api('thread?'+params({id}));
+      if (!validCompare(view) || view.pending!==pending || compareTarget(t)!==view.identities[i])
+        throw Error('对话已变化，请重新选择。');
+      // Never attribute the previous turn's answer to a new unanswered prompt.
+      let text='';
+      for (const msg of t.messages || []) {
+        if (msg.role==='user') text='';
+        if (msg.role==='assistant' && typeof msg.text==='string') text=msg.text;
+      }
+      return {id,rootId:t.rootId,dir:t.dir || '',path:t.workspace || [rootById(t.rootId).path,t.dir].filter(Boolean).join('/'),
+        revision:compareRevision(t),model:t.model,effort:t.effort,status:t.status,desktopBusy:t.desktopBusy,
+        text:text.slice(0,8000).replace(/[\ud800-\udbff]$/,''),truncated:text.length>8000,
+        changes:(t.changes || []).slice(0,100).map(({kind,path,stats})=>({kind,path,stats}))};
+    }));
+    if (!validCompare(view) || view.pending!==pending) return;
+    view.pending=null;view.data=rows;
+    renderCompare();pickCompare('A');
+  } catch(err) {
+    if (!validCompare(view) || view.pending!==pending) return;
+    clearCompareRows();renderCompare();notifyError(err);
+  }
+}
+for (const side of parallelSides) {
+  $('compareThread'+side).onchange=changeCompareSelection;
+  $('compareShow'+side).onclick=()=>pickCompare(side);
+}
+$('hubCompare').onclick=$('parallelCompare').onclick=openCompare;
+$('compareRead').onclick=readCompare;
+$('comparePanel').addEventListener('close',()=>{ if (!$('comparePanel').open) clearCompare(); });
 
 function openBoard() {
   if (mode !== 'chat' || !snapshot.roots?.length) return;
@@ -2497,6 +2690,7 @@ const shortcuts = [
   ['tabs','会话标签',showChatTabs],
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
   ['timeline','任务时间线',openTrace,()=>!!current&&!snapshot.readOnly],
+  ['compare','对话对比',openCompare,()=>snapshot.threads?.length>=2],
   ['parallel','并行试方案',openParallel,()=>!snapshot.readOnly&&snapshot.roots?.length>1],
   ['find','查找对话',openFind,()=>!!current],
   ['search','项目搜索',openProjectSearch,()=>!$('project').disabled],

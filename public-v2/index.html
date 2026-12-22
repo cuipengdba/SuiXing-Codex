@@ -287,7 +287,27 @@
       <p id="parallelHint" role="status" class="tip"></p>
       <button id="parallelStart" class="primary">核对并发送两项任务</button>
       <button id="parallelCheck" class="primary" hidden>仅核对回执</button>
+      <button id="parallelCompare" class="primary" hidden>对比两侧结果</button>
       <button id="parallelAgain" hidden>清除本页记录，准备新方案</button>
+    </div>
+  </dialog>
+  <dialog id="comparePanel" class="sheet" aria-labelledby="compareTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="compareTitle">对话对比</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div class="comparePick">
+        <label for="compareThreadA">A</label><select id="compareThreadA" aria-label="对话 A"></select>
+        <label for="compareThreadB">B</label><select id="compareThreadB" aria-label="对话 B"></select>
+      </div>
+      <p class="tip" id="compareHint" role="status"></p>
+      <button id="compareRead" class="primary">读取两侧结果</button>
+      <div id="compareSwitch" hidden>
+        <button id="compareShowA" aria-controls="compareCardA"></button>
+        <button id="compareShowB" aria-controls="compareCardB"></button>
+      </div>
+      <div id="compareResults" hidden>
+        <section id="compareCardA"></section>
+        <section id="compareCardB"></section>
+      </div>
     </div>
   </dialog>
   <dialog id="taskBoard" class="sheet" aria-labelledby="boardHeading">
@@ -458,6 +478,7 @@
       <div class="hubGrid">
         <button id="hubDesktop"><svg class="icon"><use href="#pc"/></svg>电脑对话</button>
         <button id="hubParallel" aria-controls="parallelPanel"><svg class="icon"><use href="#forkIcon"/></svg>并行试方案</button>
+        <button id="hubCompare" aria-controls="comparePanel"><svg class="icon"><use href="#listVoice"/></svg>对话对比</button>
         <button id="hubBoard"><svg class="icon"><use href="#listVoice"/></svg>任务总览</button>
         <button id="hubSearch"><svg class="icon"><use href="#search"/></svg>项目搜索</button>
         <button id="hubFiles"><svg class="icon"><use href="#folder"/></svg>电脑文件</button>

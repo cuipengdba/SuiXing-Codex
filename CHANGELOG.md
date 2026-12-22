@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.7.0 · 双会话结果对比
+
+选两条会话对照最新回答和文件改动，回到合适的会话继续。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.7.0)
+
 ## V3.6.0 · 双目录并行任务
 
 把同一问题分别交给两个已授权目录中的 Codex，可分别选择模型。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.6.0)
