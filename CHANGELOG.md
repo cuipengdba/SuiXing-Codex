@@ -1,5 +1,9 @@
 # 版本记录
 
+## V4.0.0 · 自适应指挥台
+
+在手机快速查找项目、对话和常用操作，宽屏可常驻项目与会话侧栏。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)
+
 ## V3.9.0 · 语音专注模式
 
 用大按钮听写、检查草稿、发送和朗读最新回答，减少在小屏上来回翻找。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
@@ -30,9 +34,13 @@
 
 ## V3.2.0 · 任务时间线
 
+电脑控制台左上角和手机工作台显示正在运行的版本。
+
 按发生顺序查看任务步骤、工具状态及等待确认的过程，结束后仍能回看。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.2.0)
 
 ## V3.1.0 · 待办收件箱
+
+修复手机向已结束的电脑会话发送时，原线程仍被占用却丢失草稿的问题。
 
 在一个列表中找到等待审批、需要回答、执行失败和刚结束的任务。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.1.0)
 

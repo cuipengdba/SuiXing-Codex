@@ -2,24 +2,34 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v3.9.0](https://img.shields.io/badge/Version-v3.9.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.9.0/SuiXing-Codex-3.9.0-win-x64.msi)
+[![Version v4.0.0](https://img.shields.io/badge/Version-v4.0.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.9.0/SuiXing-Codex-3.9.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.0.0/SuiXing-Codex-4.0.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v3.9.0 · Release highlights**
+**v4.0.0 · Release highlights**
 
-Dictate, review, send and listen using a focused voice panel. [Mobile guide (Chinese)](docs/MOBILE.md)
+Quickly find projects, chats and actions on phones, with a persistent sidebar on wide screens. [Mobile guide (Chinese)](docs/MOBILE.md)
 
-[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.8.0)
+[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
 
 V3.0 passed [Safari on iPhone 14 Pro simulators (iOS 17.5 and 18.5)](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983277167), [Android 15 emulator WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983283149), [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983566127) and [V2.0 to V3.0 installation, upgrade, manual rollback and uninstall](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50984555341). Mobile tests used synthetic data. We have yet to test on physical devices or iOS 17.7.1.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
+
+## Search, compare and give feedback
+
+| Command center | Parallel runs | Annotated screenshots |
+| :---: | :---: | :---: |
+| ![Find a project](docs/assets/phone-v4-station.png) | ![Review both jobs before sending](docs/assets/phone-v4-parallel.png) | ![Add numbered markers](docs/assets/phone-v4-marks.png) |
+
+Use `/go` to find chats, projects and actions. Search source with `/search`, quote a line range or collect review comments. To try two approaches, prepare separate project directories. Each task can incur its own usage. Use `/compare` to inspect both results. Check the version in the [PC dashboard](docs/assets/desktop-v4-admin.png) or in the phone workspace.
+
+The desktop may retain the writer after completing a turn. If this blocks a send, the phone keeps your draft. Close the conversation at the original client and wait for it to release the writer before retrying. You can also confirm a fork with prior context. The fork has a new conversation ID and shares the project files.
 
 ## Pick up a project on your phone
 
@@ -47,7 +57,7 @@ Mobile-sized WebKit screenshots use synthetic data.
 
 | Situation | What you can do |
 | --- | --- |
-| A desktop turn has finished | Open the original thread and continue in its working directory. |
+| The desktop has released the writer | Open the original thread and continue in its working directory. |
 | A job started in SuiXing-Codex is running | Send a follow-up, review approvals or stop that job independently. |
 | The desktop app is still executing | Read saved progress. Handle the active turn and its approvals on the desktop, then refresh. |
 | Another client has updated the conversation | Review the new messages and your preserved draft before submitting again. Avoid concurrent writes. |
