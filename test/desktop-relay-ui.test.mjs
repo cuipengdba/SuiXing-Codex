@@ -12,14 +12,14 @@ function phone(opts={}) {
   return p;
 }
 
-test('relay is restricted to writable, authorized, occupied desktop threads with a text-only draft',async()=>{
+test('relay is restricted to writable, authorized, ready desktop threads with a text-only draft',async()=>{
   const conditions=[
     ['legacy','delete snapshot.desktopRelay'],
     ['denied','snapshot.desktopRelay=false'],
     ['viewer','snapshot.readOnly=true'],
     ['project','snapshot.roots[0].desktop=false'],
     ['source','current.source="phone"'],
-    ['free','current.control.writerBusy=false'],
+    ['waiting','current.control.mode="waiting"'],
     ['busy','current.status="running"'],
     ['blocked','current.control.canSend=false'],
     ['revision','current.revision=null'],
@@ -50,11 +50,39 @@ test('confirmation explains desktop settings, waits and withdrawal, and rechecks
   let warning;
   p.browser.confirm=text=>{warning=text;return false};
   await p.ui.desktopRelaySend.onclick();
-  for(const word of ['模型','权限','审批','更大','等待','无法从手机撤回']) assert(warning.includes(word));
+  for(const word of ['原会话打开','重新打开','模型','权限','审批','更大','等待','无法从手机撤回']) assert(warning.includes(word));
   p.browser.confirm=()=>{p.run('current.revision="another"');return true};
   await p.ui.desktopRelaySend.onclick();
   assert.equal(writes(p).length,0);
   assert.equal(p.ui.prompt.value,'测试');
+});
+
+test('first message can go directly to an open desktop conversation without a failed ordinary send',async()=>{
+  const p=phone({route:({path,body,result,thread})=>{
+    if (path===endpoint) {
+      thread.control={mode:'ready',canSend:true,desktopDelivery:'received'};
+      thread.revision='revNext';
+      return result({id:body.id,requestId:body.requestId,status:'accepted',delivery:'received'});
+    }
+  }});
+  delete p.thread.control.writerBusy;
+  await settle();
+  assert(!p.ui.desktopRelaySend.hidden&&p.ui.desktopRelaySend.disabled);
+  p.type('直接接续');
+  assert(!p.ui.desktopRelaySend.disabled&&!p.ui.send.disabled&&p.ui.continueBranch.hidden);
+  assert.match(p.ui.desktopHint.textContent,/还开着/);
+  assert.equal(writes(p).length,0);
+  await p.ui.desktopRelaySend.onclick();await settle();
+  assert.deepEqual(writes(p).map(r=>r.path),[endpoint]);
+  assert.equal(writes(p)[0].body.id,'a');
+  assert.equal(writes(p)[0].body.revision,'revA');
+  p.type('下一次');
+  assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled);
+  p.state.desktopRelay=false;
+  await p.run('refresh()');
+  assert(p.ui.desktopRelaySend.hidden);
+  await p.ui.desktopRelaySend.onclick();
+  assert.equal(writes(p).length,1);
 });
 
 test('one confirmed handoff, same original ID, no client model override or optimistic execution',async()=>{
@@ -111,7 +139,7 @@ test('after an explicit busy response and desktop receipt, continue directly wit
   }});
   delete p.thread.control.writerBusy;
   await settle();p.type('第一次');
-  assert(p.ui.desktopRelaySend.hidden);
+  assert(!p.ui.desktopRelaySend.hidden&&!p.ui.send.disabled);
   p.send();await settle();
   assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled);
   assert.equal(p.ui.prompt.value,'第一次');

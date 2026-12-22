@@ -741,7 +741,7 @@ test('parallel plans require new, non-nested and available workspace roots; each
 
 // Queue requests originate from an explicitly authorized HTTP route. All
 // app-server calls in this fixture are local fakes, including the desktop.
-async function desktopFixture(t){
+async function desktopFixture(t,occupied=true){
   const rpc=[],control={pending:[],writes:0};
   const f=await fixture(t,{onConnect(worker){
     worker.call=async(method,params)=>{
@@ -762,7 +762,7 @@ async function desktopFixture(t){
   }});
   await f.open();
   const from='origin-phone';
-  await assert.rejects(f.jobs.send({id:f.id,text:'草稿',model:'demo',requestId:randomUUID()},from),status(423));
+  if(occupied)await assert.rejects(f.jobs.send({id:f.id,text:'草稿',model:'demo',requestId:randomUUID()},from),status(423));
   const view=await f.jobs.get(f.id,from);
   const v={id:f.id,requestId:randomUUID(),text:'保留这条追问',revision:view.revision};
   const send=(body=v,owner=from,allowed=()=>true,queue)=>f.jobs.relay.send(body,owner,allowed,queue);
@@ -797,7 +797,7 @@ test('desktop relay issues one queue write, verifies the matching message and co
   assert(received.control.canSend);
   assert.equal((await send()).delivery,'received');
   const next={...v,requestId:randomUUID(),revision:received.revision,text:'新的追问'};
-  await assert.rejects(send(next,'other'),status(409));
+  await assert.rejects(send(next,'other',()=>false),status(403));
   await send(next);
   assert.equal(control.writes,2);assert.equal(control.sent.threadId,remote);
   const log=fs.readFileSync(path.join(path.dirname(storage),'desktop-receipts.json'),'utf8');
@@ -844,4 +844,26 @@ test('lost desktop RPC receipt cannot trigger a second write and is recovered on
     await seen();assert.equal(read().delivery,'received');
     assert.equal(control.writes,1);
   }
+});
+
+test('first authorized desktop relay is available without any failed resume or extra turn',async t=>{
+  const {jobs,id,rpc,control,send,seen,remote,from}=await desktopFixture(t,false);
+  assert(!(await jobs.get(id,from)).control.writerBusy);
+  const response=await send();
+  assert.equal(response.delivery,'queued');
+  assert.deepEqual(rpc.map(r=>r.method),['thread/queue/list','thread/queue/add']);
+  assert.equal(control.sent.threadId,remote);
+  assert.equal((await seen()).control.desktopDelivery,'received');
+});
+test('an old index error clears only after a newer completed desktop turn is read',async t=>{
+  const {jobs,open,id,head}=await fixture(t);
+  await open();
+  const thread=jobs.find(id);
+  thread.status='error';thread.updatedAt=13000;thread.checked=0;
+  assert.equal((await jobs.get(id)).status,'error');
+  head.id=randomUUID();head.completedAt=15;head.status='failed';thread.checked=0;
+  assert.equal((await jobs.get(id)).status,'error');
+  head.id=randomUUID();head.completedAt=22;head.status='completed';thread.checked=0;
+  const fresh=await jobs.get(id);
+  assert.equal(fresh.status,'idle');assert.equal(fresh.control.mode,'ready');
 });

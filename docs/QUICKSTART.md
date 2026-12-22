@@ -4,7 +4,7 @@
 
 ### Windows 一键安装
 
-先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
+先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
 
 ### 从源码启动（开发者）
 
@@ -64,7 +64,7 @@ npm.cmd run setup-tunnel
 ### 手机上看到「原对话占用」
 
 1. **在同一条对话里继续**。保持桌面 Codex 运行，原对话仍打开。先在电脑给项目开启「桌面对话」，并在「已授权设备 → 项目权限」勾选「允许发送到电脑原会话」后保存。首次配对时也可直接勾选。仅对本人信任的可写设备启用。
-2. 电脑本轮答完后，在手机打开这条对话。普通发送若提示「原对话占用」，点「发送到电脑原会话」并确认。草稿附带文件时请先移除附件。消息以原会话的模型、权限和审批策略执行，可能超出手机普通任务的工作区范围。手机选中的模型和推理强度不会覆盖它。
+2. 电脑本轮答完后，在手机打开这条对话。电脑仍打开原会话时，直接点输入框上方的「发送到电脑原会话」并确认。右下角箭头保留普通发送。若原会话已卸载，原生队列可能要等电脑重新打开它才接收。草稿附带文件时请先移除附件。消息以原会话的模型、权限和审批策略执行，可能超出手机普通任务的工作区范围。手机选中的模型和推理强度不会覆盖它。
 3. 「已交桌面」表示进入 Codex 原生队列。电脑端接收后才会显示「桌面已收到」。等回答完成后，可以继续点该按钮追问。手机无法撤回已入队消息、接管桌面审批或停止这条桌面任务。撤销手机授权也不会取消已经投递的消息。
 4. 「待核对」时先查看原对话，勿重复发送。电脑睡眠、桌面等待审批、会话未加载或上一轮中断，都可能使消息延后。旧版 Codex 缺少队列接口时请先升级桌面 Codex。投递使用 [Codex 原生会话队列](https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-queue) 对应的[实验性接口](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/app-server/src/request_processors/thread_queue_processor.rs)。
 5. 如不希望使用桌面权限，可等原端释放后用普通发送键接续。也可以确认「带历史建分支并复制当前草稿」，分支有独立的编号和记录，共用项目文件。

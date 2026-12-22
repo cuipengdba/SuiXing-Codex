@@ -2,8 +2,8 @@
 
 **语言 / Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v4.1.0](https://img.shields.io/badge/Version-v4.1.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi)
+[![Version v4.1.1](https://img.shields.io/badge/Version-v4.1.1-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%E5%86%85%E7%BD%AE-43853D?logo=node.js)](package.json)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
@@ -12,13 +12,13 @@
 
 手机用浏览器，电脑用你已经登录的 Codex。中文听写先写入可编辑的草稿，回答可以分段朗读。Windows 安装包自带 Node.js、网页依赖和 Cloudflare 隧道工具，**不重复安装 Codex**。
 
-[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
+[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
 
-**v4.1.0 · 电脑原会话直发**
+**v4.1.1 · 电脑原会话直发**
 
 桌面端仍占用原对话时，现在可以从手机发文字追问。电脑保持打开，消息和回答写入同一条会话。 [手机操作指南](docs/MOBILE.md)
 
-**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V4.0.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.0.0)
+**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V4.1.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0)
 
 V4.1 已在隔离环境中通过同一会话连续两次追问测试。使用本机 Codex 与模拟模型，尚未在实体手机上验证。
 
@@ -40,7 +40,7 @@ V4.1 已在隔离环境中通过同一会话连续两次追问测试。使用本
 ### 电脑端保持打开，手机在原会话追问
 
 1. 电脑上给自己的手机开启「允许发送到电脑原会话」。首次配对时可勾选，已配对时在「已授权设备 → 项目权限」中设置。项目也要开启「桌面对话」。
-2. 手机上打开原对话，输入文字。普通发送若提示「原对话占用」，草稿还在。点输入框上方的 **发送到电脑原会话**，核对提示后确认。不用关闭桌面窗口，也不用创建分支。
+2. 手机上打开电脑仍在使用的原对话，输入文字。直接点输入框上方的 **发送到电脑原会话**，核对提示后确认。不用关闭桌面窗口，也不用创建分支。
 3. 看到「已交桌面」后，等电脑端接收。显示「桌面已收到」时，已在原记录中核对到该消息。等本轮结束后，可以继续用这个按钮追问。
 
 | 确认原稿 | 等待电脑接收 | 继续在原记录追问 |
@@ -85,7 +85,7 @@ V4.1 已在隔离环境中通过同一会话连续两次追问测试。使用本
 
 | 方式 | 适合谁 | 从哪里开始 |
 | --- | --- | --- |
-| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi) |
+| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi) |
 | **手机浏览器** | 临时离开电脑，想继续原有工作 | 管理页开启手机访问，生成配对码，扫码核对 |
 | **iPhone 主屏幕** | 想像打开 App 一样使用 | 先添加主屏幕图标，再从图标输入 12 位配对码 |
 | **源码运行** | 想修改功能或参与开发 | [源码启动说明](docs/QUICKSTART.md) · [贡献指南](CONTRIBUTING.md) |
@@ -111,7 +111,7 @@ V4.1 已在隔离环境中通过同一会话连续两次追问测试。使用本
 
 ## 快速开始
 
-1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
+1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
 2. 点击「从 Codex 批量添加」，勾选需要的目录。也可手动添加文件夹，按需开启「桌面对话」。
 3. 阅读中转说明，确认后点「开启手机访问」和「生成配对码」。手机扫码后核对两端的 4 位数字，再在电脑上选择项目并允许连接。
 4. 手机上点「继续电脑上的对话」。电脑需要保持开机、联网且不休眠。

@@ -922,8 +922,8 @@ function relayWaiting(thread,d) {
 }
 function relayAvailable(d) {
   return mode==='chat' && !first && !!selected && current?.id===selected && current.source==='desktop' &&
-    (current.control?.writerBusy===true || (current.control?.desktopDelivery==='received' && !d?.files?.length)) &&
-    current.control.mode==='ready' && current.control.canSend===true &&
+    current.control?.mode==='ready' && current.control.canSend===true &&
+    (current.control.writerBusy===true || !d?.files?.length) &&
     !current.approval && !current.question && !isReadOnly(current) && !running() && !relayWaiting(current,d) &&
     snapshot.desktopRelay===true && !!scope && snapshot.draftScope===scope && !!current.revision &&
     !!d?.rootId && current.rootId===d.rootId && (current.dir||'')===d.dir && byThread(selected)?.rootId===d.rootId &&
@@ -1004,7 +1004,8 @@ function controls() {
   write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' :
     delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
     delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
-    direct ? reason || (delivery==='received'?'可继续发到电脑原会话，沿用桌面设置。':'可以直接在原会话继续，沿用电脑端的模型与权限。') :
+    direct ? reason || (delivery==='received'?'可继续发到电脑原会话，沿用桌面设置。':
+      occupied?'可以直接在原会话继续，沿用电脑端的模型与权限。':'电脑上还开着这条对话？可直接发到原会话。') :
     occupied && desktop && snapshot.desktopRelay===false?'可在电脑「已授权设备 → 项目权限」开启「允许发送到电脑原会话」。' :
     delivery==='received'?'已收到上次消息，请在原会话查看最新进度。' :
     occupied ? control.note : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
@@ -2644,7 +2645,7 @@ $('desktopRelaySend').onclick=async()=>{
   if (!relayAvailable(d) || relayBlock(d)) return;
   const revision=current.revision, text=d.text.trim(), draftScope=scope;
   const valid=()=>mode==='chat' && stamp===screen && drafts.get(from)===d && scope===draftScope && !snapshot.readOnly;
-  if (!confirm('发送到电脑原会话？\n\n沿用桌面端的模型、权限和审批设置，权限可能比手机端更大。只发送文字，可能需要等待桌面接收或审批。入队后无法从手机撤回。')) return;
+  if (!confirm('发送到电脑原会话？\n\n电脑端需保持原会话打开。若未加载，可能要等到电脑重新打开这条会话才能接收。\n\n沿用桌面端的模型、权限和审批设置，权限可能比手机端更大。只发送文字，可能需要等待审批。入队后无法从手机撤回。')) return;
   if (!valid() || selected!==from || !relayAvailable(d) || relayBlock(d) || current.revision!==revision || d.text.trim()!==text) return;
   const body={id:from,revision,text,requestId:crypto.randomUUID(),draftScope};
   const pending=d.pending={relay:true,body,status:'pending',time:Date.now()};

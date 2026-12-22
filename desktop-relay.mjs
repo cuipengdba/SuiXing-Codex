@@ -79,7 +79,7 @@ export class DesktopRelay{
         if(op.cancelled||!authorized()||account!==t.accountKey||t.rootId!==rootId||
            t.dir!==dir||t.workspace!==workspace||t.remote!==remote||j.find(id)!==t||
            !j.spaces.list().some(r=>r.id===rootId&&r.desktop))fault('账户或项目授权已变化。',403);
-        if((!t.writerBusy&&this.delivery(t,owner)!=='received')||!expected.id||!expected.key||!t.checked||t.seenGeneration!==expected.generation||
+        if(!expected.id||!expected.key||!t.checked||t.seenGeneration!==expected.generation||
            t.revision!==revision||t.headKey!==expected.key||t.lastId!==expected.id||t.desktopBusy||
            t.syncing||j.catalog.blocked(remote)||j.active.has(id)||j.forks.active.has(id)||
            ['running','approval'].includes(t.status)||queue?.pendingFor(id))stale();

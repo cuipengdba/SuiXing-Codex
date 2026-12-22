@@ -182,6 +182,10 @@ export class Jobs {
       const busy=this.catalog.blocked(t.remote)||page.desktopBusy;
       if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
       if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.writerBusy=false;t.lastError=null;t.status='idle'}
+      // A previous installation can leave an error in the index even after
+      // the desktop has completed a newer turn. Keep real, current failures.
+      if(t.source==='desktop'&&t.status==='error'&&!t.lastError&&page.completed&&
+         !busy&&page.updatedAt>t.updatedAt)t.status='idle';
       this.relay.observe(t,page.clientIds);
       t.messages=page.messages;
       if(t.lastId!==page.lastId||!t.review||t.seenGeneration!==gen){
