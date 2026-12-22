@@ -90,6 +90,15 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 #working i{width:6px;height:6px;background:currentColor;border-radius:50%;animation:blink 1.3s ease infinite}
 #working i:nth-child(2){animation-delay:.15s}
 #working i:last-of-type{margin-right:5px;animation-delay:.3s}
+#progress,#receipt{display:flex;gap:8px;align-items:center;line-height:1.5;font-size:13px}
+#progress{color:var(--muted);border-top:1px solid var(--line);margin-top:8px;padding:4px 0}
+#progress>span,#receiptText{flex:1;overflow-wrap:anywhere}
+#syncNow,#receipt button{display:flex;align-items:center;gap:5px;flex:none;min-height:36px;color:var(--accent)}
+#syncNow{font-variant-numeric:tabular-nums}
+#syncNow svg{width:14px;height:14px}
+#receipt{color:#885827;background:#fff6e9;border-radius:12px;padding:5px 12px;margin-bottom:6px}
+#receipt button{font-weight:600;padding:0 3px}
+#receipt #clearPending{color:#934230}
 .assistant pre{font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;margin:8px 0;padding:12px 14px;background:var(--soft);border-radius:12px;overflow:auto;white-space:pre;-webkit-text-size-adjust:100%}
 .assistant code{font:15px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:.1em .25em;border-radius:5px}
 .assistant .heading{display:block;font-size:18px;font-weight:650}

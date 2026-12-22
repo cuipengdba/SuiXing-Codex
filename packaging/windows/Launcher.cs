@@ -15,8 +15,8 @@ using System.Windows.Forms;
 [assembly:AssemblyTitle("随行Codex")]
 [assembly:AssemblyProduct("随行Codex")]
 [assembly:AssemblyDescription("打开本机随行Codex 管理页")]
-[assembly:AssemblyVersion("0.1.1.0")]
-[assembly:AssemblyFileVersion("0.1.1.0")]
+[assembly:AssemblyVersion("0.0.0.0")]
+[assembly:AssemblyFileVersion("0.0.0.0")]
 internal static class Entry {
     static readonly string Here=AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Node=Path.Combine(Here,"tools","node.exe");

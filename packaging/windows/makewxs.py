@@ -1,11 +1,12 @@
 from pathlib import Path
 from uuid import UUID,uuid5
 from xml.sax.saxutils import escape
-import json
+import json,sys
 root=Path('stage')
-product='1435F4BD-94D9-4B61-90E9-6982C6DB1645'
+version=sys.argv[1]
 upgrade='3471B32D-232B-4624-8606-616A78FA9634'
 def ident(s):return uuid5(UUID(upgrade),s)
+product=str(ident('release:'+version)).upper()
 source=[]
 files={}
 def write(s):source.append(s)
@@ -33,9 +34,9 @@ def emit(p):
     write('</Directory>')
 write('''<?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-<Product Id="'''+product+'''" UpgradeCode="'''+upgrade+'''" Name="随行Codex" Language="2052" Codepage="936" Version="0.1.1" Manufacturer="SuiXing-Codex contributors">
+<Product Id="'''+product+'''" UpgradeCode="'''+upgrade+'''" Name="随行Codex" Language="2052" Codepage="936" Version="'''+version+'''" Manufacturer="SuiXing-Codex contributors">
 <Package InstallerVersion="500" InstallScope="perUser" InstallPrivileges="limited" Compressed="yes" SummaryCodepage="936" Platform="x64" Description="随行Codex Windows x64" Comments="Install for the current Windows user"/>
-<MajorUpgrade DowngradeErrorMessage="已安装更新版本，请从桌面打开随行Codex。"/>
+<MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="已安装更新版本。如需回退，请先停止服务并卸载当前版本。"/>
 <MediaTemplate EmbedCab="yes" CompressionLevel="high" MaximumUncompressedMediaSize="400"/>
 <Icon Id="AppIcon" SourceFile="build\\app.ico"/>
 <Binary Id="SetupIcon" SourceFile="build\\app.ico"/>
@@ -70,10 +71,10 @@ write('''</Feature>
   <Dialog Id="SxIntro" Width="390" Height="238" Title="安装随行Codex">
     <Control Id="Brand" Type="Icon" X="20" Y="15" Width="34" Height="34" IconSize="32" FixedSize="yes" Text="SetupIcon"/>
     <Control Id="Title" Type="Text" X="59" Y="13" Width="310" Height="24" Transparent="yes" NoPrefix="yes" Text="{\\Heading}随行Codex"/>
-    <Control Id="Version" Type="Text" X="60" Y="39" Width="290" Height="14" Text="0.1.1    /    Windows x64    /    当前用户"/>
+    <Control Id="Version" Type="Text" X="60" Y="39" Width="290" Height="14" Text="[ProductVersion]    /    Windows x64    /    当前用户"/>
     <Control Id="Line1" Type="Line" X="20" Y="61" Width="350" Height="1"/>
     <Control Id="Heading1" Type="Text" X="21" Y="74" Width="350" Height="17" Text="{\\Sub}在手机上继续这台电脑的 Codex 对话"/>
-    <Control Id="Content" Type="Text" X="21" Y="94" Width="348" Height="40" Text="使用电脑上已有的 Codex 和你的登录状态。不会重复安装 Codex。安装后将自动打开管理页。"/>
+    <Control Id="Content" Type="Text" X="21" Y="94" Width="348" Height="40" Text="使用电脑上已有的 Codex 和你的登录状态。升级前请先在管理页停止服务。安装后将自动打开管理页。"/>
     <Control Id="Heading2" Type="Text" X="21" Y="137" Width="350" Height="16" Text="{\\Sub}免装 Node.js 和隧道工具，首次启动仅在本机运行"/>
     <Control Id="Privacy" Type="Text" X="21" Y="157" Width="348" Height="36" Text="由你选择要共享的项目。只有确认开启手机访问后，才会通过 Cloudflare 建立临时公网连接。"/>
     <Control Id="Line2" Type="Line" X="0" Y="194" Width="390" Height="1"/>

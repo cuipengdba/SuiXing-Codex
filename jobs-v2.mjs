@@ -5,15 +5,23 @@ import {Bridge} from './bridge.mjs';
 import {Catalog} from './catalog.mjs';
 import {fault} from './jobs.mjs';
 import {Task} from './task.mjs';
+import {Receipts} from './receipts.mjs';
 const now=()=>Date.now();
 const plain=t=>({id:t.id,title:t.title,updatedAt:t.updatedAt,status:t.status,source:t.source,rootId:t.rootId,dir:t.dir,model:t.model,effort:t.effort,workspace:t.workspace,desktopBusy:!!t.desktopBusy});
 const relative=(a,b)=>path.relative(a,b).split(path.sep).join('/');
 const newest=(a,b)=>b.updatedAt-a.updatedAt;
+function summary(t){
+  const progress=t.status==='approval'?'等待你核对操作':t.status==='running'?t.liveStep||'正在启动任务':
+    t.desktopBusy?t.savedStep||'正在等待电脑保存最新进度':t.status==='error'?'执行未完成，请查看详情':
+    t.lastError?.role==='status'?'任务已停止':t.savedStep||'已读取最近记录';
+  return {...plain(t),syncedAt:Math.max(t.checked||0,t.lastEventAt||0),progress};
+}
 export class Jobs {
   constructor(spaces,storage,bridge,create=folder=>new Bridge(folder)){
     this.spaces=spaces;this.storage=storage;this.bridge=bridge;this.create=create;
     this.root=spaces.cwd('default');this.active=new Map();this.limit=3;
     this.catalog=new Catalog(bridge,spaces);
+    this.receipts=new Receipts(path.join(path.dirname(storage),'send-receipts.json'));
     // Only this installation's index is trusted. Conversation text is re-read
     // from the current account, never imported from another edition's cache.
     const saved=fs.existsSync(storage)?JSON.parse(fs.readFileSync(storage,'utf8')):[];
@@ -65,7 +73,7 @@ export class Jobs {
     const threads=this.threads.filter(t=>this.visible(t));
     const activeIds=threads.filter(t=>this.active.has(t.id)).map(t=>t.id);
     return {roots:this.spaces.list(),models:this.catalog.models,activeIds,activeId:activeIds[0]||null,limit:this.limit,
-      threads:threads.map(plain).sort(newest)};
+      threads:threads.map(summary).sort(newest)};
   }
   admin(){
     const tasks=[...this.active.values()].filter(j=>this.visible(j.t)).map(j=>plain(j.t));
@@ -124,7 +132,7 @@ export class Jobs {
       this.find(t.id);
       const entry=this.catalog.entries.get(t.remote);
       if(!entry||path.relative(t.workspace,entry.cwd)!=='')fault('这条对话不在当前账号的项目中。',409);
-      const page=await this.catalog.page(t.remote);
+      const page=await this.catalog.page(t.remote,null,12,true);
       if(gen!==this.catalog.generation)fault('项目权限已更新，请刷新。',409);
       this.find(t.id);if(this.active.has(t.id)||t.revision!==before)return;
       // The worker may have emitted turn/completed just before its log flush.
@@ -140,6 +148,7 @@ export class Jobs {
       if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
       if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.lastError=null;t.status='idle'}
       t.messages=page.messages;
+      t.savedStep=entry.busy&&!page.desktopBusy?'等待电脑保存最新进度':page.progress;
       if(t.lastError){t.errorHead=page.lastId;t.messages.push(t.lastError)}
       t.seenGeneration=gen;t.headKey=page.headKey;t.lastId=page.lastId;t.olderCursor=page.olderCursor;t.desktopBusy=busy;
       t.accountKey=this.bridge.accountKey;delete t.localGeneration;
@@ -161,7 +170,7 @@ export class Jobs {
     this.find(id);
     t.revision??=randomUUID();
     const a=this.active.get(id)?.queue[0];
-    return {...plain(t),revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
+    return {...summary(t),revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
       approval:a&&{id:a.id,label:a.label,detail:a.detail}};
   }
@@ -205,7 +214,27 @@ export class Jobs {
       t.checked=0;fault('电脑端有新消息，请刷新查看后重新发送。',409);
     }
   }
+  receipt(requestId,owner,canAccess=()=>true){
+    return this.receipts.read(requestId,owner,this.bridge.accountKey,id=>{
+      const t=this.threads.find(row=>row.id===id);
+      return this.visible(t)&&canAccess(t);
+    });
+  }
   async send(v,owner,stillAuthorized=()=>true){
+    if(v.requestId===undefined)return this.dispatch(v,owner,stillAuthorized);
+    if(!stillAuthorized())fault('配对已失效。',401);
+    const account=this.bridge.accountKey;
+    const current=()=>stillAuthorized()&&account===this.bridge.accountKey;
+    const visible=id=>current()&&this.visible(this.threads.find(row=>row.id===id));
+    return this.receipts.send(v,owner,account,visible,reserve=>this.dispatch(v,owner,current,reserve));
+  }
+  controller(id,owner){
+    const job=this.active.get(id);
+    if(!job)fault('任务已结束。',409);
+    if(owner!==undefined&&owner!=='desktop'&&owner!==job.owner)fault('只能由发起任务的设备或本机电脑操作。',403);
+    return job;
+  }
+  async dispatch(v,owner,stillAuthorized,reserve){
     if(typeof v.text!=='string'||!v.text.trim()||v.text.length>16000)fault('请输入 1 至 16000 个字符。');
     if(!this.bridge.ready||this.failedSave)fault('电脑暂时未就绪，请稍后再试。',503);
     if(!stillAuthorized())fault('配对已失效。',401);
@@ -217,7 +246,7 @@ export class Jobs {
     if(v.id&&v.revision!==undefined&&(!revision||v.revision!==revision))fault('对话已有更新，请刷新查看后再发送。',409);
     const live=this.active.get(t.id);
     if(live){
-      return live.steer(this.input(t,text,v.attachments||[]));
+      return this.controller(t.id,owner).steer(this.input(t,text,v.attachments||[]),reserve);
     }
     const expected={id:t.lastId,key:t.headKey,generation:this.catalog.generation};
     if(t.remote){
@@ -237,8 +266,9 @@ export class Jobs {
     const input=this.input(t,text,v.attachments||[]);
     const cwd=this.spaces.cwd(t.rootId,t.dir);
     const job=new Task(this,t,owner,this.create(cwd),expected,stillAuthorized);
+    reserve?.(t.id);
     const prev={...t,messages:[...t.messages]};
-    Object.assign(t,{model,effort,status:'running',desktopBusy:false,lastError:null,errorHead:null,revision:randomUUID()});
+    Object.assign(t,{model,effort,status:'running',desktopBusy:false,lastError:null,errorHead:null,revision:randomUUID(),liveStep:null});
     if(!v.id)this.threads.push(t);
     this.active.set(t.id,job);
     job.message('user',input[0].text);
@@ -250,11 +280,10 @@ export class Jobs {
     job.start(input).catch(e=>job.finish(job.describe(e)));
     return {id:t.id};
   }
-  approve(id,approvalId,allow){
-    const j=this.active.get(id);
-    if(!j)fault('任务已结束。',409);j.approve(approvalId,allow);
+  approve(id,approvalId,allow,owner){
+    this.controller(id,owner).approve(approvalId,allow);
   }
-  stop(id){const j=this.active.get(id);if(!j)fault('任务已结束。',409);j.stop()}
+  stop(id,owner){this.controller(id,owner).stop()}
   revoke(owner){for(const j of this.active.values())if(j.owner===owner)j.stop()}
   tick(){
     if(this.failedSave)this.save();
@@ -262,10 +291,10 @@ export class Jobs {
     for(const j of this.active.values())j.tick();
   }
   close(){for(const job of [...this.active.values()]){job.stopping=true;job.finish()}}
-  file(id){
+  file(id,canAccess=()=>true){
     for(const t of this.threads){
       const f=t.files.find(x=>x.id===id);
-      if(!f||!this.visible(t))continue;
+      if(!f||!this.visible(t)||!canAccess(t))continue;
       const read=this.spaces.file(t.rootId,f.rel);
       if(read.size===f.size&&Math.abs(read.mtime-f.stamp)<1)return read;
     }

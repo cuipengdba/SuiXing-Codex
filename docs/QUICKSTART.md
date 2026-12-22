@@ -4,7 +4,7 @@
 
 ### Windows 一键安装
 
-先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.1.1/SuiXing-Codex-0.1.1-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
+先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.2.0/SuiXing-Codex-0.2.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
 
 ### 从源码启动（开发者）
 
@@ -44,6 +44,10 @@ npm.cmd run setup-tunnel
 手机点「继续电脑上的对话」，从已授权的项目中选择一条对话。等电脑正在执行的这一轮结束，刷新后再发送。请避免两端同时向同一条对话发送消息。
 
 点输入框下方的「自动」或模型名称，选择当前账户可用的模型和推理强度。从下一次发送开始生效。保留「自动」即可沿用电脑端设置。
+
+## 5. 遇到断网或休眠
+
+请保留原来的浏览器标签页。恢复连接后先看同步时间、回执和最后进展，再决定是否发送。草稿按对话保存，刷新原标签页可恢复。重新配对、关闭标签页和更换入口后请先检查电脑上的对话。系统不会在后台自动重发状态不明的指令。
 
 ## 语音与隐私
 

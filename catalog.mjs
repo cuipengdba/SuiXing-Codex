@@ -36,6 +36,21 @@ export const blockedTurn=t=>!t || !(
   (t.status==='interrupted'&&Number.isFinite(t.completedAt)&&t.completedAt>0)
 );
 const busyThread=status=>status!=null&&!['idle','notLoaded'].includes(status.type);
+// Only describe item kinds. Raw tool output, commands, reasoning and private
+// metadata must not be turned into mobile progress messages.
+export function savedStep(turn){
+  if(!turn?.id)return '等待电脑保存当前轮次';
+  if(turn.status==='failed')return '电脑端执行未完成，请查看详情';
+  if(turn.status==='completed')return '本轮已结束，可查看最新回答';
+  if(turn.status==='interrupted'&&!blockedTurn(turn))return '电脑端已停止本轮任务';
+  for(const item of [...(turn.items||[])].reverse()){
+    if(item.type==='commandExecution')return '最近保存的步骤 · 本地操作';
+    if(item.type==='fileChange')return '最近保存的步骤 · 文件修改';
+    if(item.type==='agentMessage')return '最近保存的步骤 · 回复消息';
+    if(item.type==='userMessage')return '最近保存的步骤 · 收到提问';
+  }
+  return '等待电脑保存最新进度';
+}
 const crop=s=>[...s.replace(/\s+/g,' ')].slice(0,68).join('');
 export class Catalog{
   constructor(bridge,spaces) {
@@ -114,7 +129,7 @@ export class Catalog{
     }
     return out;
   }
-  async page(remote,cursor,limit=12){
+  async page(remote,cursor,limit=12,withProgress=false){
     if(cursor!=null&&(typeof cursor!=='string'||cursor.length>2048))fault('对话页码无效。');
     const gen=this.generation,account=this.bridge.accountKey;
     if(!this.current()||!this.entries.has(remote))fault('对话不在当前账户的项目中。',409);
@@ -130,6 +145,7 @@ export class Catalog{
     ])).digest('hex'):null;
     const lastId=typeof last?.id==='string'&&last.id?last.id:null;
     return {messages:visibleMessages(r.data),olderCursor:r.nextCursor||null,
+      ...(withProgress?{progress:savedStep(last)}:{}),
       desktopBusy:!lastId||blockedTurn(last),lastId,headKey,updatedAt:1000*(last?.completedAt||last?.startedAt||0)};
   }
 }

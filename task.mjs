@@ -8,7 +8,7 @@ export class Task{
   }
   message(role,text){
     const m={role,text:String(text||'').slice(0,120000),at:Date.now()};
-    this.t.messages.push(m);this.t.updatedAt=m.at;return m;
+    this.t.messages.push(m);this.t.updatedAt=this.t.lastEventAt=m.at;return m;
   }
   describe(e){
     if(e?.httpStatus)return e.message;
@@ -55,13 +55,15 @@ export class Task{
     if(this.done)return;
     if(!r?.turn?.id)fault('没有收到本轮任务编号，请刷新检查结果。',409);
     this.turn=r.turn.id;
+    t.liveStep='正在处理指令';t.lastEventAt=Date.now();
     const waiting=this.starting;this.starting=null;
     for(const event of waiting)this.event(event);
     if(!this.done&&this.stopping)this.cancel();
   }
-  async steer(input){
+  async steer(input,reserve){
     if(this.stopping||this.queue.length||!this.turn||this.steering)fault('任务正在启动、确认或结束，请稍后追加。',409);
     this.ensureSession();
+    reserve?.(this.t.id);
     this.steering=true;
     try{
       await this.bridge.call('turn/steer',{threadId:this.t.remote,expectedTurnId:this.turn,input});
@@ -118,6 +120,10 @@ export class Task{
     }
     if((p.turnId||p.turn?.id)!==this.turn||(p.turn?.id&&p.turn.id!==this.turn))return;
     const item=p.item;
+    this.t.lastEventAt=Date.now();
+    if(m.method==='item/started'){
+      this.t.liveStep=({commandExecution:'正在执行本地操作',fileChange:'正在修改项目文件',agentMessage:'正在撰写回答'})[item?.type]||'正在处理指令';
+    }
     if(m.method==='turn/completed'){
       if(p.turn?.status==='failed')return this.finish(this.describe(p.turn.error));
       if(p.turn?.status==='interrupted')this.stopping=true;
@@ -145,7 +151,8 @@ export class Task{
     for(const a of this.queue)this.bridge.respond(a.rpc,{decision:'decline'});
     if(this.stopping)t.lastError=this.message('status','任务已停止。');
     else if(error)t.lastError=this.message('error',error);
-    t.status=error&&!this.stopping?'error':'idle';t.updatedAt=Date.now();t.revision=randomUUID();
+    t.status=error&&!this.stopping?'error':'idle';t.updatedAt=t.lastEventAt=Date.now();t.revision=randomUUID();
+    t.savedStep=this.stopping?'任务已停止':error?'执行未完成，请查看详情':'本轮已结束，可查看最新回答';
     t.checked=error&&t.remote?0:Date.now();t.seenGeneration=this.expected.generation;
     if(this.turn){
       t.lastId=this.turn;t.headKey=null;

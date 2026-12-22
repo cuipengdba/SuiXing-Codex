@@ -118,6 +118,7 @@
         <div id="messages"></div>
         <div id="files"></div>
         <div id="working" hidden><i></i><i></i><i></i>正在处理</div>
+        <div id="progress" hidden><span id="step"></span><button id="syncNow" aria-label="刷新当前对话"><svg class="icon"><use href="#refresh"/></svg><span id="synced"></span></button></div>
         <section id="approval" hidden>
           <small>等待你的确认</small>
           <h2 id="approvalTitle"></h2><pre id="detail"></pre>
@@ -128,6 +129,10 @@
     <footer>
       <button id="bottom" class="iconBtn" hidden aria-label="回到最新消息"><svg class="icon"><use href="#arrow"/></svg></button>
       <button id="returnTask" hidden></button>
+      <div id="receipt" hidden>
+        <span id="receiptText" role="status"></span>
+        <button id="checkReceipt">查询</button><button id="retrySend">原样重试</button><button id="clearPending">清除</button>
+      </div>
       <div id="handoff" hidden><span id="desktopHint"></span><button id="reload">刷新</button></div>
       <div id="reader" class="voiceBar" hidden>
         <svg class="icon"><use href="#speaker"/></svg>

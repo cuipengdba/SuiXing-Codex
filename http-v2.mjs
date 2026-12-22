@@ -2,7 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import {pipeline,Transform} from 'node:stream';
-import {timingSafeEqual} from 'node:crypto';
+import {createHmac,timingSafeEqual} from 'node:crypto';
 import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 const base=import.meta.dirname;
@@ -158,7 +158,12 @@ export function listener(services,pc){
     if(!write){
       const id=query.get('id'),cursor=query.get('cursor');
       switch(key){
-        case '/api/state':return json({...basic(),computer:pc,...jobs.state()});
+        case '/api/state':{
+          const draftScope=bridge.ready?createHmac('sha256',secret)
+            .update(JSON.stringify([d.id,bridge.accountKey||''])).digest('hex'):null;
+          return json({...basic(),computer:pc,...jobs.state(),draftScope,serverTime:Date.now()});
+        }
+        case '/api/receipt':return finish(jobs.receipt(query.get('requestId'),d.id));
         case '/api/thread':return finish(jobs.get(id));
         case '/api/desktop':return finish(jobs.desktop(cursor));
         case '/api/earlier':return finish(jobs.earlier(id,cursor));
@@ -176,8 +181,8 @@ export function listener(services,pc){
       switch(key){
         case '/api/open':return finish(jobs.open(v.id));
         case '/api/send':return finish(jobs.send(v,d.id,authorized));
-        case '/api/approve':jobs.approve(v.id,v.approvalId,v.allow);return json();
-        case '/api/stop':jobs.stop(v.id);return json();
+        case '/api/approve':jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();
+        case '/api/stop':jobs.stop(v.id,d.id);return json();
       }
     }fault('无此功能。',404);
   }

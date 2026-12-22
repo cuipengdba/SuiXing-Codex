@@ -22,6 +22,50 @@ let mode = 'boot', screen = 0, timer, toastTimer, retries = 0;
 let snapshot = {}, current = null, selected = null, first = true, online = false;
 let ticket = 0, posting = false, lastNav = '', contentKey = '';
 const drafts = new Map();
+// A tab can recover its own draft after reload. Never persist history, tokens,
+// audio or unconfirmed local uploads. Re-pairing changes the server scope.
+const draftKey = 'sx.drafts.v2';
+let scope = '', saveWarning = false, lastSync = 0;
+function discardDrafts() {
+  scope = ''; saveWarning = false; drafts.clear();
+  try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
+}
+function saveDrafts() {
+  if (!scope || mode !== 'chat') return;
+  const entries = [];
+  for (const [id,d] of drafts) {
+    const files = d.files.filter(f => !f.uploading && f.path).map(({path,name}) => ({path,name}));
+    if (!d.text && !files.length && !d.pending && id !== null) continue;
+    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending});
+  }
+  try {
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected}));
+    saveWarning = false;
+  } catch {
+    // A stale persisted draft must not come back as an unsent instruction.
+    try { sessionStorage.removeItem(draftKey); } catch {}
+    if (!saveWarning) toast('浏览器未能保存草稿，请先复制内容再刷新。');
+    saveWarning = true;
+  }
+}
+function restoreDrafts(s) {
+  scope = s.draftScope || '';
+  if (!scope) return;
+  let cache;
+  try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
+  if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  for (const d of cache.entries) {
+    if (!d || typeof d.text !== 'string' || !Array.isArray(d.files) || d.files.length > 8 ||
+        !d.files.every(f => typeof f?.name === 'string' && typeof f.path === 'string') ||
+        typeof d.dir !== 'string' || !rootById(d.rootId)) continue;
+    const t = s.threads.find(t => t.id === d.id);
+    if (d.id !== null && (!t || t.rootId !== d.rootId || (t.dir || '') !== d.dir)) continue;
+    if (d.pending && (!d.pending.body?.requestId || d.pending.body.id !== d.id ||
+        d.pending.body.text !== d.text.trim())) continue;
+    drafts.set(d.id,{...d,posting:false,checking:false});
+  }
+  return cache.selected || 'new';
+}
 const busy = s => s === 'running' || s === 'approval';
 const phone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent);
 const scrollPane = $('scroll');
@@ -44,9 +88,10 @@ async function api(path, body) {
       headers:body ? {'X-Panel':'1','Content-Type':binary ? 'application/octet-stream' : 'application/json'}:{'X-Panel':'1'},
       body:binary ? body : body ? JSON.stringify(body):undefined
     });
-    const data = await response.json().catch(() => ({}));
+    const data = await response.json().catch(() => null);
+    if (response.ok && !data) throw new Error('响应不完整。');
     if (!response.ok || data.ok === false) {
-      const error = new Error(data.error?.message || data.error || data.message || '请求失败，请重试');
+      const error = new Error(data?.error?.message || data?.error || data?.message || '请求失败，请重试');
       error.status = response.status;
       throw error;
     }
@@ -67,6 +112,7 @@ const voice = globalThis.CodexVoice?.create({
     const separator = target.original && !/\s$/.test(target.original) ? '\n' : '';
     d.text = target.original + separator + text;
     setDraft(d.text);
+    saveDrafts();
     $('prompt').scrollTop = $('prompt').scrollHeight;
   }
 });
@@ -155,7 +201,7 @@ function authorizeView(next, msg = '', check = '') {
   } else {
     selected = current = null;
     snapshot = {}; lastNav = contentKey = '';
-    drafts.clear(); setDraft('');
+    discardDrafts(); setDraft('');
     for (const id of ['messages','files','threads','detail','host','folderPath','approvalTitle','workspace','title','notice']) $(id).replaceChildren();
     online = false; desktopThreads = []; desktopCursor = null; listTicket++; fileTicket++; olderTicket++;
     for (const id of ['entries','model','effort','path','root','older','attachments','threadInfo','fileInfo','projectName','modelName','toast']) $(id).replaceChildren();
@@ -172,7 +218,10 @@ async function checkSession() {
     authorizeView('login',mode === 'waiting' ? '配对已取消或失效，请使用新的配对码。':'');
   } catch (err) {
     if (stamp !== screen) return;
-    if (mode === 'waiting' && !err.status) {
+    if (mode === 'boot' && (!err.status || err.status >= 500)) {
+      write('pairError','正在尝试重新连接电脑…');
+      timer = setTimeout(checkSession,3000);
+    } else if (mode === 'waiting' && !err.status) {
       write('waitState','连接中断，正在重试…');
       timer = setTimeout(checkSession,2000);
     } else authorizeView('login', err.status === 401 ? '' : err.message);
@@ -371,18 +420,16 @@ function switchTo(id) {
   closeDialogs();
   selected = id; current = null; first = false;
   setDraft(drafts.get(selected)?.text || '');
-  sessionStorageSet(id || 'new');
+  saveDrafts();
   clearThread();
   controls();
   refresh();
 }
-function sessionStorageSet(str) {
-  try { sessionStorage.setItem('conversation',str); } catch {}
-}
 function clearThread() {
   contentKey = ''; olderTicket++; olderCursor = null; historyId = historyPage = null;
   for (const id of ['older','messages','files','attachments']) $(id).replaceChildren();
-  for (const id of ['earlier','approval','working','bottom','attachments']) visible(id,false);
+  lastSync = 0;
+  for (const id of ['earlier','approval','working','bottom','attachments','progress','receipt']) visible(id,false);
   write('loading','正在加载对话…'); visible('loading',true);
   visible('welcome',!selected); visible('timeline',!!selected);
   scrollPane.scrollTop = 0;
@@ -400,7 +447,8 @@ function controls() {
   const available = ready && (!selected || !!current) && !locked;
   const limit = !isRunning && tasks.length >= snapshot.limit;
   const hasUploads = !!d.files && uploading(d);
-  const status = !online ? '正在连接…' : !ready ? '电脑未就绪' : locked ? '等待电脑端结束' :
+  const frozen = !!(d.posting || d.pending);
+  const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' : locked ? '等待电脑端结束' :
     thread?.status === 'approval' ? '等待确认' : d.posting ? '提交中…' : isRunning ? '正在执行' :
     hasUploads ? '正在上传…' : '电脑在线';
   write('connection',(selected && thread ? (desktop ? '电脑对话 · ' : '手机对话 · ') : '') + status);
@@ -423,21 +471,40 @@ function controls() {
   $('handoff').classList.toggle('locked',locked);
   write('desktopHint',locked ? '电脑可能仍在执行，请等本轮结束后刷新。' : '已接续电脑对话，请勿在两端同时发送。');
   visible('reload',locked);
+  visible('progress',!!current);
+  const step = !online ? '正在重连，显示上次进度' : thread?.progress ||
+    (thread?.approval ? '等待你的确认' : locked ? '电脑上的任务尚未结束' : isRunning ? '电脑正在处理' : '已载入最近的消息');
+  write('step',step);
+  const stamp = thread?.syncedAt || lastSync;
+  const clock = stamp ? new Date(stamp).toTimeString().slice(0,8) : '';
+  write('synced',clock ? clock + ' 同步' : '刷新');
+  visible('receipt',!!d.pending && !d.posting);
+  if (d.pending) {
+    const missing = d.pending.status === 'missing';
+    const uncertain = d.pending.status === 'unknown';
+    write('receiptText',uncertain ? '执行结果待核对，请查看最近对话，勿重复发送。' :
+      missing ? '电脑尚未返回回执。重试会沿用同一请求编号。' : '正在核对回执，未自动重发。');
+    visible('retrySend',missing);
+    visible('clearPending',uncertain || missing);
+    visible('checkReceipt',!missing);
+    $('checkReceipt').disabled = d.checking;
+    $('retrySend').disabled = !available || d.checking || limit || !root;
+  }
   visible('stop',isRunning && !locked);
   const listening = !!voice?.state().listening;
-  $('send').disabled = listening || !available || limit || d.posting || hasUploads || !root ||
+  $('send').disabled = listening || !available || limit || frozen || hasUploads || !root ||
     !$('prompt').value.trim() || !!thread?.approval;
   $('stop').disabled = d.posting || !online || !current;
   $('deny').disabled = $('allow').disabled = d.posting || !online;
-  $('prompt').readOnly = listening || first || d.posting || (!!selected && !current);
+  $('prompt').readOnly = listening || first || frozen || (!!selected && !current);
   $('dictate').disabled = $('prompt').readOnly;
   visible('dictate',!listening);
-  for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || d.posting;
+  for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || frozen;
   $('prompt').placeholder = locked ? '可先写好下一条消息…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
-  $('add').disabled = !available || !root || d.posting || d.files?.length >= 8;
-  $('project').disabled = !online || d.posting || (!!selected && !current) || hasUploads;
-  $('settings').disabled = !available || isRunning || d.posting;
+  $('add').disabled = !available || !root || frozen || d.files?.length >= 8;
+  $('project').disabled = !online || frozen || (!!selected && !current) || hasUploads;
+  $('settings').disabled = !available || isRunning || frozen;
   write('projectName',leaf(d.dir) || root?.name || '工作目录');
   $('project').title = path || '选择工作目录';
   const model = modelById(d.model);
@@ -445,7 +512,17 @@ function controls() {
   write('modelName',label);
   $('settings').title = isRunning ? '任务结束后可切换模型' : label;
 }
-$('reload').onclick = refresh;
+$('reload').onclick = $('syncNow').onclick = $('checkReceipt').onclick = refresh;
+$('retrySend').onclick = () => {
+  const d = draft();
+  if (d.pending?.status === 'missing' && !$('retrySend').disabled) postTask('send',d.pending.body);
+};
+$('clearPending').onclick = () => {
+  const d = draft();
+  if (d.posting || !d.pending || !confirm('清除本页待核对的草稿？此操作不会取消电脑上已收到的任务。')) return;
+  delete d.pending; d.text = ''; d.files = [];
+  setDraft(''); renderAttachments(); saveDrafts(); controls(); refresh();
+};
 $('returnTask').onclick = () => {
   const others = active().filter(t => t.id !== selected);
   const pending = others.find(t => t.status === 'approval');
@@ -574,9 +651,39 @@ $('earlier').onclick = async () => {
 };
 function fail(err) {
   if (err.status === 401) return notifyError(err);
-  if (!err.status) online = false;
+  online = false;
   if (retries === 0) toast(err.message);
   retries++;
+}
+async function reconcile(req) {
+  const from = selected, d = drafts.get(from), pending = d?.pending;
+  if (!pending || d.posting || d.checking) return;
+  const {requestId} = pending.body;
+  d.checking = true;
+  try {
+    let result;
+    try { result = await api('receipt?' + params({requestId})); }
+    catch (err) {
+      if (err.status !== 404) throw err;
+      result = {requestId,status:'missing'};
+    }
+    if (ticket !== req || d.pending !== pending || result.requestId !== requestId) return;
+    if (result.status === 'accepted' && result.id && (!from || from === result.id)) {
+      delete d.pending;
+      drafts.delete(from);
+      saveDrafts();
+      toast('电脑已接收，已恢复原对话。');
+      switchTo(result.id);
+    } else if (result.status === 'missing' && pending.conflict) {
+      delete d.pending;
+      saveDrafts();
+      toast('电脑对话已更新，草稿已保留，请核对后再发送。');
+    } else {
+      pending.status = result.status === 'pending' ? 'pending' :
+        result.status === 'missing' && Date.now() - pending.time < 86400000 ? 'missing' : 'unknown';
+      saveDrafts();
+    }
+  } finally { d.checking = false; }
 }
 async function refresh() {
   clearTimeout(timer);
@@ -585,11 +692,17 @@ async function refresh() {
   try {
     const s = await api('state');
     if (ticket !== req) return;
+    if (scope && s.draftScope && s.draftScope !== scope) {
+      discardDrafts();
+      authorizeView('login','配对或账户发生变化，请重新连接。');
+      checkSession();
+      return;
+    }
     snapshot = s;
     online = true;
+    if (s.ready === false) return;
     if (first) {
-      let last;
-      try { last = sessionStorage.getItem('conversation'); } catch {}
+      const last = restoreDrafts(s);
       const requested = new URLSearchParams(location.search).get('thread');
       const target = requested || last;
       selected = s.threads.find(t => t.id === target)?.id || null;
@@ -598,22 +711,34 @@ async function refresh() {
       first = false;
       setDraft(drafts.get(selected)?.text || '');
       clearThread();
+      if (drafts.get(selected)?.text && !drafts.get(selected)?.pending) toast('已恢复当前标签页的草稿。');
+      saveDrafts();
+    }
+    for (const [id,d] of drafts) {
+      if ((d.rootId && !rootById(d.rootId)) || (id && !s.threads.some(t => t.id === id) && id !== selected)) {
+        drafts.delete(id);
+        if (selected === id) { switchTo(null); return; }
+        saveDrafts();
+      }
     }
     if (!selected && drafts.has(null) && !drafts.get(null).rootId) {
       draft().rootId = (s.roots?.find(r => r.primary) || s.roots?.[0])?.id || '';
     }
     renderNav();
+    await reconcile(req);
+    if (ticket !== req) return;
     if (selected) {
       const t = await api('thread?id=' + encodeURIComponent(selected));
       if (ticket !== req) return;
       const d = drafts.get(selected);
       if (d && d.rootId && t.rootId && (d.rootId !== t.rootId || d.dir !== (t.dir || ''))) {
         voice?.reset();
-        drafts.delete(selected); setDraft(''); renderAttachments();
+        drafts.delete(selected); setDraft(''); renderAttachments(); saveDrafts();
         toast('工作目录已变更，原草稿已清空。');
       }
       renderThread(t);
     }
+    lastSync = Date.now();
     retries = 0;
   } catch(err) {
     if (ticket !== req) return;
@@ -625,7 +750,8 @@ async function refresh() {
   } finally {
     if (ticket === req && mode === 'chat') {
       controls();
-      const delay = retries ? Math.min(retries * 2600,12000) : (running() || active().length) ? 1500 : 7000;
+      const delay = retries ? Math.min(retries * 2600,12000) :
+        (running() || active().length || drafts.get(selected)?.pending || !snapshot.ready) ? 1800 : 7000;
       timer = setTimeout(refresh,document.hidden ? 25000 : delay);
     }
   }
@@ -634,16 +760,29 @@ async function postTask(path,body) {
   const from = selected, d = draft();
   if (d.posting || mode !== 'chat') return;
   const stamp = screen;
+  if (path === 'send' && !d.pending) {
+    if (globalThis.crypto?.randomUUID) body.requestId = crypto.randomUUID();
+    else if (scope) return toast('浏览器无法生成安全请求编号，请使用新版浏览器。');
+    if (body.requestId) {
+      d.pending = {body,status:'pending',time:Date.now()};
+      saveDrafts();
+    }
+  }
   d.posting = true; controls();
   try {
     const s = await api(path,body);
     if (stamp !== screen || drafts.get(from) !== d) return;
     if (path === 'send') {
+      if (!s.id || (from && from !== s.id) || (body.requestId && s.requestId !== body.requestId)) {
+        throw new Error('回执不完整，请先确认任务状态。');
+      }
+      delete d.pending;
       d.files = []; d.text = '';
       if (from !== s.id) { drafts.delete(from); drafts.set(s.id,d); }
+      saveDrafts();
       if (selected !== from) return;
       selected = s.id;
-      sessionStorageSet(selected);
+      saveDrafts();
       setDraft(''); renderAttachments();
       visible('welcome',false); visible('timeline',true); visible('loading',false);
       current = {...current,id:selected,status:'running',title:current?.title || body.text};
@@ -654,6 +793,12 @@ async function postTask(path,body) {
     }
   } catch(err) {
     if (stamp !== screen) return;
+    if (path === 'send' && d.pending) {
+      if (err.status === 409) d.pending.conflict = true;
+      else if (err.status >= 400 && err.status < 500 && err.status !== 408) delete d.pending;
+      else d.pending.status = 'pending';
+      saveDrafts();
+    }
     if (path === 'send' && err.status === 409) {
       if (from && from === selected && current?.revision === body.revision) current.revision = null;
       toast(err.message + ' 草稿已保留，正在更新对话，请核对后再发送。');
@@ -680,6 +825,7 @@ $('compose').onsubmit = event => {
 $('prompt').oninput = () => {
   draft().text = $('prompt').value;
   $('grow').dataset.text = $('prompt').value;
+  saveDrafts();
   controls();
 };
 $('prompt').onkeydown = e => {
@@ -697,6 +843,7 @@ $('new').onclick = $('start').onclick = () => switchTo(null);
 for (const btn of document.querySelectorAll('[data-prompt]')) btn.onclick = () => {
   const d = draft();
   d.text = btn.dataset.prompt;
+  saveDrafts();
   setDraft(d.text); controls(); $('prompt').focus();
 };
 
@@ -724,6 +871,7 @@ $('preferences').onsubmit = e => {
   if ($('settings').disabled) return toast('请在当前任务结束后再切换模型。');
   const d = draft();
   d.model = $('model').value; d.effort = $('effort').value;
+  saveDrafts();
   $('models').close(); controls();
 };
 
@@ -741,8 +889,9 @@ function renderAttachments() {
       remove.setAttribute('aria-label','移除 ' + file.name);
       remove.append(icon('cross'));
       remove.onclick = () => {
-        if (d.posting) return;
+        if (d.posting || d.pending) return;
         d.files = d.files.filter(f => f !== file);
+        saveDrafts();
         renderAttachments(); controls();
       };
       chip.append(remove);
@@ -770,6 +919,7 @@ async function uploadFiles(files) {
       const result = await api(path,files[i]);
       if (stamp !== screen || drafts.get(from) !== d) return;
       Object.assign(item,{path:result.path,uploading:false});
+      saveDrafts();
     } catch(err) {
       if (stamp !== screen || drafts.get(from) !== d) return;
       if (err.status === 401) return notifyError(err);
@@ -830,6 +980,7 @@ function fileRow(entry) {
       if (existing) d.files = d.files.filter(f => f !== existing);
       else if (d.files.length >= 8) return toast('每次最多添加 8 个附件。');
       else d.files.push({name:entry.name,path:entry.path});
+      saveDrafts();
       updateBrowser(); renderAttachments(); controls();
     };
     const tooLarge = entry.size > 50 * 1024 * 1024;
@@ -897,6 +1048,7 @@ $('useDir').onclick = () => {
     d.files = []; d.text = ''; setDraft(''); renderAttachments();
   }
   d.rootId = browseRoot; d.dir = browseDir;
+  saveDrafts();
   $('browser').close(); controls();
 };
 
@@ -906,7 +1058,14 @@ document.addEventListener('visibilitychange',() => {
   if (mode === 'chat') refresh();
   if (mode === 'waiting') { clearTimeout(timer); checkSession(); }
 });
-window.addEventListener('online', () => { if (mode === 'chat') refresh(); });
+window.addEventListener('offline', () => {
+  if (mode !== 'chat') return;
+  online = false; retries++; controls();
+});
+window.addEventListener('online', () => {
+  if (mode === 'chat') refresh();
+  else if (mode === 'boot') { clearTimeout(timer); checkSession(); }
+});
 window.addEventListener('pageshow', e => { if (e.persisted && mode === 'chat') refresh(); });
 
 // iPhone Safari does not always reduce 100dvh when the soft keyboard opens.

@@ -37,7 +37,8 @@ function setup(t) {
     async earlier(id,cursor){ return {messages:[{text:id}],olderCursor:cursor}; },
     async send(v,owner,authorized){ this.sent = {v,owner,authorized:authorized()};return {id:'b2'}; },
     file(){ return spaces.file('default', '结果.txt'); },
-    stop(id){ this.stopped = id; },
+    stop(id,device){ this.stopped = id;this.stopOwner=device; },
+    receipt(requestId,device){this.receiptOwner=device;return {requestId,status:'accepted'};},
     approve(...args){ this.approved = args; }
   };
   const opts = {jobs,spaces,pairs,bridge:{ready:true},adminHost:'127.0.0.1:12345',
@@ -132,8 +133,26 @@ test('desktop continuation, messages, model selection, approvals and interruptio
   assert.deepEqual(jobs.sent,{v:data,owner:id,authorized:true});
   await phone('/api/approve',{token,data:{id:'b2',approvalId:'check',allow:false}});
   await phone('/api/stop',{token,data:{id:'b2'}});
-  assert.deepEqual(jobs.approved,['b2','check',false]);
+  assert.deepEqual(jobs.approved,['b2','check',false,id]);
+  assert.equal(jobs.stopOwner,id);
   assert.equal(jobs.stopped,'b2');
+});
+
+test('draft scopes isolate devices, adding a root preserves drafts, revocation guards receipts',async t=>{
+  const {phone,pc,pair,jobs,project}=setup(t);
+  const a=await pair(), b=await pair();
+  const state=async token=>(await phone('/api/state',{token})).value;
+  const first=await state(a.token);
+  assert.match(first.draftScope,/^[0-9a-f]{64}$/);
+  assert.equal(first.draftScope,(await state(a.token)).draftScope);
+  assert.notEqual(first.draftScope,(await state(b.token)).draftScope);
+  const receipt='/api/receipt?requestId=1234567890abcdef';
+  assert.equal((await phone(receipt,{token:b.token})).value.status,'accepted');
+  assert.equal(jobs.receiptOwner,b.id);
+  await pc('/admin/root-add',{token:a.admin,data:{path:project}});
+  assert.equal(first.draftScope,(await state(a.token)).draftScope);
+  await pc('/admin/revoke',{token:b.admin,data:{id:b.id}});
+  assert.equal((await phone(receipt,{token:b.token})).status,401);
 });
 
 test('only idle PC sessions can add, share or revoke a workspace', async t => {
