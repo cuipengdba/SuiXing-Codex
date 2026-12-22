@@ -4,7 +4,7 @@
 
 ### Windows 一键安装
 
-先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.3.0/SuiXing-Codex-0.3.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
+先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.4.0/SuiXing-Codex-0.4.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
 
 ### 从源码启动（开发者）
 
@@ -45,7 +45,13 @@ npm.cmd run setup-tunnel
 
 点输入框下方的「自动」或模型名称，选择当前账户可用的模型和推理强度。从下一次发送开始生效。保留「自动」即可沿用电脑端设置。
 
-## 5. 遇到断网或休眠
+## 5. 任务由谁控制
+
+任务详情显示当前控制权。电脑桌面版开始的任务会显示最近保存的进度。桌面仍忙或无法确认是否结束时可以先写草稿，等任务结束再核对最新消息、亲自发送。随行Codex 发起的任务由原设备或本机电脑处理追加、停止与审批。
+
+根据 [Codex App Server 的状态通知说明](https://developers.openai.com/codex/app-server/)，应用只能收到所连服务已加载线程的相关运行事件。本工具会在能收到时使用状态通知，其他时候以保存的对话记录为准。桌面与本工具各自启动的服务没有共享控制锁。
+
+## 6. 遇到断网或休眠
 
 请保留原来的浏览器标签页。恢复连接后先看同步时间、回执和最后进展，再决定是否发送。草稿按对话保存，刷新原标签页可恢复。重新配对、关闭标签页和更换入口后请先检查电脑上的对话。系统不会在后台自动重发状态不明的指令。
 

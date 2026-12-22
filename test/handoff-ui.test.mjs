@@ -1,0 +1,50 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mockPage,settle} from './mobile-page.mjs';
+
+const locked = mode => ({mode,canSend:false,canStop:false,canApprove:false,note:'只读，先写草稿。'});
+test('桌面运行中以及归属未确认时可编辑草稿，任务结束后只提示手动发送',async()=>{
+  const {thread,ui,requests,type,send,run}=mockPage({search:'?thread=a'});
+  thread.control=locked('desktop');
+  await settle();
+  assert.equal(ui.controlBadge.textContent,'电脑执行中');
+  assert(!ui.prompt.readOnly);
+  type('等完成后继续');
+  send();
+  thread.control=locked('waiting');
+  await run('refresh()');
+  assert(ui.send.disabled && ui.stop.hidden && ui.add.disabled);
+  assert.equal(ui.controlBadge.textContent,'待同步');
+  thread.control={mode:'ready',canSend:true,canStop:false,canApprove:false};
+  thread.revision='new';
+  await run('refresh()');
+  assert(!ui.send.disabled);
+  assert.equal(ui.prompt.value,'等完成后继续');
+  assert.match(ui.desktopHint.textContent,/还未发送/);
+  assert(!requests.some(r=>r.body));
+  send(); await settle();
+  assert.equal(requests.find(r=>r.body).body.revision,'new');
+});
+
+test('其他设备的任务不可追加、停止或审批；发起设备按实时权限独立控制',async()=>{
+  const {thread,ui,requests,type,run}=mockPage({search:'?thread=a'});
+  thread.control=locked('other');
+  thread.approval={id:'ask'};
+  thread.status='approval';
+  await settle();
+  type('继续');
+  ui.stop.onclick();ui.allow.onclick();
+  assert(ui.stop.hidden && ui.approval.hidden && ui.send.disabled);
+  assert(!requests.some(r=>r.body));
+  thread.control={mode:'local',canSend:false,canStop:true,canApprove:true};
+  await run('refresh()');
+  assert(!ui.stop.hidden && !ui.approval.hidden && !ui.allow.disabled);
+  assert(ui.send.disabled);
+  thread.status='running';thread.approval=null;
+  thread.control={mode:'local',canSend:true,canStop:true,canApprove:false};
+  await run('refresh()');
+  assert(!ui.stop.hidden && ui.approval.hidden && !ui.send.disabled);
+  thread.control={mode:'local',canSend:false,canStop:false,canApprove:false};
+  await run('refresh()');
+  assert(ui.send.disabled && ui.stop.hidden);
+});

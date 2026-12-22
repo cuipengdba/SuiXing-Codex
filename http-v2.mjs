@@ -164,7 +164,7 @@ export function listener(services,pc){
           return json({...basic(),computer:pc,...jobs.state(),draftScope,serverTime:Date.now()});
         }
         case '/api/receipt':return finish(jobs.receipt(query.get('requestId'),d.id));
-        case '/api/thread':return finish(jobs.get(id));
+        case '/api/thread':return finish(jobs.get(id,d.id));
         case '/api/desktop':return finish(jobs.desktop(cursor));
         case '/api/earlier':return finish(jobs.earlier(id,cursor));
         case '/api/browse':return json(spaces.browse(rootId,dir,Number(query.get('offset')??0)));

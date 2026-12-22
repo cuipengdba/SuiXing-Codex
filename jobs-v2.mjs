@@ -21,6 +21,11 @@ export class Jobs {
     this.spaces=spaces;this.storage=storage;this.bridge=bridge;this.create=create;
     this.root=spaces.cwd('default');this.active=new Map();this.limit=3;
     this.catalog=new Catalog(bridge,spaces);
+    this.catalog.onRuntime=remote=>{
+      for(const t of this.threads)if(t.remote===remote&&!this.active.has(t.id)){
+        t.checked=0;t.desktopBusy=true;t.revision=randomUUID();t.savedStep='电脑状态已变化，正在核对记录';
+      }
+    };
     this.receipts=new Receipts(path.join(path.dirname(storage),'send-receipts.json'));
     // Only this installation's index is trusted. Conversation text is re-read
     // from the current account, never imported from another edition's cache.
@@ -144,11 +149,12 @@ export class Jobs {
         return;
       }
       delete t.syncing;
-      const busy=entry.busy||page.desktopBusy;
+      const busy=this.catalog.blocked(t.remote)||page.desktopBusy;
       if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
       if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.lastError=null;t.status='idle'}
       t.messages=page.messages;
-      t.savedStep=entry.busy&&!page.desktopBusy?'等待电脑保存最新进度':page.progress;
+      t.runningOnDesktop=page.running||this.catalog.runtime.get(t.remote)?.type==='active';
+      t.savedStep=this.catalog.blocked(t.remote)&&!page.desktopBusy?'等待电脑保存最新进度':page.progress;
       if(t.lastError){t.errorHead=page.lastId;t.messages.push(t.lastError)}
       t.seenGeneration=gen;t.headKey=page.headKey;t.lastId=page.lastId;t.olderCursor=page.olderCursor;t.desktopBusy=busy;
       t.accountKey=this.bridge.accountKey;delete t.localGeneration;
@@ -160,7 +166,26 @@ export class Jobs {
     t.refreshing=pending;
     return pending;
   }
-  async get(id){
+  control(t,owner){
+    const job=this.active.get(t.id);
+    if(job){
+      const own=owner===undefined||owner==='desktop'||owner===job.owner;
+      const canApprove=own&&!job.stopping&&!!job.queue.length;
+      const canSend=own&&!job.stopping&&!!job.turn&&!job.queue.length&&!job.steering;
+      const note=!own?'另一台设备发起的任务，请在原设备或电脑管理页操作。':
+        job.stopping?'正在停止，等任务结束后再继续。':canApprove?'等待你核对并决定本次操作。':
+        canSend?'随行Codex 正在执行，可向本轮追加指令。':'正在同步本轮任务，请稍候。';
+      return {mode:own?'local':'other',source:'worker',canApprove,canSend,canStop:own&&!job.stopping,note};
+    }
+    const event=this.catalog.runtime.get(t.remote);
+    const blocked=!t.checked||t.seenGeneration!==this.catalog.generation||t.desktopBusy||this.catalog.blocked(t.remote)||!t.lastId;
+    const mode=!blocked?'ready':t.runningOnDesktop||event?.type==='active'?'desktop':'waiting';
+    const note=mode==='ready'?'可在原对话继续，发送前会再次检查最新进度。':
+      mode==='desktop'?'电脑正在执行。当前轮次由电脑处理，可先写草稿，结束后手动发送。':
+      '暂时无法确认本轮是否结束，请先保留草稿并刷新进度。';
+    return {mode,source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
+  }
+  async get(id,owner){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);
     if(!this.catalog.current()||!this.catalog.pageTime)await this.catalog.refresh();
     const t=this.find(id);
@@ -169,8 +194,9 @@ export class Jobs {
     }
     this.find(id);
     t.revision??=randomUUID();
-    const a=this.active.get(id)?.queue[0];
-    return {...summary(t),revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
+    const control=this.control(t,owner);
+    const a=control.canApprove?this.active.get(id)?.queue[0]:undefined;
+    return {...summary(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
       approval:a&&{id:a.id,label:a.label,detail:a.detail}};
   }
@@ -206,7 +232,7 @@ export class Jobs {
     const entry=this.catalog.entries.get(t.remote);
     if(expected.generation!==this.catalog.generation||!entry||path.relative(entry.cwd,t.workspace)!=='')
       fault('原对话不在当前账户和目录中，请刷新。',409);
-    if(entry.busy||head.desktopBusy){
+    if(this.catalog.blocked(t.remote)||head.desktopBusy){
       t.checked=0;
       fault('电脑可能还在执行，或无法确认本轮已结束。请先到电脑查看。',409);
     }

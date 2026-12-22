@@ -47,6 +47,7 @@ export class Task{
     if(t.remote)await this.jobs.verifyHead(t,this.expected);
     if(this.done||this.stopping)return this.finish();
     this.ensureSession();
+    if(t.remote&&this.jobs.catalog.blocked(t.remote))fault('电脑启动了另一轮任务，已取消本次发送。',409);
     t.remote=remote;
     if(!this.jobs.save())fault('无法保存对话索引，已停止发送。',503);
     this.starting=[];

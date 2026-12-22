@@ -2,18 +2,18 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v0.3.0](https://img.shields.io/badge/Version-v0.3.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.3.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.3.0/SuiXing-Codex-0.3.0-win-x64.msi)
+[![Version v0.4.0](https://img.shields.io/badge/Version-v0.4.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.4.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.4.0/SuiXing-Codex-0.4.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.3.0/SuiXing-Codex-0.3.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.3.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.4.0/SuiXing-Codex-0.4.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.4.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v0.3.0 · Release highlights**
+**v0.4.0 · Release highlights**
 
-Use push-to-talk, track reading progress and choose your voice and optional automatic playback.
+Check who owns a running turn and prepare a draft while a desktop task finishes.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 

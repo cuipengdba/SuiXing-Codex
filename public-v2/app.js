@@ -36,7 +36,8 @@ function saveDrafts() {
   for (const [id,d] of drafts) {
     const files = d.files.filter(f => !f.uploading && f.path).map(({path,name}) => ({path,name}));
     if (!d.text && !files.length && !d.pending && id !== null) continue;
-    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending});
+    if (id === selected && isReadOnly(threadState())) d.waiting = !!d.text;
+    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,waiting:d.waiting});
   }
   try {
     sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected}));
@@ -352,6 +353,8 @@ async function logout() {
 $('cancelPair').onclick = $('logout').onclick = logout;
 
 const threadState = () => current || snapshot.threads?.find(t => t.id === selected);
+const isReadOnly = t => !!t?.desktopBusy || ['other','desktop','waiting'].includes(t?.control?.mode);
+const controlLabels = {local:'可操作',other:'其他设备',desktop:'电脑执行中',ready:'可继续',waiting:'待同步'};
 const draft = () => {
   if (!drafts.has(selected)) {
     const thread = threadState();
@@ -525,7 +528,7 @@ function controls() {
   const thread = threadState(), tasks = active(), isRunning = running();
   const other = tasks.filter(t => t.id !== selected);
   const pending = other.find(t => t.status === 'approval');
-  const desktop = thread?.source === 'desktop', locked = !!thread?.desktopBusy;
+  const desktop = thread?.source === 'desktop', locked = isReadOnly(thread), control = thread?.control;
   const d = drafts.get(selected) || (selected && !thread ? {} : draft());
   const root = rootById(d.rootId);
   const ready = online && snapshot.ready !== false;
@@ -533,7 +536,7 @@ function controls() {
   const limit = !isRunning && tasks.length >= snapshot.limit;
   const hasUploads = !!d.files && uploading(d);
   const frozen = !!(d.posting || d.pending);
-  const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' : locked ? '等待电脑端结束' :
+  const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' : locked ? '仅查看' :
     thread?.status === 'approval' ? '等待确认' : d.posting ? '提交中…' : isRunning ? '正在执行' :
     hasUploads ? '正在上传…' : '电脑在线';
   write('connection',(selected && thread ? (desktop ? '电脑对话 · ' : '手机对话 · ') : '') + status);
@@ -552,9 +555,12 @@ function controls() {
   visible('returnTask',!!other.length);
   $('returnTask').classList.toggle('pending',!!pending);
   write('returnTask',pending ? '有其他任务需要确认，点此查看' : '另有 ' + other.length + ' 个任务进行中 · 查看');
-  visible('handoff',desktop);
+  const waitingDraft = d.waiting && !!d.text && !locked && control?.mode === 'ready';
+  visible('handoff',desktop || locked || isRunning || waitingDraft);
   $('handoff').classList.toggle('locked',locked);
-  write('desktopHint',locked ? '电脑可能仍在执行，请等本轮结束后刷新。' : '已接续电脑对话，请勿在两端同时发送。');
+  write('controlBadge',controlLabels[control?.mode] || (locked ? '仅查看':'同步中'));
+  write('desktopHint',waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
+    control?.note || (locked ? '可以写草稿，请等待本轮结束。' : '正在核对任务状态。'));
   visible('reload',locked);
   visible('progress',!!current);
   const step = !online ? '正在重连，显示上次进度' : thread?.progress ||
@@ -573,19 +579,19 @@ function controls() {
     visible('clearPending',uncertain || missing);
     visible('checkReceipt',!missing);
     $('checkReceipt').disabled = d.checking;
-    $('retrySend').disabled = !available || d.checking || limit || !root;
+    $('retrySend').disabled = !available || control?.canSend === false || d.checking || limit || !root;
   }
-  visible('stop',isRunning && !locked);
+  visible('stop',isRunning && !locked && control?.canStop === true);
   const listening = !!voice?.state().listening;
-  $('send').disabled = listening || !available || limit || frozen || hasUploads || !root ||
+  $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || hasUploads || !root ||
     !$('prompt').value.trim() || !!thread?.approval;
-  $('stop').disabled = d.posting || !online || !current;
-  $('deny').disabled = $('allow').disabled = d.posting || !online;
+  $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
+  $('deny').disabled = $('allow').disabled = d.posting || !ready || locked || control?.canApprove !== true;
   $('prompt').readOnly = listening || first || frozen || (!!selected && !current);
   $('dictate').disabled = $('prompt').readOnly && !heldMic;
   visible('dictate',!listening || heldMic);
   for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || frozen;
-  $('prompt').placeholder = locked ? '可先写好下一条消息…' : thread?.approval ? '请先确认上面的操作…' :
+  $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
   $('add').disabled = !available || !root || frozen || d.files?.length >= 8;
   $('project').disabled = !online || frozen || (!!selected && !current) || hasUploads;
@@ -725,7 +731,8 @@ function renderThread(t) {
     return a;
   });
   $('files').replaceChildren(...files);
-  visible('approval',!!t.approval); visible('working',t.status === 'running' && !t.approval);
+  visible('approval',!!t.approval && t.control?.canApprove === true);
+  visible('working',t.status === 'running' && !t.approval && !isReadOnly(t));
   write('approvalTitle',t.approval?.label || '允许这项操作吗？');
   write('detail',t.approval?.detail || '');
   visible('detail',!!t.approval?.detail);
@@ -850,7 +857,7 @@ async function refresh() {
     if (ticket === req && mode === 'chat') {
       controls();
       const delay = retries ? Math.min(retries * 2600,12000) :
-        (running() || active().length || drafts.get(selected)?.pending || !snapshot.ready) ? 1800 : 7000;
+        (running() || isReadOnly(current) || active().length || drafts.get(selected)?.pending || !snapshot.ready) ? 1800 : 7000;
       timer = setTimeout(refresh,document.hidden ? 25000 : delay);
     }
   }
@@ -876,7 +883,7 @@ async function postTask(path,body) {
         throw new Error('回执不完整，请先确认任务状态。');
       }
       delete d.pending;
-      d.files = []; d.text = '';
+      d.files = []; d.text = ''; d.waiting = false;
       if (from !== s.id) { drafts.delete(from); drafts.set(s.id,d); }
       saveDrafts();
       if (selected !== from) return;
@@ -934,12 +941,14 @@ $('prompt').onkeydown = e => {
   }
 };
 $('stop').onclick = () => {
-  if (current && confirm('停止当前任务？已完成的操作会保留。')) {
+  if (!$('stop').disabled && current?.control?.canStop && confirm('停止当前任务？已完成的操作会保留。')) {
     waitingAnswer = null; postTask('stop',{id:selected});
   }
 };
 for (const id of ['deny','allow']) $(id).onclick = () => {
-  if (current?.approval) postTask('approve',{id:selected,approvalId:current.approval.id,allow:id === 'allow'});
+  if (!$(id).disabled && current?.approval && current.control?.canApprove) {
+    postTask('approve',{id:selected,approvalId:current.approval.id,allow:id === 'allow'});
+  }
 };
 $('new').onclick = $('start').onclick = () => switchTo(null);
 for (const btn of document.querySelectorAll('[data-prompt]')) btn.onclick = () => {
@@ -1046,7 +1055,7 @@ function updateBrowser() {
   const d = draft();
   const switching = browseRoot !== d.rootId;
   const outside = d.dir && browseDir !== d.dir && !browseDir.startsWith(d.dir + '/');
-  const locked = current?.desktopBusy || d.posting;
+  const locked = isReadOnly(current) || d.posting;
   visible('useDir',!selected);
   write('doneFiles',d.files.length ? '完成 · 已选 ' + d.files.length : '完成');
   write('folderHint',outside && !switching ? (selected ? '可下载文件。附件应位于本对话的工作目录内。' : '请先设为工作目录，再添加文件。') :
@@ -1076,7 +1085,7 @@ function fileRow(entry) {
     button.append(make('span','iconBtn'));
     button.onclick = () => {
       const d = draft();
-      if (d.posting || current?.desktopBusy || d.rootId !== browseRoot) return;
+      if (d.posting || isReadOnly(current) || d.rootId !== browseRoot) return;
       if (entry.size > 50 * 1024 * 1024) return toast('附件不能超过 50 MB。');
       const existing = d.files.find(f => f.path === entry.path);
       if (existing) d.files = d.files.filter(f => f !== existing);

@@ -56,12 +56,29 @@ export class Catalog{
   constructor(bridge,spaces) {
     this.bridge=bridge;this.spaces=spaces;this.entries=new Map();this.models=[];this.pageTime=0;this.generation=0;
     this.accountKey=bridge.accountKey;
+    this.runtime=new Map();
+    bridge.on('event',m=>this.observe(m));
     bridge.on('connected',()=>{this.invalidate();this.models=[];this.refresh(true).catch(()=>{})});
     bridge.on('offline',()=>{this.invalidate();this.models=[]});
     bridge.on('request',m=>bridge.reject(m.id));
   }
   current(){return this.bridge.ready&&this.accountKey===this.bridge.accountKey}
+  observe(m){
+    const {threadId,status}=m.params||{};
+    if(!this.current()||!this.entries.has(threadId))return;
+    if(m.method!=='thread/status/changed'&&m.method!=='thread/closed')return;
+    const type=m.method==='thread/closed'?'notLoaded':status?.type;
+    // Only loaded threads emit runtime notifications on this connection.
+    // An idle notification invalidates the snapshot but never enables a send
+    // on its own. A subsequent history read must confirm the terminal turn.
+    const busy=!['idle','notLoaded'].includes(type);
+    this.runtime.set(threadId,{busy,at:Date.now(),type});
+    this.pageTime=0;
+    this.onRuntime?.(threadId);
+  }
+  blocked(remote){return !!this.runtime.get(remote)?.busy||!!this.entries.get(remote)?.busy}
   invalidate(){
+    this.runtime.clear();
     this.pageTime=0;this.generation++;this.pending=null;this.entries.clear();
     if(this.accountKey!==this.bridge.accountKey)this.models=[];
     this.accountKey=this.bridge.accountKey;
@@ -109,6 +126,7 @@ export class Catalog{
     }while(cursor&&entries.size<5000&&this.generation===gen);
     if(this.generation!==gen||!this.bridge.ready||account!==this.bridge.accountKey)fault('可访问的目录已更新，请刷新。',409);
     this.entries=entries;this.pageTime=Date.now();
+    for(const id of this.runtime.keys())if(!entries.has(id))this.runtime.delete(id);
   }
   locate(remote,paths){
     if(!this.current())return null;
@@ -117,7 +135,7 @@ export class Catalog{
     const loc=paths?paths.get(entry.cwd):this.spaces.match(entry.cwd);
     if(!loc||!this.spaces.list().some(r=>r.id===loc.rootId&&r.desktop))return null;
     return {id:'desk-'+remote,source:'desktop',workspace:entry.cwd,...loc,title:entry.title,updatedAt:entry.updatedAt,
-      model:entry.model,effort:entry.effort,desktopBusy:entry.busy,status:'idle'};
+      model:entry.model,effort:entry.effort,desktopBusy:this.blocked(remote),status:'idle'};
   }
   suggestions(){
     if(!this.current())return [];
@@ -145,7 +163,7 @@ export class Catalog{
     ])).digest('hex'):null;
     const lastId=typeof last?.id==='string'&&last.id?last.id:null;
     return {messages:visibleMessages(r.data),olderCursor:r.nextCursor||null,
-      ...(withProgress?{progress:savedStep(last)}:{}),
+      ...(withProgress?{progress:savedStep(last),running:last?.status==='inProgress'}:{}),
       desktopBusy:!lastId||blockedTurn(last),lastId,headKey,updatedAt:1000*(last?.completedAt||last?.startedAt||0)};
   }
 }
