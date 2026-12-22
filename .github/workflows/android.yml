@@ -1,0 +1,23 @@
+name: Android emulator
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare the Android SDK and the disposable system image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/sdk.log" || { tail -c 2000 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          echo no | avdmanager create avd -n sxPhone -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+      - name: Exercise the mobile UI inside an Android 15 WebView
+        run: bash test/android/run.sh
