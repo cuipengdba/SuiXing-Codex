@@ -601,7 +601,10 @@ test('结构化追问与操作审批隔离，一次回答绑定发起者、任�
   ask(w,5,[questionItem,{...questionItem,id:'typed',options:null},{...questionItem,id:'custom',isOther:true}]);
   w.request(6,'commandExecution',{command:'Get-Date'});
   const {question,control,approval}=await jobs.get(id,'phone');
-  assert.equal(control.canAnswer,true);assert(!control.canApprove&&!control.canSend);
+  assert.equal(jobs.state(undefined,'phone').threads.find(x=>x.id===id).decision,'answer');
+    assert.equal(jobs.state(new Map(),'phone').threads.find(x=>x.id===id).decision,undefined);
+    assert.equal(jobs.state(undefined,'other').threads.find(x=>x.id===id).decision,undefined);
+    assert.equal(control.canAnswer,true);assert(!control.canApprove&&!control.canSend);
   assert.equal(approval,undefined);
   assert.equal(question.items[1].free,true);
   assert.equal((await jobs.get(id,'other')).question,undefined);
@@ -675,4 +678,28 @@ test('追问超时、撤回、断开或失去授权后不能再答复',async t=>
   w.emit('offline');
   assert(!jobs.active.size);
   assert.throws(()=>jobs.answer(id,next.id,[1],undefined,'phone'),status(409));
+});
+
+test('occupied desktop writer rejects before receipt acceptance and can resume on release',async t=>{
+  let locked=true;
+  const {jobs,id,open,workers,remote}=await fixture(t,{onConnect(worker){
+    const call=worker.call.bind(worker);
+    worker.call=async(method,p)=>{
+      if(locked&&method==='thread/resume')throw Error('thread private-id already has an active writer');
+      return call(method,p);
+    };
+  }});
+  await open();
+  const requestId=randomUUID();
+  await assert.rejects(jobs.send({id,text:'test',requestId},'phone'),
+    e=>e.httpStatus===423&&e.message.includes('占用')&&!e.message.includes('private-id'));
+  assert(!workers[0].calls.some(c=>c.method==='turn/start'));
+  assert.throws(()=>jobs.receipt(requestId,'phone'),status(404));
+  const view=await jobs.get(id,'phone');
+  assert(view.control.writerBusy);assert(!view.messages.some(m=>m.text==='test'));
+  locked=false;
+  const ok=await jobs.send({id,text:'test',revision:view.revision,requestId:randomUUID()},'phone');
+  assert.equal(ok.id,id);assert.equal(ok.status,'accepted');
+  assert.equal(workers[1].calls.find(c=>c.method==='turn/start').params.threadId,remote);
+  assert(!jobs.find(id).writerBusy);
 });

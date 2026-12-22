@@ -107,6 +107,7 @@
         <span class="hubTitle"><strong id="title">随行Codex</strong><svg class="icon"><use href="#chevron"/></svg></span>
         <span id="connection" role="status">连接中</span>
       </button>
+      <button id="attention" hidden aria-label="打开待办收件箱"><span id="attentionCount"></span></button>
       <button id="queueToggle" aria-controls="queueSheet" hidden>队列<span id="queueCount"></span></button>
       <button class="iconBtn" id="new" aria-label="新对话"><svg class="icon"><use href="#edit"/></svg></button>
     </header>
@@ -181,6 +182,7 @@
         <button id="checkReceipt">查询</button><button id="retrySend">原样重试</button><button id="clearPending">清除</button>
       </div>
       <div id="handoff" hidden><strong id="controlBadge"></strong><span id="desktopHint"></span><button id="reload">刷新</button></div>
+      <button id="continueBranch" hidden>带历史建分支并复制当前草稿</button>
       <div id="reader" role="group" aria-label="回答朗读" hidden>
         <button id="readPick" aria-haspopup="dialog" aria-controls="readChoices">
           <span id="readPosition"></span><span id="readPreview"></span>
@@ -433,6 +435,7 @@
       </div>
       <button id="hubFork" hidden><svg class="icon"><use href="#forkIcon"/></svg><span id="forkLabel">创建对话分支</span></button>
       <p id="forkHint" class="tip" role="status" hidden></p>
+      <button id="hubInbox" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>待办收件箱<span id="hubUnread"></span></button>
       <button id="hubTabs" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>会话标签<span id="tabCount"></span></button>
       <section id="hubDraftSection" hidden><h3>继续草稿</h3><div id="hubDrafts"></div></section>
       <p class="tip">点对话标题可随时回到工作台。草稿只在当前浏览器标签页保留。</p>
@@ -462,6 +465,14 @@
       <div class="projectHeader"><h3>最近对话</h3><button id="projectAll">查看全部</button></div>
       <div id="projectThreads"></div>
       <p id="projectHelp" class="tip"></p>
+    </div>
+  </dialog>
+  <dialog id="inbox" class="sheet" aria-label="待办收件箱">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2>待办收件箱</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div class="inboxFilters"><select id="inboxRoot" aria-label="筛选项目"></select><button id="inboxAll">标为已读</button></div>
+      <p class="tip" id="inboxHint"></p>
+      <div id="inboxRows"></div>
     </div>
   </dialog>
   <dialog id="chatTabs" class="sheet" aria-label="会话标签">

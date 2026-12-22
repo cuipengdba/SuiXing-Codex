@@ -120,7 +120,17 @@ export class Task{
     if(t.remote)await this.jobs.verifyHead(t,this.expected,false);
     if(this.done||this.stopping)return this.finish();
     this.ensureSession();
-    const remote=await b.begin(t.remote,t.model);
+    let remote;
+    try{
+      remote=await b.begin(t.remote,t.model);
+      t.writerBusy=false;
+    }catch(e){
+      if(t.remote && /already has an active writer/i.test(e?.message||'')){
+        t.writerBusy=true;
+        fault('电脑仍占用这条对话，本次没有发送。可带历史建分支，或等占用解除后再发送原稿。',423);
+      }
+      throw e;
+    }
     if(this.done||this.stopping)return this.finish();
     if(!remote||(t.remote&&remote!==t.remote))fault('无法接续原对话，已停止发送。',409);
     // Resume itself takes time. Re-read from the independent catalog before
@@ -131,6 +141,7 @@ export class Task{
     if(t.remote&&this.jobs.catalog.blocked(t.remote))fault('电脑启动了另一轮任务，已取消本次发送。',409);
     t.remote=remote;
     if(!this.jobs.save())fault('无法保存对话索引，已停止发送。',503);
+    this.onResume?.();
     this.starting=[];
     const r=await b.call('turn/start',{threadId:remote,input,cwd:t.workspace,approvalPolicy:'untrusted',approvalsReviewer:'user',
       model:t.model||undefined,effort:t.effort||undefined});
@@ -282,6 +293,10 @@ export class Task{
   finish(error){
     if(this.done)return;
     this.done=true;clearTimeout(this.timer);
+    if(this.onBlocked){
+      this.onBlocked(error||'本轮启动前已停止，草稿已保留。');
+      this.onBlocked=this.onResume=null;
+    }
     const {t,jobs}=this;
     for(const a of this.queue)this.refuse(a);
     this.queue=[];

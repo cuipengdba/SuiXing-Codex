@@ -83,14 +83,19 @@ export class Jobs {
     const job=this.active.get(t.id);
     return {...summary(t),conflict:job?conflicts(this.active,t.workspace,job.attachmentPaths,job):''};
   }
-  state(views){
+  state(views,owner){
     const threads=this.threads.filter(t=>this.visible(t));
     if(views)for(const t of views.values()){
       if(this.visible(t)&&!threads.some(s=>s.id===t.id))threads.push(t);
     }
     const activeIds=threads.filter(t=>this.active.has(t.id)).map(t=>t.id);
     return {roots:this.spaces.list(),models:this.catalog.models,activeIds,activeId:activeIds[0]||null,limit:this.limit,
-      threads:threads.map(t=>this.describe(t)).sort(newest)};
+      threads:threads.map(t=>{
+        const row=this.describe(t), job=this.active.get(t.id);
+        if(job && !views && owner && (owner===job.owner || owner==='desktop') && !job.stopping && job.queue?.length)
+          row.decision=job.queue[0].kind==='question'?'answer':'approve';
+        return row;
+      }).sort(newest)};
   }
   admin(){
     const tasks=[...this.active.values()].filter(j=>this.visible(j.t)).map(j=>plain(j.t));
@@ -174,7 +179,7 @@ export class Jobs {
       delete t.syncing;
       const busy=this.catalog.blocked(t.remote)||page.desktopBusy;
       if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
-      if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.lastError=null;t.status='idle'}
+      if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.writerBusy=false;t.lastError=null;t.status='idle'}
       t.messages=page.messages;
       if(t.lastId!==page.lastId||!t.review||t.seenGeneration!==gen){
         t.review=new Review(t,this.spaces);
@@ -210,10 +215,12 @@ export class Jobs {
     const event=this.catalog.runtime.get(t.remote);
     const blocked=!t.checked||t.seenGeneration!==this.catalog.generation||t.desktopBusy||this.catalog.blocked(t.remote)||!t.lastId;
     const mode=!blocked?'ready':t.runningOnDesktop||event?.type==='active'?'desktop':'waiting';
-    const note=mode==='ready'?'可在原对话继续，发送前会再次检查最新进度。':
+    const writerBusy=mode==='ready'&&!!t.writerBusy;
+    const note=writerBusy?'电脑仍占用原对话。可带历史建分支，或等电脑释放后重新发送。':
+      mode==='ready'?'本轮已结束，发送时核对原对话写入权。':
       mode==='desktop'?'电脑正在执行。当前轮次由电脑处理，可先写草稿，结束后手动发送。':
       '暂时无法确认本轮是否结束，请先保留草稿并刷新进度。';
-    return {mode,source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
+    return {mode,...(writerBusy?{writerBusy}:{}),source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
   }
   async get(id,owner,views){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);
@@ -344,7 +351,15 @@ export class Jobs {
     if(options.queued&&!options.canStart?.())fault('其他任务刚占用了相同文件或目录，请检查后重新提交。',409);
     const job=new Task(this,t,owner,this.create(cwd),expected,stillAuthorized);
     job.attachmentPaths=(v.attachments||[]).map(rel=>this.spaces.file(t.rootId,rel).full);
-    reserve?.(t.id);
+    // Do not acknowledge a resume until the server has actually granted the writer.
+    // Hold a live request in Receipts and make its reservation just before turn/start.
+    let resumed;
+    if(t.remote&&reserve){
+      resumed=new Promise((resolve,reject)=>{
+        job.onResume=()=>{reserve(t.id);job.onResume=null;job.onBlocked=null;resolve()};
+        job.onBlocked=message=>reject(Object.assign(Error(message),{httpStatus:423}));
+      });
+    }else reserve?.(t.id);
     const prev={...t,messages:[...t.messages]};
     Object.assign(t,{model,effort,status:'running',desktopBusy:false,lastError:null,errorHead:null,revision:randomUUID(),liveStep:null});
     if(!v.id)this.threads.push(t);
@@ -356,6 +371,7 @@ export class Jobs {
       fault('保存记录失败，任务未启动。',503);
     }
     job.start(input).catch(e=>job.finish(job.describe(e)));
+    if(resumed)await resumed;
     return {id:t.id};
   }
   answer(id,questionId,answers,cancel,owner){

@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.1.0 · 待办收件箱
+
+在一个列表中找到等待审批、需要回答、执行失败和刚结束的任务。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.1.0)
+
 ## V3.0.0 · 项目工作台
 
 按项目进入最近对话、桌面记录和任务，查看项目偏好并在指定项目新建对话。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.0.0)

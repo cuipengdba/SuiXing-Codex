@@ -117,7 +117,7 @@ function discardDrafts() {
   $('pinnedOnly').setAttribute('aria-pressed','false');
   for (const id of ['queueRows','enqueueDraft','filterRoot']) $(id).replaceChildren();
   scope = ''; saveWarning = false; drafts.clear();
-  savedProjects.clear(); clearProjects();
+  seenResults.clear(); clearInbox(); savedProjects.clear(); clearProjects();
   projectModels.clear(); clearModelTarget();
   clearChatTabs();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
@@ -134,7 +134,7 @@ function saveDrafts() {
       rootPath:rootById(d.rootId)?.path});
   }
   try {
-    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,savedProjects:[...savedProjects.values()],openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,seenResults:[...seenResults],savedProjects:[...savedProjects.values()],openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
     saveWarning = false;
   } catch {
     // A stale persisted draft must not come back as an unsent instruction.
@@ -149,6 +149,9 @@ function restoreDrafts(s) {
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  if (Array.isArray(cache.seenResults)) for (const row of cache.seenResults.slice(-120)) {
+    if (Array.isArray(row) && row.length===2 && byThread(row[0]) && typeof row[1]==='string') seenResults.set(...row);
+  }
   if (!s.readOnly && Array.isArray(cache.savedProjects)) for (const entry of cache.savedProjects) {
     if (entry && rootById(entry.rootId) && entry.rootPath===rootById(entry.rootId).path && typeof entry.dir==='string' && typeof entry.text==='string' &&
         Array.isArray(entry.files) && entry.files.length<=8 &&
@@ -834,10 +837,14 @@ function controls() {
   $('returnTask').classList.toggle('pending',!!pending);
   write('returnTask',pending ? '有其他任务需要确认，点此查看' : '另有 ' + other.length + ' 个任务进行中 · 查看');
   const waitingDraft = d.waiting && !!d.text && !locked && control?.mode === 'ready';
-  visible('handoff',desktop || locked || isRunning || waitingDraft);
+  const occupied=!!control?.writerBusy&&!viewer&&!locked;
+  visible('handoff',desktop || locked || isRunning || waitingDraft || occupied);
+  visible('continueBranch',occupied);
+  $('continueBranch').disabled=!occupied||!!forkBlock(d);
+  write('continueBranch',d.forkRequest?'核对分支回执':'带历史建分支并复制当前草稿');
   $('handoff').classList.toggle('locked',locked);
-  write('controlBadge',viewer ? '只读' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中'));
-  write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
+  write('controlBadge',viewer ? '只读' : occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中'));
+  write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' : occupied ? control.note : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
     control?.note || (locked ? '可以写草稿，请等待本轮结束。' : '正在核对任务状态。'));
   visible('reload',locked);
   visible('progress',!!current);
@@ -890,6 +897,7 @@ function controls() {
   renderHub();
   refreshChatTabs();
   renderProjects();
+  renderInbox();
   $('welcomeProjects').disabled = noProjects || first;
   renderSlash();
   $('expandPrompt').disabled = !editableDraft();
@@ -911,6 +919,95 @@ $('returnTask').onclick = () => {
   const pending = others.find(t => t.status === 'approval');
   if (pending || others.length === 1) switchTo((pending || others[0]).id);
   else openDrawer(false);
+};
+
+// Store only identifiers and update stamps, never the response text.
+const seenResults=new Map();
+let inboxKey='', inboxRoots='';
+const resultStamp=t=>[t.rootId,t.status,t.updatedAt].join('.');
+function recordResult(t,unread) {
+  seenResults.delete(t.id);
+  seenResults.set(t.id,(unread?'new:':'seen:')+resultStamp(t));
+  if(seenResults.size>120)seenResults.delete(seenResults.keys().next().value);
+}
+function trackResults(prev,next){
+  if (!prev.ready || !next.ready || prev.draftScope!==next.draftScope) return;
+  const old=new Map(prev.threads.map(t=>[t.id,t]));
+  let changed=false;
+  for(const t of next.threads) {
+    const before=old.get(t.id);
+    if (before?.rootId===t.rootId && (busy(before.status)||before.desktopBusy) &&
+        !busy(t.status)&&!t.desktopBusy) {recordResult(t,true);changed=true;}
+  }
+  if(changed)saveDrafts();
+}
+function inboxItems(){
+  const rows=[];
+  for(const t of snapshot.threads||[]){
+    if(!rootById(t.rootId))continue;
+    const stamp=seenResults.get(t.id);
+    const request=!snapshot.readOnly&&t.status==='approval'&&t.decision;
+    const unread=stamp==='new:'+resultStamp(t) || t.status==='error'&&stamp!=='seen:'+resultStamp(t);
+    if(!request && (!unread || busy(t.status)||t.desktopBusy))continue;
+    rows.push({t,label:request==='answer'?'待回答':request?'待审批':t.status==='error'?'未完成':'有新结果',
+      rank:request?0:t.status==='error'?1:2});
+  }
+  return rows.sort((a,b)=>a.rank-b.rank||b.t.updatedAt-a.t.updatedAt);
+}
+function clearInbox(){
+  inboxKey=inboxRoots='';
+  if($('inbox').open)$('inbox').close();
+  $('inboxRoot').value='';
+  for(const id of ['inboxRoot','inboxRows'])$(id).replaceChildren();
+  visible('attention',false);write('inboxHint','');write('attentionCount','');write('hubUnread','');
+}
+function openInbox(){
+  if(mode!=='chat'||first)return;
+  closeFind();clearHub();show('inbox');renderInbox();
+}
+function renderInbox(){
+  if(mode!=='chat'||first)return;
+  const all=inboxItems();
+  visible('attention',!!all.length);
+  write('attentionCount',all.length>99?'99+':String(all.length));
+  write('hubUnread',all.length?all.length+' 项':'已清空');
+  if(!$('inbox').open)return;
+  const key=JSON.stringify(snapshot.roots);
+  if(inboxRoots!==key){
+    inboxRoots=key;
+    const id=$('inboxRoot').value;
+    $('inboxRoot').replaceChildren(new Option('全部项目',''),...snapshot.roots.map(r=>new Option(r.name,r.id)));
+    $('inboxRoot').value=rootById(id)?id:'';
+  }
+  const id=$('inboxRoot').value,items=all.filter(x=>!id||x.t.rootId===id);
+  const stamp=JSON.stringify([id,key,items.map(({t,label})=>[t.id,label,titleOf(t),resultStamp(t)])]);
+  $('inboxAll').disabled=!items.some(i=>i.rank);
+  write('inboxHint',!online?'正在重连，以下为上次同步的内容。':items.length?'标为已读只清理结果，待回答和待审批会保留。':'暂无待办。页面在线时，任务结束后会出现在这里。');
+  if(inboxKey===stamp)return;
+  inboxKey=stamp;
+  $('inboxRows').replaceChildren(...items.map(({t,rank,label})=>{
+    const b=make('button','inboxItem'),info=make('span'),status=make('small');
+    info.append(make('strong','',titleOf(t)),make('small','',rootById(t.rootId).name));
+    status.textContent=label;status.dataset.rank=String(rank);
+    b.append(info,status,icon('chevron'));
+    b.onclick=()=>{
+      if(!$('inbox').open||stamp!==inboxKey||byThread(t.id)?.rootId!==t.rootId)return;
+      if(rank){recordResult(t,false);saveDrafts();}
+      $('inbox').close();switchTo(t.id);
+    };
+    return b;
+  }));
+}
+$('inbox').addEventListener('close',()=>{
+  if(!$('inbox').open){inboxKey='';$('inboxRows').replaceChildren();}
+});
+$('inboxRoot').onchange=renderInbox;
+$('attention').onclick=$('hubInbox').onclick=openInbox;
+$('inboxAll').onclick=()=>{
+  if(!$('inbox').open)return;
+  const root=$('inboxRoot').value;
+  for(const {t,rank} of inboxItems())if(rank&&(!root||t.rootId===root))recordResult(t,false);
+  saveDrafts();renderInbox();
 };
 
 let notificationMode = '', lastNotification = null;
@@ -1924,7 +2021,8 @@ async function refresh() {
         'approvalFiles','diffBody','reviewPath','toast']) $(id).replaceChildren();
       clearRecipes(revoked);
       for (const id of revoked) {projectModels.delete(id); savedProjects.delete(id);}
-      clearProjects();
+      for (const [id] of seenResults) if (revoked.has(byThread(id)?.rootId)) seenResults.delete(id);
+      clearInbox();clearProjects();
       clearModelTarget();
       for (const [id,d] of drafts) if (revoked.has(d.rootId)) { cancelTransfers(d); drafts.delete(id); }
       for (const [id,m] of aliases) if (revoked.has(m.rootId)) aliases.delete(id);
@@ -1935,7 +2033,10 @@ async function refresh() {
       }
       saveDrafts();
     }
-    if (!first && !revoked.size) observeCompletion(snapshot,s);
+    if (!first && !revoked.size) {
+      trackResults(snapshot,s);
+      observeCompletion(snapshot,s);
+    }
     snapshot = s;
     if (Number.isFinite(s.serverTime)) serverDelta = s.serverTime - Date.now();
     online = true;
@@ -2084,6 +2185,7 @@ const shortcuts = [
   ['model','模型与推理强度',()=>$('settings').onclick(),()=>!$('settings').disabled],
   ['files','电脑文件',openBrowser,()=>!$('project').disabled],
   ['projects','项目工作台',openProjects,()=>!!snapshot.roots?.length],
+  ['inbox','待办收件箱',openInbox],
   ['tabs','会话标签',showChatTabs],
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
   ['find','查找对话',openFind,()=>!!current],
@@ -2407,14 +2509,18 @@ function forkBlock(d) {
     return '请先完成或移除原对话的排队任务。';
   return '';
 }
-async function forkConversation() {
+async function forkConversation(copyDraft=false) {
+  copyDraft=copyDraft===true;
   const from = selected, d = drafts.get(from), stamp = screen;
   const navigation = forkNavigation;
   const valid = () => mode === 'chat' && screen === stamp && navigation === forkNavigation && !!d && !snapshot.readOnly &&
     from === selected && drafts.get(from) === d && canExport() && current.rootId === d.rootId;
   if (!valid() || forkBlock(d)) return;
   const revision = current.revision, existing = d.forkRequest;
-  if (!existing && !confirm('从最近已结束的一轮创建独立对话？\n\n原对话和草稿会保留。新分支沿用相同工作目录，两边修改的是同一批文件。此操作不会发送新任务。')) return;
+  if (copyDraft && (!current.control?.writerBusy || d.files.some(f=>!f.path||f.error||f.uploading) || d.pending || d.posting)) return;
+  const handoff=copyDraft?projectCopy(d):null;
+  if(copyDraft&&!confirm('带最近已完成的历史创建另一条对话，并复制当前草稿和附件引用？原对话保持不变，共用相同目录。请核对后手动发送。'))return;
+  if (!copyDraft && !existing && !confirm('从最近已结束的一轮创建独立对话？\n\n原对话和草稿会保留。新分支沿用相同工作目录，两边修改的是同一批文件。此操作不会发送新任务。')) return;
   if (!valid() || forkBlock(d) || current.revision !== revision || existing !== d.forkRequest) return;
   const requestId = d.forkRequest = existing || crypto.randomUUID();
   d.forking = true; saveDrafts(); renderHub();
@@ -2428,8 +2534,18 @@ async function forkConversation() {
     if (result.requestId === requestId && result.status === 'accepted' &&
         typeof result.id === 'string' && result.id && result.id !== from) {
       delete d.forkRequest;
+      // Verify the returned thread and working directory before moving any text.
+      let copied=false;
+      if(handoff && !drafts.has(result.id)){
+        const child=await api('thread?id='+encodeURIComponent(result.id));
+        if(!valid()||current.revision!==revision)return;
+        if(child.id===result.id&&child.forked&&child.rootId===d.rootId&&(child.dir||'')===d.dir&&
+           !drafts.has(result.id)&&JSON.stringify(handoff)===JSON.stringify(projectCopy(d))){
+          drafts.set(result.id,handoff);copied=true;
+        }
+      }
       switchTo(result.id);
-      toast('已打开分支，原草稿留在原对话中。');
+      toast(copied?'已带历史打开分支。请核对草稿后发送。':'已打开分支，原草稿留在原对话中。');
     } else if (result.status === 'pending') toast('电脑正在创建分支，请稍后核对。');
     else clearAfterCheck();
   } catch (err) {
@@ -2445,7 +2561,8 @@ async function forkConversation() {
     if (screen === stamp && drafts.get(from) === d) { saveDrafts(); renderHub(); }
   }
 }
-$('hubFork').onclick = forkConversation;
+$('hubFork').onclick = ()=>forkConversation();
+$('continueBranch').onclick=()=>forkConversation(true);
 
 // The hub links to existing controls. It never sends, approves or resumes tasks.
 let hubRevision = '';
