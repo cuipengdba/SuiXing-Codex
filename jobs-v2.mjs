@@ -71,8 +71,9 @@ export class Jobs {
       return true;
     }catch{return false}
   }
-  find(id){
-    const t=this.threads.find(x=>x.id===id);
+  find(id,views){
+    const saved=this.threads.find(x=>x.id===id);
+    const t=views?.has(id)&&!this.visible(saved)?views.get(id):saved;
     if(!this.visible(t))fault('找不到对话，或电脑已取消该项目的授权。',404);
     return t;
   }
@@ -80,8 +81,11 @@ export class Jobs {
     const job=this.active.get(t.id);
     return {...summary(t),conflict:job?conflicts(this.active,t.workspace,job.attachmentPaths,job):''};
   }
-  state(){
+  state(views){
     const threads=this.threads.filter(t=>this.visible(t));
+    if(views)for(const t of views.values()){
+      if(this.visible(t)&&!threads.some(s=>s.id===t.id))threads.push(t);
+    }
     const activeIds=threads.filter(t=>this.active.has(t.id)).map(t=>t.id);
     return {roots:this.spaces.list(),models:this.catalog.models,activeIds,activeId:activeIds[0]||null,limit:this.limit,
       threads:threads.map(t=>this.describe(t)).sort(newest)};
@@ -111,7 +115,7 @@ export class Jobs {
     }
     return {threads:threads.sort(newest).slice(offset,offset+30),nextCursor:threads.length>offset+30?String(offset+30):null};
   }
-  async open(id,canAccess=()=>true){
+  async open(id,canAccess=()=>true,views){
     if(typeof id!=='string'||!/^desk-[\da-f-]{36}$/i.test(id))fault('无效的对话。');
     await this.catalog.refresh(true);
     const remote=id.slice(5),row=this.catalog.locate(remote);
@@ -119,6 +123,16 @@ export class Jobs {
     let t=this.threads.find(x=>x.remote===remote);
     if(t&&t.source!=='desktop')fault('请从最近对话中打开。',409);
     if(t?.accountKey&&t.accountKey!==this.bridge.accountKey)fault('对话不属于当前账户。',403);
+    if(views){
+      // Viewers do not import threads into the shared recents index, change
+      // write-side revisions or start/resume a worker. Load history on GET.
+      views.delete(id);
+      if(!this.visible(t)){
+        views.set(id,{...row,remote,messages:[],files:[],accountKey:this.bridge.accountKey});
+        if(views.size>4)views.delete(views.keys().next().value);
+      }
+      return {id};
+    }
     if(!t){t={...row,remote,messages:[],files:[],accountKey:this.bridge.accountKey};this.threads.push(t)}
     else if(!this.active.has(id)){
       if(t.rootId!==row.rootId||t.dir!==row.dir||path.relative(t.workspace,row.workspace)!==''){
@@ -131,7 +145,7 @@ export class Jobs {
     if(!this.save())fault('电脑暂时无法保存记录。',503);
     return {id};
   }
-  async reload(t){
+  async reload(t,views){
     if(!t.remote||this.active.has(t.id))return;
     const gen=this.catalog.generation;
     if(t.seenGeneration===gen&&now()-(t.checked||0)<5500)return;
@@ -140,12 +154,13 @@ export class Jobs {
     t.refreshGeneration=gen;
     const pending=(async()=>{
       await this.catalog.refresh(!!t.desktopBusy&&!this.catalog.pending);
-      this.find(t.id);
+      if(this.find(t.id,views)!==t)fault('对话已更新，请刷新。',409);
       const entry=this.catalog.entries.get(t.remote);
       if(!entry||path.relative(t.workspace,entry.cwd)!=='')fault('这条对话不在当前账号的项目中。',409);
       const page=await this.catalog.page(t.remote,null,12,true);
       if(gen!==this.catalog.generation)fault('项目权限已更新，请刷新。',409);
-      this.find(t.id);if(this.active.has(t.id)||t.revision!==before)return;
+      if(this.find(t.id,views)!==t)fault('对话已更新，请刷新。',409);
+      if(this.active.has(t.id)||t.revision!==before)return;
       // The worker may have emitted turn/completed just before its log flush.
       // Do not silently roll the phone back to the preceding turn on reconnect.
       if(t.syncing&&page.lastId===t.syncing.previous&&now()<t.syncing.until){
@@ -195,14 +210,14 @@ export class Jobs {
       '暂时无法确认本轮是否结束，请先保留草稿并刷新进度。';
     return {mode,source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
   }
-  async get(id,owner){
+  async get(id,owner,views){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);
     if(!this.catalog.current()||!this.catalog.pageTime)await this.catalog.refresh();
-    const t=this.find(id);
-    try{await this.reload(t)}catch(e){
+    const t=this.find(id,views);
+    try{await this.reload(t,views)}catch(e){
       if(t.source!=='phone'||t.localGeneration!==this.catalog.generation||!t.messages.length)throw e;
     }
-    this.find(id);
+    if(this.find(id,views)!==t)fault('对话已更新，请刷新。',409);
     t.revision??=randomUUID();
     const control=this.control(t,owner);
     const a=control.canApprove?this.active.get(id)?.queue[0]:undefined;
@@ -212,22 +227,22 @@ export class Jobs {
       approval:a&&{id:a.id,label:a.label,detail:a.detail,cwd:a.cwd,risk:a.risk,kind:a.kind,
         changes:a.changes,expires:a.expires,canAccept:a.canAccept}};
   }
-  diff(id,changeId,offset,owner){
-    const t=this.find(id);
+  diff(id,changeId,offset,owner,views){
+    const t=this.find(id,views);
     if(this.active.has(id))this.controller(id,owner);
     else if(!t.checked||t.seenGeneration!==this.catalog.generation)fault('请刷新对话后再查看变更。',409);
     if(!t.review)fault('没有可查看的变更。',404);
     return t.review.read(changeId,offset);
   }
-  async earlier(id,cursor){
-    const t=this.find(id);
+  async earlier(id,cursor,views){
+    const t=this.find(id,views);
     if(!cursor||!t.remote)fault('无更早的消息。');
     const gen=this.catalog.generation;
     await this.catalog.refresh();
     const e=this.catalog.entries.get(t.remote);
     if(!e||path.relative(e.cwd,t.workspace)!=='')fault('找不到电脑对话。',404);
     const {messages,olderCursor}=await this.catalog.page(t.remote,cursor);
-    if(this.find(id)!==t||this.catalog.generation!==gen)fault('项目权限已更新，请刷新。',409);
+    if(this.find(id,views)!==t||this.catalog.generation!==gen)fault('项目权限已更新，请刷新。',409);
     return {messages,olderCursor};
   }
   input(t,text,paths){

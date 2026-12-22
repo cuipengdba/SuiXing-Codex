@@ -167,14 +167,15 @@
   </main>
   <dialog id="scopeEditor" aria-labelledby="scopeTitle">
     <h2 id="scopeTitle">选择设备可访问的项目</h2>
-    <p class="small">仅勾选可信项目。授权包含文件和任务操作，可访问已开放的桌面对话。如果子项目未获授权，上级项目也会暂停访问。更改授权会停止该设备正在运行的任务，清空队列和草稿。</p>
+    <label class="rootOption"><input type="checkbox" id="viewOnly"><span><strong>将这台设备设为只读</strong><small>只读时可查看对话、预览并下载文件。未勾选时还可发送、上传、排队、停止和审批任务。</small></span></label>
+    <p class="small">仅勾选可信项目。未选子项目时，上级项目也会暂停访问。保存更改将请求停止该设备的任务，清空它的队列和草稿。</p>
     <div id="deviceRoots"></div>
     <div class="actions"><button id="cancelScope" class="outline">取消</button><button id="saveScope" class="solid">保存授权</button></div>
   </dialog>
   <dialog id="chooseRoot" aria-labelledby="folderTitle">
     <form id="rootForm">
       <h2 id="folderTitle">添加工作区文件夹</h2>
-      <p class="small">获此项目授权的设备都能浏览、下载和上传这里的普通文件，并在此执行任务。请只选择需要的项目目录。</p>
+      <p class="small">获此项目授权的设备都能浏览和下载普通文件。允许操作的设备还能上传文件和执行任务。请只选择需要的项目目录。</p>
       <div id="suggestionsGroup" hidden>
         <div class="fieldLabel">从桌面对话中选择</div>
         <div id="suggestions"></div>

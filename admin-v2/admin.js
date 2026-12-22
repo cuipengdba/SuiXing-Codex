@@ -91,6 +91,7 @@ function chooseAccess(device,first){
   const editor=byId('scopeEditor');
   const selected=new Set(device.roots||statusData.roots.map(r=>r.id));
   put('scopeTitle',first?'允许连接前选择项目':'调整这台设备的项目权限');
+  byId('viewOnly').checked=device.readOnly===true;
   byId('deviceRoots').replaceChildren(...statusData.roots.map(root=>{
     const row=make('label','rootOption'),input=make('input');
     input.type='checkbox';input.value=root.id;input.checked=selected.has(root.id);
@@ -102,8 +103,10 @@ function chooseAccess(device,first){
   byId('saveScope').onclick=async()=>{
     const roots=[...byId('deviceRoots').querySelectorAll('input:checked')].map(x=>x.value);
     if(!roots.length)return toast('至少选择一个项目。需要停止访问时请选择撤销。');
+    const readOnly=byId('viewOnly').checked;
+    const scopeVersion=first?undefined:device.scopeVersion??0;
     editor.close();
-    await post(first?'decision':'scope',{id:device.id,allow:true,roots},first?'已允许连接':'已更新项目权限');
+    await post(first?'decision':'scope',{id:device.id,allow:true,roots,readOnly,scopeVersion},first?'已允许连接':'已更新项目权限');
   };
   editor.showModal();
 }
@@ -142,7 +145,7 @@ function drawRequests(list) {
 }
 function drawDevices(list) {
   put('total', String(list.length));
-  const key = JSON.stringify(list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots]));
+  const key = JSON.stringify(list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots,d.readOnly,d.scopeVersion]));
   if (deviceKey === key) return;
   deviceKey = key;
   if (!list.length) {
@@ -154,7 +157,7 @@ function drawDevices(list) {
     const info = make('div');
     const label = describe(d.device) + (list.length>1 ? ' · '+(i+1) : '');
     info.append(make('strong','',label), make('div','caption','上次访问 '+time(d.lastSeen)+' · '+time(d.expires)+' 到期'));
-    info.append(button('项目权限 · '+(d.roots?.length??statusData.roots.length),'link',()=>chooseAccess(d,false)));
+    info.append(button('项目权限 · '+(d.roots?.length??statusData.roots.length)+(d.readOnly?' · 只读':' · 可操作'),'link',()=>chooseAccess(d,false)));
     row.append(info,button('撤销','link',async()=>{
       if (await confirmWith('撤销 '+label+' 的访问权限？','这台设备需要重新配对才能再次访问电脑。','撤销访问')) {
         await post('revoke',{id:d.id},'已撤销设备授权');

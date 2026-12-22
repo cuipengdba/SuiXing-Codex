@@ -192,6 +192,8 @@ footer{flex:none;width:min(100%,802px);margin:0 auto;padding:8px 14px calc(14px 
 .chip svg{width:16px;height:16px;color:var(--accent)}
 .chip small{color:var(--muted);white-space:nowrap}
 .chip .iconBtn{width:30px;height:32px}
+#chat[data-viewer=true] .entryLine,#chat[data-viewer=true] .tools :is(#settings,#add,#send),#chat[data-viewer=true] [data-prompt]{display:none}
+#chat[data-viewer=true] #project{max-width:100%;flex:1;justify-content:center;color:var(--accent)}
 #compose:focus-within{border-color:#98c9c1}
 #grow{display:grid;flex:1;min-width:0}
 #grow:after{content:attr(data-text) " ";visibility:hidden}

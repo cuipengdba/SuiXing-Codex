@@ -1,6 +1,84 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mockPage,settle} from './mobile-page.mjs';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+test('电脑确认配对和编辑权限分别提交只读选择，重新打开不会沿用上一台设备的选择',async()=>{
+  const html=readFileSync(new URL('../admin-v2/index.html',import.meta.url),'utf8');
+  const code=readFileSync(new URL('../admin-v2/admin.js',import.meta.url),'utf8');
+  const node=()=>({
+    items:[],append(...items){this.items.push(...items)},replaceChildren(...items){this.items=items},
+    showModal(){this.open=true},close(){this.open=false},
+    querySelectorAll(){return this.items.map(row=>row.items[0]).filter(item=>item.checked)}
+  });
+  const ui=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],node()]));
+  const requests=[];
+  const ctx=vm.createContext({document:{createElement:node,getElementById:id=>ui[id]},requests,
+    setInterval(){},setTimeout(){},clearTimeout(){},AbortController,fetch:()=>new Promise(()=>{})});
+  vm.runInContext(code,ctx);
+  vm.runInContext("statusData={roots:[{id:'r'}]};post=(route,data)=>requests.push({route,data});chooseAccess({id:'new'},true)",ctx);
+  assert.equal(ui.viewOnly.checked,false);
+  ui.viewOnly.checked=true;
+  await ui.saveScope.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['r'],readOnly:true}});
+  vm.runInContext("chooseAccess({id:'other',readOnly:false},false)",ctx);
+  assert.equal(ui.viewOnly.checked,false);
+  vm.runInContext("chooseAccess({id:'new',readOnly:true,scopeVersion:3,roots:['r']},false)",ctx);
+  assert.equal(ui.viewOnly.checked,true);
+  ui.viewOnly.checked=false;
+  await ui.saveScope.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[1])),{route:'scope',data:{id:'new',allow:true,roots:['r'],readOnly:false,scopeVersion:3}});
+});
+
+test('只读设备可查看对话和浏览文件，不能发送、审批、排队或上传',async()=>{
+  const p=mockPage({search:'?thread=a',route:({path,result})=>{
+    if(path.startsWith('/api/browse?'))return result({entries:[]});
+  }});
+  p.state.readOnly=true;p.state.queue=[];
+  p.thread.messages=[{role:'assistant',text:'测试回答'}];
+  // Even if a stale response showed owner controls, the device grant wins.
+  p.thread.control={mode:'ready',canStop:true,canApprove:true,canSend:true};
+  await settle();
+  assert.match(p.ui.connection.textContent,/只读/);
+  assert(p.ui.useRecipe.hidden && p.ui.useRecipe.disabled);
+  assert.equal(p.ui.messages.children[0].children.some(n => n.className?.includes('quoteAnswer')),false);
+  p.ui.useRecipe.onclick();
+  assert(!p.ui.recipes.open);
+  p.ui.exportOpen.onclick();
+  assert.match(p.ui.exportPreview.value,/测试回答/);
+  p.ui.exportSheet.close();
+  assert.equal(p.ui.messages.children.length,1);
+  assert(!p.ui.project.disabled);
+  assert(p.ui.new.disabled&&p.ui.prompt.readOnly&&p.ui.send.disabled&&p.ui.add.disabled&&p.ui.dictate.disabled);
+  assert(p.ui.stop.disabled&&p.ui.deny.disabled&&p.ui.allow.disabled&&p.ui.settings.disabled);
+  p.ui.project.onclick();await settle();
+  assert(p.ui.browser.open&&p.ui.useDir.hidden);
+  assert.match(p.ui.folderHint.textContent,/只读/);
+  p.ui.queueToggle.onclick();
+  assert(p.ui.enqueue.disabled);
+  await p.run("postTask('send',{text:'x'})");
+  p.ui.enqueue.onclick();
+  assert(!p.requests.some(r=>r.body));
+});
+
+test('轮询发现权限转为只读时清空旧草稿、关闭上传入口，解除只读后不恢复旧操作',async()=>{
+  const p=mockPage();
+  p.state.queue=[];
+  await settle();
+  p.type('原来的草稿');
+  p.ui.add.onclick();
+  assert(p.ui.picker.open&&!p.ui.send.disabled);
+  p.state.readOnly=true;
+  await p.run('refresh()');await settle();
+  assert(!p.ui.picker.open&&p.ui.prompt.readOnly&&p.ui.send.disabled);
+  assert.equal(p.ui.prompt.value,'');
+  p.state.readOnly=false;
+  await p.run('refresh()');await settle();
+  assert(!p.ui.prompt.readOnly&&!p.ui.add.disabled);
+  assert.equal(p.ui.prompt.value,'');
+  assert(!p.requests.some(r=>r.body));
+});
 
 test('未授权任何项目时禁用发送，授权非默认项目后自动绑定，收回后不再显示旧资料',async()=>{
   const p=mockPage();

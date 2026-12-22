@@ -41,7 +41,7 @@ let scope = '', saveWarning = false, lastSync = 0;
 let serverDelta = 0, expiresTimer, review = null, chosenApproval = null;
 const allowedResponses = () => {
   const a = current?.approval;
-  const active = !!a && current.control?.canApprove === true && (!a.expires || a.expires > Date.now() + serverDelta);
+  const active = !snapshot.readOnly && !!a && current.control?.canApprove === true && (!a.expires || a.expires > Date.now() + serverDelta);
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
@@ -454,7 +454,7 @@ async function logout() {
 $('cancelPair').onclick = $('logout').onclick = logout;
 
 const threadState = () => current || snapshot.threads?.find(t => t.id === selected);
-const isReadOnly = t => !!t?.desktopBusy || ['other','desktop','waiting'].includes(t?.control?.mode);
+const isReadOnly = t => !!snapshot.readOnly || !!t?.desktopBusy || ['other','desktop','waiting','readOnly'].includes(t?.control?.mode);
 const controlLabels = {local:'可操作',other:'其他设备',desktop:'电脑执行中',ready:'可继续',waiting:'待同步'};
 const draft = () => {
   if (!drafts.has(selected)) {
@@ -688,6 +688,14 @@ function controls() {
   const root = rootById(d.rootId);
   const ready = online && snapshot.ready !== false;
   const noProjects = ready && Array.isArray(snapshot.roots) && !snapshot.roots.length;
+  const viewer = !!snapshot.readOnly;
+  $('chat').dataset.viewer = String(viewer);
+  $('new').disabled = $('start').disabled = viewer;
+  visible('new',!viewer); visible('start',!viewer);
+  $('useRecipe').disabled = viewer;
+  visible('useRecipe',!viewer);
+  write('welcomeTitle',viewer ? '查看电脑上的进展' : '想让电脑做什么？');
+  write('resumeLabel',viewer ? '查看电脑上的对话' : '继续电脑上的对话');
   const available = ready && (!selected || !!current) && !locked;
   const limit = !isRunning && tasks.length >= snapshot.limit;
   const hasUploads = !!d.files && uploading(d);
@@ -696,7 +704,8 @@ function controls() {
   const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' : locked ? '仅查看' :
     thread?.status === 'approval' ? '等待确认' : d.posting ? '提交中…' : isRunning ? '正在执行' :
     hasUploads ? '正在上传…' : '电脑在线';
-  write('connection',(selected && thread ? (desktop ? '电脑对话 · ' : '手机对话 · ') : '') + status);
+  write('connection',viewer ? '只读 · ' + (ready ? '电脑在线' : status) :
+    (selected && thread ? (desktop ? '电脑对话 · ' : '手机对话 · ') : '') + status);
   $('connection').className = !ready || locked ? 'wait':'online';
   write('title',thread ? titleOf(thread) : '随行Codex');
   write('host',snapshot.name || '我的电脑');
@@ -716,8 +725,8 @@ function controls() {
   const waitingDraft = d.waiting && !!d.text && !locked && control?.mode === 'ready';
   visible('handoff',desktop || locked || isRunning || waitingDraft);
   $('handoff').classList.toggle('locked',locked);
-  write('controlBadge',controlLabels[control?.mode] || (locked ? '仅查看':'同步中'));
-  write('desktopHint',waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
+  write('controlBadge',viewer ? '只读' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中'));
+  write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
     control?.note || (locked ? '可以写草稿，请等待本轮结束。' : '正在核对任务状态。'));
   visible('reload',locked);
   visible('progress',!!current);
@@ -747,17 +756,17 @@ function controls() {
   const choices = allowedResponses();
   $('deny').disabled = d.posting || !ready || locked || !choices.deny;
   $('allow').disabled = d.posting || !ready || locked || !choices.allow;
-  $('prompt').readOnly = listening || first || frozen || noProjects || (!!selected && !current);
+  $('prompt').readOnly = viewer || listening || first || frozen || noProjects || (!!selected && !current);
   $('dictate').disabled = $('prompt').readOnly && !heldMic;
   visible('dictate',!listening || heldMic);
-  for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || frozen || noProjects;
+  for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = viewer || listening || first || frozen || noProjects;
   $('resume').disabled = noProjects;
   $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
   $('add').disabled = !available || !root || frozen || hasUploads || d.files?.length >= 8;
   $('project').disabled = !online || noProjects || frozen || (!!selected && !current) || hasUploads;
   $('settings').disabled = !available || noProjects || isRunning || frozen;
-  write('projectName',leaf(d.dir) || root?.name || '工作目录');
+  write('projectName',(viewer ? '浏览文件 · ' : '') + (leaf(d.dir) || root?.name || '工作目录'));
   $('project').title = path || '选择工作目录';
   const model = modelById(d.model);
   const label = (model?.name || d.model || '模型 · 自动') + (d.effort ? ' · ' + effortLabel(d.effort) : '');
@@ -942,6 +951,7 @@ $('boardRefresh').onclick = refresh;
 $('taskBoard').addEventListener('close',() => { if (!$('taskBoard').open) clearBoard(); });
 const changingQueue = new Set();
 function queueReason() {
+  if (snapshot.readOnly) return '只读设备不能提交或调整队列。';
   const d = drafts.get(selected);
   if (!Array.isArray(snapshot.queue) || !online || !snapshot.ready) return '请先连接到电脑。';
   if (!d || !d.text.trim()) return '在输入框写好任务后，可在这里加入队列。';
@@ -951,7 +961,7 @@ function queueReason() {
   return '';
 }
 async function changeQueue(row,action) {
-  if (changingQueue.has(row.id) || !online) return;
+  if (snapshot.readOnly || changingQueue.has(row.id) || !online) return;
   if (action === 'remove' && !confirm(row.status === 'sent' ? '移除队列记录？已发送的任务会继续运行。' : '从队列移除此项？')) return;
   const stamp = screen;
   changingQueue.add(row.id); renderQueue();
@@ -994,6 +1004,7 @@ function renderQueue() {
       actions.append(button);
     };
     if (row.threadId && byThread(row.threadId)) item('查看对话',() => switchTo(row.threadId));
+    if (snapshot.readOnly) { node.append(actions); rows.push(node); continue; }
     if (row.status === 'waiting') item('暂停',() => changeQueue(row,'pause'));
     if (row.status === 'paused') item('继续排队',() => changeQueue(row,'resume'));
     if (row.status !== 'running') item('移除',() => changeQueue(row,'remove'));
@@ -1475,6 +1486,7 @@ function fail(err) {
   retries++;
 }
 async function reconcile(req) {
+  if (snapshot.readOnly) return;
   const from = selected, d = drafts.get(from), pending = d?.pending;
   if (!pending || d.posting || d.checking) return;
   const {requestId} = pending.body;
@@ -1520,7 +1532,7 @@ async function refresh() {
   try {
     const s = await api('state');
     if (ticket !== req) return;
-    if (scope && s.draftScope && s.draftScope !== scope) {
+    if ((!first && !!s.readOnly !== !!snapshot.readOnly) || (scope && s.draftScope && s.draftScope !== scope)) {
       discardDrafts();
       authorizeView('login','配对或账户发生变化，请重新连接。');
       checkSession();
@@ -1609,7 +1621,7 @@ async function refresh() {
     if (ticket === req && mode === 'chat') {
       controls();
       const delay = retries ? Math.min(retries * 2600,12000) :
-        (running() || isReadOnly(current) || active().length || drafts.get(selected)?.pending || !snapshot.ready ||
+        (running() || (isReadOnly(current) && !snapshot.readOnly) || current?.desktopBusy || active().length || drafts.get(selected)?.pending || !snapshot.ready ||
           snapshot.queue?.some(row => ['waiting','running'].includes(row.status))) ? 1800 : 7000;
       timer = setTimeout(refresh,document.hidden ? 25000 : delay);
     }
@@ -1617,7 +1629,7 @@ async function refresh() {
 }
 async function postTask(path,body) {
   const from = selected, d = draft();
-  if (d.posting || mode !== 'chat') return;
+  if (snapshot.readOnly || d.posting || mode !== 'chat') return;
   const stamp = screen;
   if ((path === 'send' || path === 'queue') && !d.pending) {
     if (globalThis.crypto?.randomUUID) body.requestId = crypto.randomUUID();
@@ -1810,7 +1822,7 @@ async function retryUpload(d,item) {
 }
 async function transferBatch(d,items) {
   const stamp = screen, from = selected;
-  const valid = () => stamp === screen && drafts.get(from) === d && rootById(d.rootId) && mode === 'chat';
+  const valid = () => !snapshot.readOnly && stamp === screen && drafts.get(from) === d && rootById(d.rootId) && mode === 'chat';
   const update = () => {
     if (!valid()) return;
     saveDrafts();
@@ -2018,9 +2030,9 @@ function updateBrowser() {
   const switching = browseRoot !== d.rootId;
   const outside = d.dir && browseDir !== d.dir && !browseDir.startsWith(d.dir + '/');
   const locked = isReadOnly(current) || d.posting;
-  visible('useDir',!selected);
+  visible('useDir',!selected && !snapshot.readOnly);
   write('doneFiles',d.files.length ? '完成 · 已选 ' + d.files.length : '完成');
-  write('folderHint',outside && !switching ? (selected ? '可下载文件。附件应位于本对话的工作目录内。' : '请先设为工作目录，再添加文件。') :
+  write('folderHint',snapshot.readOnly ? '只读设备可点右侧箭头预览并下载文件。' : outside && !switching ? (selected ? '可下载文件。附件应位于本对话的工作目录内。' : '请先设为工作目录，再添加文件。') :
     selected ? '当前对话已绑定目录。点文件附加，点右侧箭头预览并校验下载。' :
     switching ? '切换工作区后，先设为工作目录，再添加文件。' : '点文件添加附件，点右侧箭头预览并校验下载。');
   for (const row of $('entries').children) {
@@ -2142,7 +2154,7 @@ function openBrowser() {
   browseRoot = rootById(d.rootId) ? d.rootId : roots[0].id;
   if (selected && d.rootId !== browseRoot) return toast('此目录的授权已失效，请在电脑端检查。');
   $('root').replaceChildren(...roots.map(r => new Option(r.name || r.path,r.id)));
-  $('root').value = browseRoot; $('root').disabled = !!selected || roots.length === 1;
+  $('root').value = browseRoot; $('root').disabled = (!!selected && !snapshot.readOnly) || roots.length === 1;
   show('browser');
   goTo(browseRoot === d.rootId ? d.dir : '');
 }
@@ -2155,7 +2167,7 @@ $('up').onclick = () => goTo(browseDir.split(/[\\/]/).filter(Boolean).slice(0,-1
 $('moreFiles').onclick = () => goTo(browseDir,fileOffset);
 $('useDir').onclick = () => {
   const d = draft();
-  if (selected || d.posting || uploading(d) || !rootById(browseRoot)) return;
+  if (snapshot.readOnly || selected || d.posting || uploading(d) || !rootById(browseRoot)) return;
   const changing = browseRoot !== d.rootId || browseDir !== d.dir;
   if (changing && (d.text || d.files.length)) {
     if (!confirm('更换工作目录会清空未发送的文字和附件。确定更换吗？')) return;

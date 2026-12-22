@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.8.0 · 设备只读权限
+
+电脑可为配对设备指定只读访问，保留授权范围内的浏览与下载，限制操作任务和上传。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.8.0)
+
 ## V1.7.0 · 跨项目任务总览
 
 按项目和状态查看需要确认、执行中、等待交付和失败的任务，点选任务回到原对话或队列。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.7.0)

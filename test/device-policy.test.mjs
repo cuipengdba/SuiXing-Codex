@@ -66,6 +66,30 @@ test('scope changes invalidate in-flight requests and invalid selections never a
   assert.equal(new DevicePolicy(spaces,{},device).root('other'),'other');
 });
 
+test('read-only previews are isolated from the device record, other devices, other generations and changed grants',()=>{
+  const {device,spaces}=sample(['other']);
+  const jobs={catalog:{generation:1}};
+  assignRoots(device,['other'],spaces,true);
+  const viewer=new DevicePolicy(spaces,jobs,device);
+  viewer.views.set('private-row',{rootId:'other'});
+  assert.equal(JSON.stringify(device).includes('private-row'),false);
+  assert.equal(new DevicePolicy(spaces,jobs,device).views.get('private-row').rootId,'other');
+  assert.equal(new DevicePolicy(spaces,jobs,{...device}).views.size,0);
+  assert.throws(()=>viewer.send({rootId:'other'}),status(403));
+  jobs.catalog.generation++;
+  const refreshed=new DevicePolicy(spaces,jobs,device);
+  assert.equal(refreshed.views.size,0);
+  refreshed.views.set('private-row',{rootId:'other'});
+  assignRoots(device,['other'],spaces,false);
+  assert.equal(refreshed.current(),false);
+  assert.equal(new DevicePolicy(spaces,jobs,device).views,undefined);
+  assignRoots(device,['other'],spaces,true);
+  assert.equal(new DevicePolicy(spaces,jobs,device).views.size,0);
+  const pc=new DevicePolicy(spaces,jobs,device,true);
+  assert.equal(pc.readOnly,false);
+  assert.equal(pc.send({rootId:'other'}),'other');
+});
+
 test('device audit is bounded and stores only coarse event metadata',()=>{
   const audit=new DeviceAudit();
   const d={device:'iPhone',agent:'ignored',name:'ignored',ip:'ignored',roots:['ignored']};

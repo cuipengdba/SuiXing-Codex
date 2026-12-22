@@ -108,6 +108,31 @@ async function fixture(t,{legacy,override,onConnect}={}) {
   return {jobs,workers,spaces,root,thread,head,remote,id,open,storage,old,bridge,create};
 }
 
+test('a viewer opens a private desktop preview without importing history or starting a worker',async t=>{
+  const {jobs,id,spaces,workers,storage,open}=await fixture(t);
+  const previews=new Map();
+  await assert.rejects(jobs.open(id,()=>true,previews),status(403));
+  spaces.share('default',true);
+  await assert.rejects(jobs.open(id,()=>false,previews),status(403));
+  await jobs.open(id,()=>true,previews);
+  assert.deepEqual(jobs.state().threads,[]);
+  assert.deepEqual(jobs.state(new Map()).threads,[]);
+  assert.equal(jobs.state(previews).threads[0].id,id);
+  assert.equal((await jobs.get(id,'viewer',previews)).messages[0].text,'电脑端历史正文');
+  assert.equal((await jobs.earlier(id,'older',previews)).messages[0].text,'更早的回答');
+  await assert.rejects(jobs.get(id,'other'),status(404));
+  await assert.rejects(jobs.send({id,text:'x'},'other'),status(404));
+  assert.equal(workers.length,0);
+  assert.equal(fs.existsSync(storage),false);
+  assert.equal(jobs.save(),true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(storage)),[]);
+  await open();
+  assert.equal(jobs.state(previews).threads.length,1);
+  assert.equal(jobs.find(id,previews),jobs.find(id));
+  spaces.share('default',false);
+  assert.throws(()=>jobs.find(id,previews),status(404));
+});
+
 test('three jobs run independently, steer and interrupt only the selected task', async t => {
   const {jobs,workers} = await fixture(t);
   const ids = [];

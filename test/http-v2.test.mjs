@@ -42,7 +42,8 @@ function setup(t) {
     receipt(requestId,device){this.receiptOwner=device;return {requestId,status:'accepted'};},
     approve(...args){ this.approved = args; }
   };
-  const opts = {jobs,spaces,pairs,bridge:{ready:true},adminHost:'127.0.0.1:12345',
+  const queue = {list:()=>[],clear(){},revoke(id){this.revoked=id}};
+  const opts = {jobs,spaces,pairs,queue,bridge:{ready:true},adminHost:'127.0.0.1:12345',
     secret:randomBytes(32).toString('base64url'),tunnel:{publicUrl:'https://panel.invalid'},shutdown(){}};
   const listeners = [listener(opts,false),listener(opts,true)];
   const client = pc => async (url,{data,token='',headers={},method,stream}={}) => {
@@ -74,7 +75,7 @@ function setup(t) {
   };
   const phone = client(false), pc = client(true);
   const unlock = async () => { opts.ticket=path.join(dir,'ticket.key'); const key=randomBytes(32).toString('hex'); fs.writeFileSync(opts.ticket,key); return (await pc('/unlock',{data:{key}})).token; };
-  const pair = async () => {
+  const pair = async (readOnly) => {
     const admin = await unlock();
     await pc('/admin/code',{token:admin,data:{}});
     const {value:{link}} = await pc('/admin/status',{token:admin});
@@ -82,10 +83,10 @@ function setup(t) {
     const [{id,check}] = pairs.info().pending;
     assert.equal(check, value.check);
     assert.equal((await phone('/api/state',{token})).status,401);
-    await pc('/admin/decision',{token:admin,data:{id,allow:true}});
+    assert.equal((await pc('/admin/decision',{token:admin,data:{id,allow:true,readOnly}})).status,200);
     return {token,id,admin};
   };
-  return {phone,pc,unlock,pair,jobs,pairs,spaces,project,root};
+  return {phone,pc,unlock,pair,jobs,pairs,queue,spaces,project,root};
 }
 
 test('static assets, admin unlock, pairing and request origin checks stay separate', async t => {
@@ -195,6 +196,90 @@ test('two paired phones can receive distinct projects, including uploads and con
   assert.equal(audit[0].action,'scope');
   assert.deepEqual(Object.keys(audit[0]).sort(),['action','at','count','device']);
   assert.equal((await phone('/admin/scope',{...phoneB,data:{id:b.id,roots:['default']}})).status,404);
+});
+
+test('read-only pairing allows scoped browsing, but no mutation or approval from that device',async t=>{
+  const {phone,pc,pair,jobs,pairs,root,spaces,project}=setup(t);
+  const {id,token,admin}=await pair(true);
+  const hidden=spaces.add(project,true);
+  const get=url=>phone('/api/'+url,{token});
+  assert.equal((await get('session')).value.readOnly,true);
+  assert.equal((await get('state')).value.readOnly,true);
+  assert.equal((await pc('/api/state',{token:admin})).value.readOnly,false);
+  assert.equal((await pc('/admin/status',{token:admin})).value.devices[0].readOnly,true);
+  assert.equal((await get('desktop')).value.threads[0].id,'a1');
+  jobs.open=async(id,can,views)=>({id,visible:can({rootId:'default'}),temporary:views instanceof Map});
+  assert.deepEqual((await phone('/api/open',{token,data:{id:'a1'}})).value,{id:'a1',visible:true,temporary:true});
+  jobs.get=async()=>({messages:[{text:'read me'}],approval:{id:'x'},control:{mode:'local',canStop:true,canApprove:true,canSend:true}});
+  const detail=(await get('thread?id=a1')).value;
+  assert.equal(detail.messages[0].text,'read me');
+  assert.equal(detail.approval,undefined);
+  for(const action of ['canSend','canApprove','canStop'])assert.equal(detail.control[action],false);
+  assert.equal((await get('earlier?id=a1&cursor=prev')).status,200);
+  fs.writeFileSync(path.join(root,'结果.txt'),'abc');
+  assert.equal((await get('browse?rootId=default')).status,200);
+  assert.equal((await get('inspect?rootId=default&path=结果.txt')).value.text,'abc');
+  assert.equal((await get('download?rootId=default&path=结果.txt')).value.toString(),'abc');
+  assert.equal((await get('file?id=doc')).value.toString(),'abc');
+  assert.equal((await get('browse?rootId='+hidden.id)).status,403);
+  for(const name of ['queue','queue-control','send','stop','approve','future']){
+    const attempt=await phone('/api/'+name,{token,data:{id:'a1',text:'x',allow:true,readOnly:false}});
+    assert.equal(attempt.status,403,name);
+  }
+  assert.equal((await phone('/api/upload?rootId=default&name=x.txt',{token,data:Buffer.from('x')})).status,403);
+  assert.equal(fs.existsSync(path.join(root,'手机上传')),false);
+  assert.equal(jobs.sent,undefined);assert.equal(jobs.stopped,undefined);assert.equal(jobs.approved,undefined);
+  assert.equal((await pc('/api/send',{token:admin,data:{text:'allowed'}})).status,200);
+  assert.equal(jobs.sent.owner,'desktop');
+  assert.equal((await phone('/api/logout',{token,data:{}})).status,200);
+  assert.equal(pairs.records.has(id),false);
+  assert.equal((await get('state')).status,401);
+});
+
+test('permission edits require a current revision and never silently grant writes',async t=>{
+  const {phone,pc,pair,jobs,queue}=setup(t);
+  const {id,token,admin}=await pair(),other=await pair();
+  const scope=async payload=>(await pc('/admin/scope',{token:admin,data:{id,roots:['default'],...payload}})).status;
+  const state=async()=>(await phone('/api/state',{token})).value;
+  const initial=await state();
+  let stopped;
+  jobs.revoke=owner=>{stopped=owner};
+  assert.equal(await scope({scopeVersion:1,readOnly:'true'}),400);
+  assert.equal(await scope({scopeVersion:1,readOnly:true}),200);
+  const view=await state();
+  assert.equal(stopped,id);assert.equal(queue.revoked,id);
+  assert.notEqual(view.draftScope,initial.draftScope);
+  assert.equal(await scope({scopeVersion:1,readOnly:false}),409);
+  assert.equal(await scope({readOnly:false}),409);
+  assert.equal(await scope({}),200);
+  assert.equal((await state()).readOnly,true);
+  assert.equal((await phone('/api/send',{token:other.token,data:{text:'x'}})).status,200);
+  assert.equal(await scope({scopeVersion:3,readOnly:false}),200);
+  assert.equal((await state()).readOnly,false);
+  assert.notEqual((await state()).draftScope,initial.draftScope);
+  assert.equal((await phone('/api/send',{token,data:{text:'x'}})).status,200);
+});
+
+test('downgrading a phone cancels in-flight uploads and partial command bodies, even after re-enabling',async t=>{
+  const {phone,pc,pair,jobs,root}=setup(t);
+  const {id,token,admin}=await pair();
+  let scopeVersion=1;
+  async function change(readOnly){
+    const data={id,roots:['default'],scopeVersion:scopeVersion++,readOnly};
+    assert.equal((await pc('/admin/scope',{token:admin,data})).status,200);
+  }
+  async function* stream(){
+    yield Buffer.from('{"text":"');
+    await change(true);
+    await change(false);
+    yield Buffer.from('x"}');
+  }
+  const upload=await phone('/api/upload?rootId=default&name=x.txt',{token,stream:stream()});
+  assert.equal(upload.status,403);
+  assert.deepEqual(fs.readdirSync(path.join(root,'手机上传')),[]);
+  const command=await phone('/api/send',{token,stream:stream(),headers:{'content-type':'application/json'}});
+  assert.equal(command.status,403);
+  assert.equal(jobs.sent,undefined);
 });
 
 test('a device scope change during a fetch prevents stale responses',async t=>{

@@ -7,13 +7,19 @@ function contains(parent,child){
   const rel=path.relative(path.resolve(parent).toLowerCase(),path.resolve(child).toLowerCase());
   return !path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep);
 }
-const epochs=new WeakMap();
-const rootSignature=d=>JSON.stringify([epochs.get(d)||0,d?.roots??null]);
-export function assignRoots(d,ids,spaces){
+// Do not attach preview content to a device record. Pairing.info() exposes
+// those records to the admin UI. Changing a grant invalidates even A → B → A.
+const previews=new WeakMap();
+const rootSignature=d=>JSON.stringify([d?.scopeVersion||0,d?.readOnly===true,d?.roots??null]);
+export function assignRoots(d,ids,spaces,readOnly=d?.readOnly??false,expected){
   const known=new Set(spaces.list().map(r=>r.id));
   if(!d||!Array.isArray(ids)||ids.some(id=>!known.has(id)))fault('请重新选择当前项目。',400);
+  if(typeof readOnly!=='boolean')fault('设备权限无效。',400);
+  if(expected!==undefined&&expected!==(d.scopeVersion||0))fault('权限已变化，请重新打开设备设置。',409);
   d.roots=[...new Set(ids)];
-  epochs.set(d,(epochs.get(d)||0)+1);
+  d.readOnly=readOnly;
+  d.scopeVersion=(d.scopeVersion||0)+1;
+  previews.delete(d);
   return d.roots;
 }
 
@@ -21,6 +27,16 @@ export class DevicePolicy{
   constructor(spaces,jobs,device,pc=false){
     this.spaces=spaces;this.jobs=jobs;this.device=device;this.pc=pc;
     this.before=rootSignature(device);
+    this.readOnly=!pc&&device?.readOnly===true;
+    if(this.readOnly){
+      const generation=jobs.catalog?.generation;
+      let cache=previews.get(device);
+      if(!cache||cache.generation!==generation){
+        cache={generation,rows:new Map()};
+        previews.set(device,cache);
+      }
+      this.views=cache.rows;
+    }
     const all=pc||device&&!device.pending?spaces.list():[];
     const ids=pc||device?.roots===undefined?all.map(root=>root.id):device.roots;
     const selected=new Set(Array.isArray(ids)?ids:[]);
@@ -41,7 +57,7 @@ export class DevicePolicy{
   thread(id){
     if(typeof id!=='string'||!id)unavailable();
     let t;
-    try{t=this.jobs.find(id)}catch{unavailable()}
+    try{t=this.jobs.find(id,this.views)}catch{unavailable()}
     if(!this.can(t))unavailable();
     return t;
   }
@@ -52,7 +68,13 @@ export class DevicePolicy{
     if(!this.can(row))unavailable();
     return row;
   }
+  threadResult(t){
+    if(!this.readOnly)return t;
+    return {...t,approval:undefined,control:{mode:'readOnly',source:t.control?.source,
+      canSend:false,canApprove:false,canStop:false,note:'此设备只能查看对话和下载已授权文件。'}};
+  }
   send(v){
+    if(this.readOnly)fault('此设备只有查看权限。',403);
     if(v.id)return this.thread(v.id);
     return this.root(v.rootId||'default');
   }
@@ -60,7 +82,7 @@ export class DevicePolicy{
     const threads=obj.threads.filter(t=>this.can(t));
     const visible=new Set(threads.map(t=>t.id));
     const activeIds=(obj.activeIds||[]).filter(id=>visible.has(id));
-    return {...obj,...(Array.isArray(obj.queue)?{queue:this.queue(obj.queue)}:{}),
+    return {...obj,readOnly:this.readOnly,...(Array.isArray(obj.queue)?{queue:this.queue(obj.queue)}:{}),
       workspace:this.workspace(),roots:obj.roots.filter(r=>this.allowed.has(r.id)&&this.current()),
       threads,activeIds,activeId:activeIds[0]||null};
   }

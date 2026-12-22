@@ -118,7 +118,7 @@ export function listener(services,pc){
           pairs.clean();
           const device=pairs.records.get(v.id);
           if(!device?.pending)fault('配对请求已过期。',409);
-          if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces);
+          if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces,v.readOnly);
           pairs.decide(v.id,v.allow);
           audit.record(v.allow?'allow':'deny',device,device.roots?.length);break;
         }
@@ -126,7 +126,9 @@ export function listener(services,pc){
           pairs.clean();
           const device=pairs.records.get(v.id);
           if(!device||device.pending)fault('该设备未配对。',409);
-          assignRoots(device,v.roots,spaces);
+          // Old control panels may change project lists, never the access mode.
+          if(v.readOnly!==undefined&&v.scopeVersion===undefined)fault('请刷新管理页后再调整权限。',409);
+          assignRoots(device,v.roots,spaces,v.readOnly,v.scopeVersion);
           queue?.revoke(device.id);jobs.revoke?.(device.id);
           audit.record('scope',device,device.roots.length);break;
         }
@@ -169,7 +171,7 @@ export function listener(services,pc){
     const policy=new DevicePolicy(spaces,jobs,d,pc);
     if(key==='/api/session'&&!write){
       if(!d||d.pending)return json({authenticated:false,pending:!!d?.pending,check:d?.check});
-      return json({authenticated:true,computer:pc,...basic(),workspace:policy.workspace()});
+      return json({authenticated:true,computer:pc,...basic(),workspace:policy.workspace(),readOnly:policy.readOnly});
     }
     const setPhone=(v,age)=>res.setHeader('Set-Cookie',cookie+'='+v+'; Path=/; SameSite=Strict; Secure; HttpOnly; Max-Age='+age);
     if(!pc&&write&&key==='/api/pair'){
@@ -199,20 +201,29 @@ export function listener(services,pc){
       switch(key){
         case '/api/state':{
           const draftScope=bridge.ready?createHmac('sha256',secret)
-            .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots])).digest('hex'):null;
-          return json(policy.state({...basic(),computer:pc,...jobs.state(),draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
+            .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly])).digest('hex'):null;
+          return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views),draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
         }
         case '/api/receipt':return finish(jobs.receipt(query.get('requestId'),d.id,t=>policy.can(t)));
-        case '/api/thread':policy.thread(id);return finish(jobs.get(id,d.id),id);
-        case '/api/diff':policy.thread(id);return finish(jobs.diff(id,query.get('changeId'),query.get('offset'),d.id));
+        case '/api/thread':{
+          policy.thread(id);
+          const data=await jobs.get(id,d.id,policy.views);
+          check();policy.thread(id);
+          return json(policy.threadResult(data));
+        }
+        case '/api/diff':policy.thread(id);return finish(jobs.diff(id,query.get('changeId'),query.get('offset'),d.id,policy.views));
         case '/api/desktop':return finish(jobs.desktop(cursor,t=>policy.can(t)).then(data=>policy.desktop(data)));
-        case '/api/earlier':policy.thread(id);return finish(jobs.earlier(id,cursor),id);
+        case '/api/earlier':policy.thread(id);return finish(jobs.earlier(id,cursor,policy.views),id);
         case '/api/browse':return json(spaces.browse(policy.root(rootId),dir,Number(query.get('offset')??0)));
         case '/api/file':return download(res,jobs.file(id,t=>policy.can(t)),authorized);
         case '/api/inspect':return finish(inspectFile(id?jobs.file(id,t=>policy.can(t)):spaces.file(policy.root(rootId),query.get('path')),authorized));
         case '/api/download':return download(res,spaces.file(policy.root(rootId),query.get('path')),authorized);
       }
     }else{
+      // A viewer may only open an existing desktop thread in its private
+      // in-memory view. All other authenticated writes (including future
+      // endpoints and streaming uploads) are denied before reading the body.
+      if(policy.readOnly&&key!=='/api/open')fault('此设备只有查看权限。',403);
       if(key==='/api/upload'){
         if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')fault('请用二进制格式上传文件。',415);
         return finish(spaces.upload(req,policy.root(rootId),dir,query.get('name'),authorized));
@@ -220,7 +231,7 @@ export function listener(services,pc){
       const v=await body(req);
       check();
       switch(key){
-        case '/api/open':return finish(jobs.open(v.id,t=>policy.can(t)));
+        case '/api/open':return finish(jobs.open(v.id,t=>authorized()&&policy.can(t),policy.views));
         case '/api/queue':policy.send(v);return json(queue.add(v,d.id,authorized));
         case '/api/queue-control':return json(queue.control(v.id,d.id,v.action));
         case '/api/send':policy.send(v);return finish(jobs.send(v,d.id,authorized));
