@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.2.0 · 长指令编辑与复用
+
+放大草稿编辑区，查看字符数、插入代码块和清单。此前的提问可以再次载入编辑。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.2.0)
+
 ## V2.1.0 · 斜杠快捷命令
 
 在输入框输入 / 查找模型、文件、任务、对话和偏好设置，用键盘或手指进入相应功能。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.1.0)

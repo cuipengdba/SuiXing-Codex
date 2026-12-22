@@ -412,6 +412,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange',interruptSpeech);
 window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
+  clearEditor();
   closeSlash();
   clearHub();
   closeFind();
@@ -728,6 +729,7 @@ function switchTo(id) {
   refresh();
 }
 function clearThread() {
+  clearEditor();
   closeSlash();
   clearHub();
   clearHandoff();
@@ -840,6 +842,8 @@ function controls() {
   renderBoard();
   renderHub();
   renderSlash();
+  $('expandPrompt').disabled = !editableDraft();
+  if ($('draftEditor').open && !validEditor()) clearEditor();
 }
 $('reload').onclick = $('syncNow').onclick = $('checkReceipt').onclick = refresh;
 $('retrySend').onclick = () => {
@@ -1300,6 +1304,15 @@ function piece(item) {
   const role = ['user','assistant','status','error'].includes(item.role) ? item.role:'status';
   const node = make('article','message ' + role);
   node.sourceText = item.text;
+  if (role === 'user' && item.text && !snapshot.readOnly) {
+    const reuse = make('button','reuseQuestion');
+    reuse.append(icon('edit')); reuse.setAttribute('aria-label','再次编辑这条提问');
+    const owner = selected, stamp = screen;
+    reuse.onclick = () => {
+      if (owner === selected && screen === stamp && node.isConnected) editPrompt(item.text);
+    };
+    node.append(reuse);
+  }
   if (role === 'assistant') {
     const title = make('div','author');
     title.append(icon('plane'),'Codex');
@@ -1767,6 +1780,7 @@ $('compose').onsubmit = event => {
 };
 // A shortcut is a local navigation gesture, never an RPC method or shell string.
 const shortcuts = [
+  ['edit','放大编辑指令',()=>editPrompt(),editableDraft],
   ['model','模型与推理强度',()=>$('settings').onclick(),()=>!$('settings').disabled],
   ['files','电脑文件',openBrowser,()=>!$('project').disabled],
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
@@ -2186,6 +2200,63 @@ $('exportSave').onclick = () => {
   a.download = 'SuiXing-' + new Date().toISOString().slice(0,10) + '.md';
   a.href = url; document.body.append(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
+};
+let promptEdit = null;
+function clearEditor() {
+  promptEdit = null;
+  $('editorText').value = '';
+  write('editorCount',''); write('editorNote','');
+  if ($('draftEditor').open) $('draftEditor').close();
+}
+function validEditor() {
+  const e=promptEdit;
+  return e && e.id === selected && e.stamp === screen && editableDraft() &&
+    draft() === e.draft && draft().rootId === e.root && draft().dir === e.dir;
+}
+function editPrompt(question='') {
+  if (!editableDraft()) return toast('当前输入框不可编辑。');
+  closeFind();
+  const d=draft(), original=$('prompt').value;
+  promptEdit={id:selected,stamp:screen,root:d.rootId,dir:d.dir,draft:d,original};
+  const field=$('editorText');
+  field.value = original + (original && question ? '\n\n' : '') + question;
+  write('editorTitle',question ? '再次编辑提问' : '编辑草稿');
+  write('editorNote',question ? '原消息保持不变。应用后只更新本次草稿。' : '只编辑文字，附件不变。关闭前请先应用。');
+  updateEditor();
+  show('draftEditor');
+  field.focus?.();
+  field.setSelectionRange?.(field.value.length,field.value.length);
+}
+function updateEditor() {
+  const length=$('editorText').value.length;
+  write('editorCount',length+' / 16000');
+  $('editorApply').disabled = length>16000;
+}
+function formatDraft(kind) {
+  if (!validEditor()) return;
+  const field=$('editorText'), value=field.value;
+  const start=field.selectionStart??value.length, end=field.selectionEnd??start;
+  const before=value.slice(0,start), marked=value.slice(start,end), after=value.slice(end);
+  const fence='\x60\x60\x60';
+  const insert = kind === 'code' ? fence+'\n'+marked+'\n'+fence :
+    marked.split('\n').map(line=>(kind==='quote'?'> ':'- [ ] ')+line).join('\n');
+  const prefix=before && !before.endsWith('\n') ? before+'\n' : before;
+  field.value=prefix+insert+(after && !after.startsWith('\n') ? '\n':'')+after;
+  const caret=prefix.length+insert.length-(kind==='code'?4:0);
+  field.focus?.(); field.setSelectionRange?.(caret,caret); updateEditor();
+}
+$('expandPrompt').onclick=()=>editPrompt();
+$('editorText').oninput=updateEditor;
+$('insertCode').onclick=()=>formatDraft('code');
+$('insertChecklist').onclick=()=>formatDraft('tasks');
+$('insertQuote').onclick=()=>formatDraft('quote');
+$('draftEditor').addEventListener('close',()=>{if (!$('draftEditor').open) clearEditor()});
+$('editorApply').onclick=()=>{
+  if (!$('draftEditor').open || !validEditor()) return clearEditor();
+  const next=$('editorText').value;
+  if (next.length>16000) return;
+  if ($('prompt').value!==promptEdit.original) return write('editorNote','草稿已经变化，请先复制编辑内容再取消。');
+  clearEditor();setDraft(next);$('prompt').oninput();
 };
 function clearRecipes(revoked) {
   recipes = revoked ? recipes.filter(r => !revoked.has(r.rootId)) : [];

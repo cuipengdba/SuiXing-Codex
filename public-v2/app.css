@@ -178,7 +178,17 @@ footer{flex:none;width:min(100%,802px);margin:0 auto;padding:8px 14px calc(14px 
 #desktopHint{min-width:0;overflow-wrap:anywhere}
 #reload{color:var(--accent);flex:none;font-size:13px;padding:5px}
 #compose{border-radius:23px;border:1px solid #dbe3e2;padding:6px 8px 8px;box-shadow:0 3px 17px #1c474610;background:white}
-#grow{margin:0 8px 6px}
+#grow{margin:0 4px 6px 8px}
+#expandPrompt{color:var(--muted);width:36px;height:40px;align-self:flex-end}
+#expandPrompt .icon,.reuseQuestion .icon{width:17px;height:17px}
+.reuseQuestion{float:right;display:grid;place-items:center;width:32px;height:30px;margin:0 -6px 0 6px;color:var(--accent)}
+.message.user{display:flow-root}
+#draftEditor .sheetBody{display:flex;flex-direction:column;min-height:310px;height:min(86dvh,760px,calc(var(--chat-height,100dvh) - 20px))}
+#draftEditor #editorText{flex:1;min-height:104px;border-radius:14px;background:var(--soft);border:1px solid var(--line);padding:12px 14px;resize:none;font-size:16px;line-height:1.65}
+.editorBar{display:flex;align-items:center;gap:10px;color:var(--accent);font-size:14px}
+.editorBar button,#editorCancel{min-height:42px}
+#editorCancel,#editorCount{margin-left:auto;color:var(--muted)}
+#editorCount{font-size:12px}
 .tools{display:flex;align-items:center;gap:5px}
 .tools span,.chip span,#path,.rowLabel strong,.rowLabel span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 #add{background:var(--soft);width:39px;height:39px}

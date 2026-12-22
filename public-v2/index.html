@@ -196,6 +196,7 @@
         </div>
         <div class="entryLine">
           <div id="grow"><textarea id="prompt" rows="1" aria-label="任务内容" placeholder="给电脑发消息…" enterkeyhint="enter"></textarea></div>
+          <button type="button" id="expandPrompt" class="iconBtn" aria-label="放大编辑指令" aria-controls="draftEditor"><svg class="icon" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button>
           <button type="button" id="dictate" class="iconBtn" aria-label="语音输入，轻点听写或按住说话" title="轻点听写或按住说话" hidden><svg class="icon"><use href="#mic"/></svg></button>
         </div>
         <div class="tools">
@@ -398,6 +399,15 @@
       <textarea id="exportPreview" readonly aria-label="导出内容预览" spellcheck="false"></textarea>
       <p class="tip">仅保存预览中的快照。正文可能含有路径和隐私信息，分享前请核对。撤销授权无法收回已保存的副本。</p>
       <div class="actions"><button id="exportCopy">复制文字</button><button id="exportSave" class="primary">保存 Markdown</button></div>
+    </div>
+  </dialog>
+  <dialog id="draftEditor" class="sheet" aria-labelledby="editorTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="editorTitle">编辑草稿</h2><button data-dismiss id="editorCancel">取消</button></div>
+      <div class="editorBar"><button id="insertChecklist">清单</button><button id="insertCode">代码块</button><button id="insertQuote">引用</button><span id="editorCount"></span></div>
+      <textarea id="editorText" aria-label="编辑指令" placeholder="写下目标、要求和验收方式…" spellcheck="false"></textarea>
+      <p id="editorNote" class="tip" role="status">只编辑文字，附件不变。</p>
+      <button id="editorApply" class="primary">应用到草稿</button>
     </div>
   </dialog>
   <dialog id="recipes" class="sheet" aria-label="常用指令">
