@@ -80,6 +80,12 @@ function Confirm-SxVersion([string]$expected) {
     $shell = New-Object -ComObject WScript.Shell
     foreach ($file in $shortcuts) {
         if (!(Test-Path -LiteralPath $file -PathType Leaf) -or $shell.CreateShortcut($file).TargetPath -ne $exe) {
+            $dir = Split-Path -Parent $file
+            Write-Host "Inspecting shortcut directory $(Split-Path -Leaf $dir) and target executable"
+            Get-ChildItem -LiteralPath $dir -Filter '*.lnk' -Force | ForEach-Object {
+                $dest=$shell.CreateShortcut($_.FullName).TargetPath
+                Write-Host "Shortcut name=$($_.Name) program=$(Split-Path -Leaf $dest) targetMatch=$($dest -eq $exe)"
+            }
             throw 'Missing or invalid launcher shortcut'
         }
     }
