@@ -204,6 +204,10 @@ dialog::backdrop{background:#0c292f4d}
 #pinnedOnly[aria-pressed=true],#togglePin[aria-pressed=true],#queueToggle{background:var(--mint)}
 #queueToggle{font-size:13px;flex:none;min-height:36px}
 #queueCount:not(:empty){margin-left:4px;font-weight:700}
+#notifyRow{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:15px}
+#notifyTasks{flex:none;padding:0 14px;border-radius:12px;background:var(--soft);color:var(--accent);font-size:14px;min-height:40px}
+#notifyTasks[aria-checked=true]{background:var(--mint)}
+#notifyHint{margin-top:4px}
 .threadRow .thread{flex:1;min-width:0}
 .editThread{flex:none;padding:4px;width:36px;display:grid;place-items:center;color:var(--muted)}
 .editThread .icon{width:17px;height:17px}

@@ -87,6 +87,40 @@ function button(text, className, action) {
   b.addEventListener('click', action);
   return b;
 }
+function chooseAccess(device,first){
+  const editor=byId('scopeEditor');
+  const selected=new Set(device.roots||statusData.roots.map(r=>r.id));
+  put('scopeTitle',first?'允许连接前选择项目':'调整这台设备的项目权限');
+  byId('deviceRoots').replaceChildren(...statusData.roots.map(root=>{
+    const row=make('label','rootOption'),input=make('input');
+    input.type='checkbox';input.value=root.id;input.checked=selected.has(root.id);
+    const copy=make('span','');
+    copy.append(make('strong','',root.name),make('small','',root.path));
+    row.append(input,copy);return row;
+  }));
+  byId('cancelScope').onclick=()=>editor.close();
+  byId('saveScope').onclick=async()=>{
+    const roots=[...byId('deviceRoots').querySelectorAll('input:checked')].map(x=>x.value);
+    if(!roots.length)return toast('至少选择一个项目。需要停止访问时请选择撤销。');
+    editor.close();
+    await post(first?'decision':'scope',{id:device.id,allow:true,roots},first?'已允许连接':'已更新项目权限');
+  };
+  editor.showModal();
+}
+function connectionInfo(data){
+  put('proxyTarget','手机服务转发目标  http://127.0.0.1:'+data.phonePort);
+  const priv=data.networkMode==='private';
+  show('privatePanel',!['online','connecting'].includes(data.network));
+  put('routeNote',priv?'已验证自有 HTTPS 入口。上次验证 '+time(data.verifiedAt):'Wi-Fi 和移动网络均经 Cloudflare 中转。网址变化后请重新配对并更新主屏幕图标。');
+  const events={pair:'申请配对',allow:'允许连接',deny:'拒绝连接',scope:'调整权限',revoke:'撤销设备',logout:'主动退出',expire:'已过期',connect:'开启入口',disconnect:'关闭入口'};
+  const lines=(data.audit||[]).map(e=>make('div','caption',time(e.at)+' · '+e.device+' · '+(events[e.action]||'状态变化')+(e.count?' · '+e.count+' 个项目':'')));
+  byId('auditList').replaceChildren(...(lines.length?lines:[make('p','caption','暂无记录。关闭服务后清空。')]));
+}
+byId('enablePrivate').onclick=async()=>{
+  const origin=byId('privateOrigin').value.trim();
+  if(!origin)return toast('请先填写你控制的 HTTPS 网址。');
+  if(await confirmWith('验证并启用自有入口？','确认已配置安全的 HTTPS 代理，且仅转发手机入口。连接时会定期检查网址，验证失败将停用入口。','验证并开启'))await post('private',{origin});
+};
 function drawRequests(list) {
   const key = JSON.stringify(list.map(({id,check,expires})=>[id,check,expires]));
   if (requestKey !== key) {
@@ -94,8 +128,8 @@ function drawRequests(list) {
     byId('requests').replaceChildren(...list.map(p => {
       const block = make('div', 'request');
       const actions = make('div', 'actions');
-      const decide = allow => post('decision',{id:p.id,allow}, allow ? '已允许手机连接' : '已拒绝连接');
-      actions.append(button('拒绝','outline',()=>decide(false)),button('数字一致，允许','solid',()=>decide(true)));
+      const decide = allow => allow?chooseAccess(p,true):post('decision',{id:p.id,allow:false},'已拒绝连接');
+      actions.append(button('拒绝','outline',()=>decide(false)),button('数字一致，选择项目','solid',()=>decide(true)));
       block.append(make('h2','', '核对 '+describe(p.device)+' 上的数字'),make('p','small','只有本人正在配对，且两端数字相同时才允许。'),
         make('div','digits',String(p.check).padStart(4,'0')),make('p','hint expires'),actions);
       block.querySelector('.expires').setAttribute('aria-live','off');
@@ -108,7 +142,7 @@ function drawRequests(list) {
 }
 function drawDevices(list) {
   put('total', String(list.length));
-  const key = JSON.stringify(list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires]));
+  const key = JSON.stringify(list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots]));
   if (deviceKey === key) return;
   deviceKey = key;
   if (!list.length) {
@@ -120,6 +154,7 @@ function drawDevices(list) {
     const info = make('div');
     const label = describe(d.device) + (list.length>1 ? ' · '+(i+1) : '');
     info.append(make('strong','',label), make('div','caption','上次访问 '+time(d.lastSeen)+' · '+time(d.expires)+' 到期'));
+    info.append(button('项目权限 · '+(d.roots?.length??statusData.roots.length),'link',()=>chooseAccess(d,false)));
     row.append(info,button('撤销','link',async()=>{
       if (await confirmWith('撤销 '+label+' 的访问权限？','这台设备需要重新配对才能再次访问电脑。','撤销访问')) {
         await post('revoke',{id:d.id},'已撤销设备授权');
@@ -142,7 +177,7 @@ async function shareRoot(root) {
   const enable = !root.desktop;
   const title = enable ? '在手机上开放桌面对话？' : '关闭此目录的桌面对话？';
   const detail = enable
-    ? '所有已配对设备将能查看并接续此目录和子目录的桌面对话，包括其中的历史消息。'
+    ? '获此项目授权的设备将能查看并接续此目录和子目录的桌面对话，包括其中的历史消息。'
     : '手机将隐藏已接入的桌面对话。文件访问与任务权限仍然保留。';
   if (await confirmWith(title, root.path + '\n\n' + detail + '目录重叠时按更具体的目录设置。', enable ? '允许接续' : '关闭接续')) {
     await post('root-share', {id:root.id,desktop:enable}, enable ? '已开放此目录的桌面对话' : '已关闭此目录的桌面对话');
@@ -274,7 +309,7 @@ async function saveProjects() {
   if (!selected.length) return;
   const paths = selected.map(p=>p.path).join('\n');
   const confirmed = await confirmWith('授权这 ' + selected.length + ' 个目录和桌面对话？',
-    '所有已配对设备都可浏览、下载和上传文件，执行任务，并查看、接续这些目录及子目录的历史对话。已单独添加的子目录优先使用自己的设置。\n\n' + paths,
+    '获此项目授权的设备都可浏览、下载和上传文件，执行任务，并查看、接续这些目录及子目录的历史对话。已单独添加的子目录优先使用自己的设置。\n\n' + paths,
     '授权并添加');
   if (!confirmed || busy || !statusData?.ready || statusData.running) return;
   busy = batchRunning = true;
@@ -429,9 +464,10 @@ function render(data) {
   drawTasks(data.tasks || []);
   drawModels(data.models || []);
   put('networkNote',data.networkNote);
+  connectionInfo(data);
   put('pairTitle',data.devices?.length ? '配对另一台手机' : '配对手机');
   put('codeHint',endpoint ? '每个配对码仅可使用一次' : data.network==='connecting' ? '正在准备手机网址，请稍候。' : '请先开启手机访问，再生成配对码。');
-  put('networkToggle',data.network==='online'||data.network==='connecting'?'关闭手机访问':data.network==='offline'?'重新连接':'开启手机访问');
+  put('networkToggle',data.network==='online'||data.network==='connecting'?'关闭手机访问':data.networkMode==='private'?'开启 Cloudflare 临时入口':data.network==='offline'?'重新连接':'开启手机访问');
   byId('networkToggle').className = needsTunnel ? 'solid' : 'link';
   drawDevices(data.devices || []);
   renderPair();
@@ -456,6 +492,8 @@ function disconnect() {
   drawTasks([]);
   drawModels([]);
   put('networkNote','');
+  byId('auditList').replaceChildren();
+  byId('scopeEditor').close();byId('deviceRoots').replaceChildren();
   put('codeHint','');
   show('connectionError',true);
   const restart = bundled ? '服务已停止。再次使用时，请双击「打开随行Codex」。' : '服务已停止。再次使用时，请双击「启动随行Codex.cmd」或在项目根目录运行 npm start。';

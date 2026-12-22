@@ -223,3 +223,12 @@ test('queued delivery and later direct retry share the durable receipt',async t=
   assert.equal((await jobs.send(v,'phone')).replayed,true);
   assert.deepEqual(events,['turn/start']);
 });
+
+test('device restrictions hide desktop rows before pagination and prevent reopening known IDs',async t=>{
+  const {jobs,id}=await sample(t);
+  const hidden=row=>row.rootId==='other';
+  const page=await jobs.desktop(null,hidden);
+  assert.deepEqual(page,{threads:[],nextCursor:null});
+  await assert.rejects(jobs.open(id,hidden),fails(403));
+  assert.deepEqual(await jobs.open(id,row=>row.rootId==='default'),{id});
+});

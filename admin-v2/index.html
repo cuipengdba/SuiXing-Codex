@@ -105,6 +105,13 @@
             <button class="link" id="networkToggle" disabled>检查连接</button>
           </div>
           <p id="networkNote" class="small"></p>
+          <details id="privatePanel">
+            <summary>已有私网或自有 HTTPS 入口</summary>
+            <p class="caption" id="proxyTarget"></p>
+            <p class="caption">仅限你控制的反向代理。保留原始 Host，传递 X-Forwarded-Proto 为 https。不要公开电脑管理端口。服务重启后请核对目标端口。</p>
+            <input type="url" id="privateOrigin" placeholder="https://codex.example.org" aria-label="自己的 HTTPS 入口" autocomplete="off">
+            <button class="link" id="enablePrivate">验证并开启</button>
+          </details>
           <p id="localNote" class="caption" hidden>首次启动仅限本机，可先点「打开对话」试用。需要手机访问时，请先检查下方工作区范围，再开启 Cloudflare 临时隧道。</p>
           <div class="address" id="address" hidden><span id="url"></span><button id="copyUrl" class="link" aria-label="复制手机网址" title="复制手机网址"><svg><use href="#copy"/></svg></button></div>
           <p id="routeNote" class="caption" hidden>Wi-Fi 和移动网络均经 Cloudflare 中转。网址变化后请重新配对并更新主屏幕图标。</p>
@@ -112,6 +119,7 @@
         <section>
           <div class="row"><h2><svg><use href="#phone"/></svg>已授权设备</h2><span id="total" class="count">0</span></div>
           <div id="devices" class="deviceList"></div>
+          <details id="auditPanel"><summary>本次运行的连接记录</summary><div id="auditList"></div></details>
         </section>
       </div>
       </div>
@@ -124,7 +132,7 @@
             <button class="outline" id="addRoot" disabled><svg><use href="#plus"/></svg>添加文件夹</button>
           </div>
         </div>
-        <p class="small">默认仅开放「手机任务」文件夹。已配对设备可在下列目录收发文件、执行任务。开启「桌面对话」后，手机还能查看并接续该目录已保存的本机 Codex 对话。</p>
+        <p class="small">默认仅开放「手机任务」文件夹。获项目授权的设备可在对应目录收发文件、执行任务。开启「桌面对话」后，手机还能查看并接续该目录已保存的本机 Codex 对话。</p>
         <p id="desktopNote" class="caption"></p>
         <p id="workspaceBusy" class="caption" hidden>请等当前任务结束后再修改工作区。</p>
         <div id="roots"></div>
@@ -151,10 +159,16 @@
     </details>
     <footer><span>远程使用时，请保持电脑开机、联网且不休眠。</span><button class="link" id="shutdown" disabled><svg><use href="#power"/></svg>停止服务</button></footer>
   </main>
+  <dialog id="scopeEditor" aria-labelledby="scopeTitle">
+    <h2 id="scopeTitle">选择设备可访问的项目</h2>
+    <p class="small">仅勾选可信项目。授权包含文件和任务操作，可访问已开放的桌面对话。如果子项目未获授权，上级项目也会暂停访问。更改授权会停止该设备正在运行的任务，清空队列和草稿。</p>
+    <div id="deviceRoots"></div>
+    <div class="actions"><button id="cancelScope" class="outline">取消</button><button id="saveScope" class="solid">保存授权</button></div>
+  </dialog>
   <dialog id="chooseRoot" aria-labelledby="folderTitle">
     <form id="rootForm">
       <h2 id="folderTitle">添加工作区文件夹</h2>
-      <p class="small">所有已配对设备都能浏览、下载和上传这里的普通文件，并在此执行任务。请只选择需要的项目目录。</p>
+      <p class="small">获此项目授权的设备都能浏览、下载和上传这里的普通文件，并在此执行任务。请只选择需要的项目目录。</p>
       <div id="suggestionsGroup" hidden>
         <div class="fieldLabel">从桌面对话中选择</div>
         <div id="suggestions"></div>
@@ -172,7 +186,7 @@
   </dialog>
   <dialog id="chooseProjects" aria-labelledby="projectsTitle">
     <h2 id="projectsTitle">从本机 Codex 批量添加</h2>
-    <p class="small">这里只列出本机对话中尚未单独添加的目录。请逐项勾选需要的项目。所有已配对设备都能收发其中的普通文件、执行任务，并查看和接续桌面对话。</p>
+    <p class="small">这里只列出本机对话中尚未单独添加的目录。请逐项勾选需要的项目。获此项目授权的设备都能收发其中的普通文件、执行任务，并查看和接续桌面对话。</p>
     <p class="caption">授权包含子目录。即使没有勾选子目录，它也会继承上级权限。已单独添加的子目录沿用自己的设置。</p>
     <div id="projectList"></div>
     <p id="batchNote" class="small" role="status"></p>

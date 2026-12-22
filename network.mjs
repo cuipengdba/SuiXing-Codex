@@ -1,28 +1,133 @@
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
+import https from 'node:https';
+import {isIP} from 'node:net';
+import {createHash,randomBytes} from 'node:crypto';
 import {createInterface} from 'node:readline';
 import QRCode from 'qrcode';
 
+function reject(message,httpStatus=400){throw Object.assign(new Error(message),{httpStatus})}
+const interval=30000,deadline=8000;
+export function privateOrigin(value){
+  const invalid=()=>reject('请填写完整 HTTPS 源地址，仅包含主机和可选端口。');
+  if(typeof value!=='string'||value.length>280||value.trim()!==value)invalid();
+  // The URL parser normalizes credentials, dot paths and non-canonical IPv4.
+  // Reject them before normalization, including empty query/fragment markers.
+  const match=/^https:\/\/(\[[a-f0-9:]+\]|[a-z0-9.-]+)(?::[1-9][0-9]{0,4})?\/?$/i.exec(value);
+  if(!match||!URL.canParse(value))invalid();
+  const u=new URL(value),h=u.hostname;
+  if(match[1].toLowerCase()!==h||h.length>253)invalid();
+  if(h.startsWith('[')){
+    if(isIP(h.slice(1,-1))!==6||!/^\[f[cd][a-f0-9]{2}:/.test(h))invalid();
+  }else if(isIP(h)===4){
+    const [a,b]=h.split('.').map(Number);
+    if(!(a===10||a===172&&b>=16&&b<=31||a===192&&b===168||a===100&&b>=64&&b<=127))invalid();
+  }else if(!h.includes('.')||h.endsWith('.localhost')||
+    h.split('.').some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))invalid();
+  return u.origin;
+}
+
+// A fresh response value is held only by the phone listener. Echoing the
+// request path, a cached success or a different server cannot satisfy it.
+function verifyRoute(url,proof,controller){
+  return new Promise(resolve=>{
+    const timer=setTimeout(()=>controller.abort(),deadline);
+    let finished=false;
+    const finish=ok=>{if(!finished){finished=true;clearTimeout(timer);resolve(ok)}};
+    controller.signal.addEventListener('abort',()=>finish(false),{once:true});
+    try{
+      const request=https.get(url,{agent:false,rejectUnauthorized:true,signal:controller.signal,
+        headers:{'X-Panel':'1','Cache-Control':'no-store','Accept':'application/json'}},res=>{
+        if(res.statusCode!==200||!/^application\/json(?:;|$)/i.test(res.headers['content-type']||'')){
+          finish(false);res.destroy();return;
+        }
+        let data='';
+        res.setEncoding('utf8');
+        res.on('error',()=>finish(false));
+        res.on('data',s=>{data+=s;if(data.length>256){finish(false);res.destroy()}});
+        res.on('end',()=>{
+          try{finish(JSON.parse(data)?.proof===proof)}catch{finish(false)}
+        });
+        res.on('close',()=>finish(false));
+      });
+      request.on('error',()=>finish(false));
+    }catch{finish(false)}
+  });
+}
+
 export class Tunnel{
   constructor(store,port,drop){
-    this.store=store;this.port=port;this.drop=drop;this.network='local';this.networkNote='仅本机可用。';
-    this.publicUrl=null;this.p=null;
+    this.store=store;this.port=port;this.drop=drop;this.state='local';this.networkNote='仅本机可用。';
+    this.url=null;this.p=null;this.privateOrigin=null;this.networkMode='local';this.verifiedAt=null;
+  }
+  get network(){this.expire();return this.state}
+  get publicUrl(){this.expire();return this.url}
+  expire(){
+    // After system sleep, do not trust stale status while a new probe runs.
+    if(this.session&&this.verifiedAt!==null&&Date.now()-this.verifiedAt>interval+deadline+5000)
+      this.stop('私有 HTTPS 连接验证已过期，请重新连接并配对。');
   }
   stop(note){
     const p=this.p;this.p=null;p?.kill();
-    clearTimeout(this.timeout);this.publicUrl=null;this.installQr=null;this.drop();
-    this.network=note?'offline':'local';
+    const s=this.session;this.session=null;
+    clearTimeout(s?.timer);s?.controller?.abort();
+    clearTimeout(this.timeout);this.url=null;this.installQr=null;this.verifiedAt=null;
+    if(!note){this.networkMode='local';this.privateOrigin=null}
+    this.state=note?'offline':'local';
     this.networkNote=note||'远程连接已关闭。';
+    this.drop();
+  }
+  startPrivate(value){
+    const origin=privateOrigin(value);
+    if(this.p||this.session)reject('请先关闭当前手机访问。',409);
+    this.networkMode='private';this.privateOrigin=origin;
+    this.state='connecting';this.networkNote='正在验证私有 HTTPS 入口，尚未开放手机访问。';
+    this.session={host:new URL(origin).host};
+    return this.checkPrivate();
+  }
+  probeReply(req){
+    const s=this.session;
+    if(!s?.probe||req.method!=='GET'||req.url!==s.probe||req.headers.host!==s.host||
+      req.headers['x-panel']!=='1'||req.headers['x-forwarded-proto']!=='https')return null;
+    return {proof:s.proof};
+  }
+  async checkPrivate(){
+    this.expire();
+    const s=this.session;
+    if(!s||s.controller)return false;
+    clearTimeout(s.timer);
+    s.probe='/api/connection-check/'+randomBytes(24).toString('hex');
+    s.proof=randomBytes(32).toString('hex');
+    s.controller=new AbortController();
+    const started=Date.now();
+    const ok=await verifyRoute(this.privateOrigin+s.probe,s.proof,s.controller);
+    if(this.session!==s)return false;
+    s.probe=s.proof=s.controller=null;
+    if(!ok||Date.now()-started>deadline){
+      this.stop('未验证私有 HTTPS 连接，手机授权已撤销。请核对证书、手机端口及反代请求头后重新连接。');
+      return false;
+    }
+    this.verifiedAt=Date.now();this.url=this.privateOrigin;this.state='online';
+    this.networkNote='私有 HTTPS 入口已从本机验证。手机还需能访问该网络。';
+    s.timer=setTimeout(()=>this.checkPrivate(),interval);s.timer.unref();
+    if(!this.installQr){
+      try{
+        const qr=await QRCode.toDataURL(this.url+'/',{margin:4,width:250,color:{dark:'#103438',light:'#ffffff'}});
+        if(this.session===s)this.installQr=qr;
+      }catch{if(this.session===s)this.networkNote='私有入口已验证，无法生成网址二维码。'}
+    }
+    return this.session===s;
   }
   start(){
+    if(this.session)reject('请先关闭私有 HTTPS 入口。',409);
     if(this.p)return;
+    this.networkMode='cloudflare';this.privateOrigin=null;
     const exe=path.join(import.meta.dirname,'tools','cloudflared.exe');
     if(!fs.existsSync(exe)||createHash('sha256').update(fs.readFileSync(exe)).digest('hex')!=='6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264'){
       return this.stop('缺少经校验的 Cloudflare 程序，请参考使用说明。');
     }
-    this.network='connecting';this.networkNote='正在建立临时 HTTPS 连接…';
+    this.state='connecting';this.networkNote='正在建立临时 HTTPS 连接…';
     const args=['tunnel','--no-autoupdate','--protocol','auto','--metrics','127.0.0.1:0','--url','http://127.0.0.1:'+this.port];
     const env={};for(const k of ['SystemRoot','WINDIR','USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP','PATH'])if(process.env[k])env[k]=process.env[k];
     const p=this.p=spawn(exe,args,{env,cwd:path.dirname(exe),windowsHide:true,stdio:['ignore','pipe','pipe']});
@@ -38,7 +143,7 @@ export class Tunnel{
         if(this.network!=='online')console.warn(info);
       }
       if(url&&registered&&this.network!=='online'){
-        this.publicUrl=url;this.network='online';this.networkNote='电脑和手机都需要联网。临时网址重启后会变。';clearTimeout(this.timeout);
+        this.url=url;this.state='online';this.networkNote='电脑和手机都需要联网。临时网址重启后会变。';clearTimeout(this.timeout);
         QRCode.toBuffer(url+'/',{margin:4,width:250,color:{dark:'#103438',light:'#ffffff'}}).then(png=>{
           if(this.p!==p||this.publicUrl!==url)return;
           this.installQr='data:image/png;base64,'+png.toString('base64');

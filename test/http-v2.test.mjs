@@ -31,7 +31,8 @@ function setup(t) {
     invalidate(){ this.invalidations++; },
     state(){ return {roots:spaces.list(),models:[{id:'m1'}],activeIds:[],limit:3,threads:[],activeId:null}; },
     admin(){ return {running:this.active.size>0,roots:spaces.list(),tasks:[],models:[],suggestions:[project],desktopMode:true}; },
-    async desktop(cursor){ return {threads:[{id:'a1'}],nextCursor:cursor||'more'}; },
+    find(id){return {id,rootId:'default'};},
+    async desktop(cursor){ return {threads:[{id:'a1',rootId:'default'}],nextCursor:cursor||'more'}; },
     async open(id){ return {id}; },
     async get(id){ return {id,messages:[{text:'one'}]}; },
     async earlier(id,cursor){ return {messages:[{text:id}],olderCursor:cursor}; },
@@ -168,6 +169,44 @@ test('previews use normal file grants and verified bytes, including when removed
   assert.match((await phone('/')).headers['content-security-policy'],/img-src 'self' data: blob:/);
   await pc('/admin/revoke',{token:admin,data:{id}});
   assert.equal((await phone(url,{token})).status,401);
+});
+
+test('two paired phones can receive distinct projects, including uploads and controls',async t=>{
+  const {phone,pc,pair,jobs,spaces,project}=setup(t);
+  const a=await pair();
+  const extra=spaces.add(project,true);
+  const b=await pair();
+  const phoneB={token:b.token};
+  const change=await pc('/admin/scope',{token:b.admin,data:{id:b.id,roots:[extra.id]}});
+  assert.equal(change.status,200);
+  assert.deepEqual((await phone('/api/state',{token:a.token})).value.roots.map(r=>r.id),['default']);
+  assert.deepEqual((await phone('/api/state',phoneB)).value.roots.map(r=>r.id),[extra.id]);
+  assert.equal((await phone('/api/session',phoneB)).value.workspace,'');
+  assert.equal((await phone('/api/desktop',phoneB)).value.threads.length,0);
+  for(const url of ['browse?rootId=default','download?rootId=default&path=a.txt','inspect?rootId=default&path=a.txt'])
+    assert.equal((await phone('/api/'+url,phoneB)).status,403);
+  assert.equal((await phone('/api/browse?rootId='+extra.id,phoneB)).status,200);
+  assert.equal((await phone('/api/upload?rootId=default&name=test.txt',{...phoneB,data:Buffer.from('x')})).status,403);
+  assert.equal((await phone('/api/send',{...phoneB,data:{text:'no'}})).status,403);
+  for(const action of ['send','approve','stop','queue'])assert.equal((await phone('/api/'+action,{...phoneB,data:{id:'a1'}})).status,404);
+  assert.equal(jobs.stopped,undefined);
+  for(const url of ['thread','earlier','diff'])assert.equal((await phone('/api/'+url+'?id=a1',phoneB)).status,404);
+  const {audit}= (await pc('/admin/status',{token:a.admin})).value;
+  assert.equal(audit[0].action,'scope');
+  assert.deepEqual(Object.keys(audit[0]).sort(),['action','at','count','device']);
+  assert.equal((await phone('/admin/scope',{...phoneB,data:{id:b.id,roots:['default']}})).status,404);
+});
+
+test('a device scope change during a fetch prevents stale responses',async t=>{
+  const {phone,pc,pair,jobs}=setup(t);
+  const {id,token,admin}=await pair();
+  jobs.get=async()=>{
+    for(const roots of [[],['default']])await pc('/admin/scope',{token:admin,data:{id,roots}});
+    return {messages:['obsolete']};
+  };
+  const result=await phone('/api/thread?id=old',{token});
+  assert.equal(result.status,403);
+  assert.equal(result.value.messages,undefined);
 });
 
 test('only idle PC sessions can add, share or revoke a workspace', async t => {

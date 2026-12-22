@@ -92,7 +92,7 @@ export class Jobs {
     return {running:!!this.active.size,tasks,roots:this.spaces.list(),models:this.catalog.models,suggestions:this.catalog.suggestions(),desktopMode,
       desktopNote:desktopMode==='history'?'可读取已开放项目的本机对话。请先等电脑回答结束，再到手机续聊。同一条对话请勿两端同时发送，电脑端可能需要重新打开才能看到更新。':'正在连接本机 Codex 并读取对话目录。'};
   }
-  async desktop(cursor){
+  async desktop(cursor,canAccess=()=>true){
     const offset=Number(cursor||0);
     if(!Number.isSafeInteger(offset)||offset<0)fault('页码无效。');
     await this.catalog.refresh();
@@ -100,7 +100,7 @@ export class Jobs {
     const threads=[],paths=new Map();
     for(const [remote] of this.catalog.entries){
       const row=this.catalog.locate(remote,paths);
-      if(!row)continue;
+      if(!row||!canAccess(row))continue;
       const existing=known.get(remote);
       if(existing?.source==='phone'||(existing?.accountKey&&existing.accountKey!==this.bridge.accountKey))continue;
       if(existing&&this.visible(existing)){
@@ -111,11 +111,11 @@ export class Jobs {
     }
     return {threads:threads.sort(newest).slice(offset,offset+30),nextCursor:threads.length>offset+30?String(offset+30):null};
   }
-  async open(id){
+  async open(id,canAccess=()=>true){
     if(typeof id!=='string'||!/^desk-[\da-f-]{36}$/i.test(id))fault('无效的对话。');
     await this.catalog.refresh(true);
     const remote=id.slice(5),row=this.catalog.locate(remote);
-    if(!row)fault('请先在电脑上开放该项目的对话。',403);
+    if(!row||!canAccess(row))fault('请先在电脑上开放该项目的对话。',403);
     let t=this.threads.find(x=>x.remote===remote);
     if(t&&t.source!=='desktop')fault('请从最近对话中打开。',409);
     if(t?.accountKey&&t.accountKey!==this.bridge.accountKey)fault('对话不属于当前账户。',403);

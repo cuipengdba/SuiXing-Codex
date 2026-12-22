@@ -6,6 +6,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 import {inspectFile} from './preview.mjs';
+import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
 const base=import.meta.dirname;
 const pcCookie='sx_community_admin';
 const generation=new WeakMap();
@@ -51,6 +52,8 @@ function download(res,file,authorized){
 }
 export function listener(services,pc){
   const {jobs,queue,bridge,pairs,tunnel,secret,shutdown,spaces}=services;
+  const audit=services.audit??=new DeviceAudit();
+  const computer={device:'电脑'};
   // The admin and the mobile listeners share a revocation counter.
   if(!generation.has(spaces))generation.set(spaces,{version:0,closing:false});
   const access=generation.get(spaces);
@@ -58,6 +61,10 @@ export function listener(services,pc){
   async function route(req,res){
     const write=req.method==='POST';
     const json=(obj={ok:true},code=200)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))};
+    if(!pc&&req.method==='GET'){
+      const proof=tunnel.probeReply?.(req);
+      if(proof)return json(proof);
+    }
     const origin=pc?'http://'+services.adminHost:tunnel.publicUrl;
     if(!origin||req.headers.host!==new URL(origin).host||!req.url.startsWith('/')||req.url.startsWith('//'))fault('服务未开放。',403);
     if(!pc&&req.headers['x-forwarded-proto']!=='https')fault('请使用 HTTPS。',403);
@@ -99,17 +106,40 @@ export function listener(services,pc){
       if(req.headers['x-panel']!=='1'&&!downloadPaths.has(key))fault(blocked,403);
     }
     if(pc&&key.startsWith('/admin/')){
-      if(!write&&key==='/admin/status')return json({...basic(),bundled:services.bundled===true,network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...pairs.info(),...jobs.admin()});
+      if(!write&&key==='/admin/status')return json({...basic(),bundled:services.bundled===true,network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...pairs.info(),...jobs.admin(),
+        networkMode:tunnel.networkMode,privateOrigin:tunnel.privateOrigin,verifiedAt:tunnel.verifiedAt,phonePort:tunnel.port,audit:audit.list()});
       if(!write)fault('无此功能。',404);
       const v=await body(req);
       switch(key){
         case '/admin/code':await pairs.issue(tunnel.publicUrl);break;
         case '/admin/cancel-code':pairs.challenge=null;break;
-        case '/admin/decision':pairs.decide(v.id,v.allow);break;
-        case '/admin/revoke':pairs.remove(v.id);break;
+        case '/admin/decision':{
+          pairs.clean();
+          const device=pairs.records.get(v.id);
+          if(!device?.pending)fault('配对请求已过期。',409);
+          if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces);
+          pairs.decide(v.id,v.allow);
+          audit.record(v.allow?'allow':'deny',device,device.roots?.length);break;
+        }
+        case '/admin/scope':{
+          pairs.clean();
+          const device=pairs.records.get(v.id);
+          if(!device||device.pending)fault('该设备未配对。',409);
+          assignRoots(device,v.roots,spaces);
+          queue?.revoke(device.id);jobs.revoke?.(device.id);
+          audit.record('scope',device,device.roots.length);break;
+        }
+        case '/admin/revoke':{
+          const device=pairs.records.get(v.id);
+          if(device)audit.record('revoke',device);
+          pairs.remove(v.id);break;
+        }
+        case '/admin/private':
+          tunnel.startPrivate(v.origin);audit.record('connect',computer);break;
         case '/admin/network':
           if(typeof v.enabled!=='boolean')fault('参数无效。');
-          if(v.enabled)tunnel.start();else tunnel.stop();break;
+          if(v.enabled)tunnel.start();else tunnel.stop();
+          audit.record(v.enabled?'connect':'disconnect',computer);break;
         case '/admin/root-add':
         case '/admin/root-share':
         case '/admin/root-remove': {
@@ -132,9 +162,10 @@ export function listener(services,pc){
     }
     if(!key.startsWith('/api/'))fault('未找到页面。',404);
     const d=pc?{id:'desktop',pending:false}:pairs.lookup(readCookie(req.headers,cookie));
+    const policy=new DevicePolicy(spaces,jobs,d,pc);
     if(key==='/api/session'&&!write){
       if(!d||d.pending)return json({authenticated:false,pending:!!d?.pending,check:d?.check});
-      return json({authenticated:true,computer:pc,...basic()});
+      return json({authenticated:true,computer:pc,...basic(),workspace:policy.workspace()});
     }
     const setPhone=(v,age)=>res.setHeader('Set-Cookie',cookie+'='+v+'; Path=/; SameSite=Strict; Secure; HttpOnly; Max-Age='+age);
     if(!pc&&write&&key==='/api/pair'){
@@ -142,19 +173,20 @@ export function listener(services,pc){
       if(!tunnel.publicUrl||tunnel.publicUrl!==origin)fault('连接已关闭。',403);
       if(d)return json(d.pending?{ok:true,pending:true,check:d.check}:{ok:true,authenticated:true});
       const r=pairs.pair(v.code,req.headers['user-agent']||'');setPhone(r.value,maxAge);
+      audit.record('pair',pairs.lookup(r.value));
       return json({ok:true,pending:true,check:r.check});
     }
     if(write&&key==='/api/logout'){
-      if(!pc){if(d)pairs.remove(d.id);setPhone('',0)}
+      if(!pc){if(d){audit.record('logout',d);pairs.remove(d.id)}setPhone('',0)}
       else {queue?.revoke('desktop');res.setHeader('Set-Cookie',pcCookie+'=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')}
       return json();
     }
     if(!d||d.pending)fault('请先在电脑上完成配对。',401);
     const version=access.version;
-    const authorized=()=>!access.closing&&version===access.version&&
+    const authorized=()=>!access.closing&&version===access.version&&policy.current()&&
       (pc||tunnel.publicUrl===origin&&pairs.records.get(d.id)===d&&!d.pending&&d.expires>Date.now());
     const check=()=>{if(!authorized())fault('授权已变化，请刷新后重试。',403)};
-    const finish=async promise=>{const result=await promise;check();return json(result)};
+    const finish=async (promise,threadId)=>{const result=await promise;check();if(threadId)policy.thread(threadId);return json(result)};
     check();
     const query=url.searchParams;
     const rootId=query.get('rootId'),dir=query.get('dir')??'';
@@ -163,33 +195,33 @@ export function listener(services,pc){
       switch(key){
         case '/api/state':{
           const draftScope=bridge.ready?createHmac('sha256',secret)
-            .update(JSON.stringify([d.id,bridge.accountKey||''])).digest('hex'):null;
-          return json({...basic(),computer:pc,...jobs.state(),draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]});
+            .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots])).digest('hex'):null;
+          return json(policy.state({...basic(),computer:pc,...jobs.state(),draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
         }
-        case '/api/receipt':return finish(jobs.receipt(query.get('requestId'),d.id));
-        case '/api/thread':return finish(jobs.get(id,d.id));
-        case '/api/diff':return finish(jobs.diff(id,query.get('changeId'),query.get('offset'),d.id));
-        case '/api/desktop':return finish(jobs.desktop(cursor));
-        case '/api/earlier':return finish(jobs.earlier(id,cursor));
-        case '/api/browse':return json(spaces.browse(rootId,dir,Number(query.get('offset')??0)));
-        case '/api/file':return download(res,jobs.file(id),authorized);
-        case '/api/inspect':return finish(inspectFile(id?jobs.file(id):spaces.file(rootId,query.get('path')),authorized));
-        case '/api/download':return download(res,spaces.file(rootId,query.get('path')),authorized);
+        case '/api/receipt':return finish(jobs.receipt(query.get('requestId'),d.id,t=>policy.can(t)));
+        case '/api/thread':policy.thread(id);return finish(jobs.get(id,d.id),id);
+        case '/api/diff':policy.thread(id);return finish(jobs.diff(id,query.get('changeId'),query.get('offset'),d.id));
+        case '/api/desktop':return finish(jobs.desktop(cursor,t=>policy.can(t)).then(data=>policy.desktop(data)));
+        case '/api/earlier':policy.thread(id);return finish(jobs.earlier(id,cursor),id);
+        case '/api/browse':return json(spaces.browse(policy.root(rootId),dir,Number(query.get('offset')??0)));
+        case '/api/file':return download(res,jobs.file(id,t=>policy.can(t)),authorized);
+        case '/api/inspect':return finish(inspectFile(id?jobs.file(id,t=>policy.can(t)):spaces.file(policy.root(rootId),query.get('path')),authorized));
+        case '/api/download':return download(res,spaces.file(policy.root(rootId),query.get('path')),authorized);
       }
     }else{
       if(key==='/api/upload'){
         if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')fault('请用二进制格式上传文件。',415);
-        return finish(spaces.upload(req,rootId,dir,query.get('name'),authorized));
+        return finish(spaces.upload(req,policy.root(rootId),dir,query.get('name'),authorized));
       }
       const v=await body(req);
       check();
       switch(key){
-        case '/api/open':return finish(jobs.open(v.id));
-        case '/api/queue':return json(queue.add(v,d.id,authorized));
+        case '/api/open':return finish(jobs.open(v.id,t=>policy.can(t)));
+        case '/api/queue':policy.send(v);return json(queue.add(v,d.id,authorized));
         case '/api/queue-control':return json(queue.control(v.id,d.id,v.action));
-        case '/api/send':return finish(jobs.send(v,d.id,authorized));
-        case '/api/approve':jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();
-        case '/api/stop':jobs.stop(v.id,d.id);return json();
+        case '/api/send':policy.send(v);return finish(jobs.send(v,d.id,authorized));
+        case '/api/approve':policy.thread(v.id);jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();
+        case '/api/stop':policy.thread(v.id);jobs.stop(v.id,d.id);return json();
       }
     }fault('无此功能。',404);
   }

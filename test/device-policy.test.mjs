@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DevicePolicy,DeviceAudit,assignRoots} from '../device-policy.mjs';
+import path from 'node:path';
+
+const status=n=>e=>e.httpStatus===n;
+function sample(roots,pc=false){
+  const device={id:'demo',roots};
+  const ids=['default','other','restricted','sub'];
+  const folders=['demo','demo-2','demo/private','demo/private/area'];
+  const spaces={list:()=>ids.map((id,i)=>({id,path:path.resolve(folders[i])}))};
+  const threads=ids.map(rootId=>({id:'t-'+rootId,rootId,title:rootId+' simulated task'}));
+  const jobs={root:path.resolve('demo'),find:id=>threads.find(t=>t.id===id),
+    catalog:{refresh:async()=>{},locate:()=>threads[2]}};
+  const policy=new DevicePolicy(spaces,jobs,device,pc);
+  const state=()=>policy.state({threads,queue:threads,roots:spaces.list(),activeIds:threads.map(t=>t.id),activeId:threads[0].id,workspace:jobs.root});
+  return {policy,device,threads,state,spaces};
+}
+
+test('device access applies to thread metadata, active IDs, attachments, search, queue and home path',async()=>{
+  const {policy,threads,state}=sample(['other']);
+  const visible=state();
+  assert.equal(visible.workspace,'');
+  assert.equal(visible.activeId,'t-other');
+  assert.deepEqual(visible.activeIds,['t-other']);
+  assert.deepEqual(visible.threads,[threads[1]]);
+  assert.deepEqual(visible.queue,[threads[1]]);
+  assert.deepEqual(policy.desktop({threads}).threads,[threads[1]]);
+  assert.deepEqual(policy.queue(threads),[threads[1]]);
+  assert.equal(policy.can(threads[1]),true);
+  assert.equal(policy.can(threads[2]),false);
+  assert.equal(policy.send({id:'t-other'}).id,'t-other');
+  assert.equal(policy.root('other'),'other');
+  assert.throws(()=>policy.send({}),status(403));
+  assert.throws(()=>policy.send({rootId:'other',id:'t-restricted'}),status(404));
+  assert.throws(()=>policy.thread('t-default'),status(404));
+  assert.throws(()=>policy.thread('not-found'),status(404));
+  await assert.rejects(policy.open('desk-'+'00000000-0000-4000-8000-000000000000'),status(404));
+});
+
+test('a missing nested grant locks broader workspaces but not peers with similar names',()=>{
+  const one=sample(['other','default','restricted']);
+  assert.deepEqual(one.state().roots.map(r=>r.id),['other']);
+  assert.throws(()=>one.policy.root('default'),status(403));
+  const two=sample(['other','restricted','sub']);
+  assert.deepEqual(two.state().roots.map(r=>r.id),['other','restricted','sub']);
+  assert.deepEqual(sample(['sub']).state().roots.map(r=>r.id),['sub']);
+  assert.deepEqual(sample([]).state().roots,[]);
+  assert.equal(sample(undefined).state().roots.length,4);
+  assert.equal(sample([],true).state().roots.length,4);
+  assert.equal(sample('other').state().roots.length,0);
+});
+
+test('scope changes invalidate in-flight requests and invalid selections never alter a grant',()=>{
+  const {device,policy,spaces,state}=sample(['other']);
+  assert.throws(()=>assignRoots(device,['absent'],spaces),status(400));
+  assert.equal(policy.current(),true);
+  assert.deepEqual(assignRoots(device,['sub','sub'],spaces),['sub']);
+  assert.equal(policy.current(),false);
+  assert.deepEqual(state().threads,[]);
+  assert.throws(()=>policy.root('other'),status(403));
+  assert.throws(()=>policy.root('sub'),status(403));
+  assert.equal(new DevicePolicy(spaces,{},device).root('sub'),'sub');
+  assignRoots(device,['other'],spaces);
+  assert.equal(policy.current(),false);
+  assert.equal(new DevicePolicy(spaces,{},device).root('other'),'other');
+});
+
+test('device audit is bounded and stores only coarse event metadata',()=>{
+  const audit=new DeviceAudit();
+  const d={device:'iPhone',agent:'ignored',name:'ignored',ip:'ignored',roots:['ignored']};
+  for(let i=0;i<102;i++)audit.record('allow',d,i);
+  audit.record('not-an-action',d,9);
+  audit.record('scope',{device:'ignored'},'ignored');
+  const records=audit.list();
+  assert.equal(records.length,100);
+  assert.equal(records[1].device,'iPhone');
+  assert.equal(records[1].count,101);
+  assert.equal(JSON.stringify(records).includes('ignored'),false);
+  assert.deepEqual(Object.keys(records[0]).sort(),['action','at','count','device']);
+  records[0].device='injected';
+  assert.equal(audit.list()[0].device,'浏览器');
+})

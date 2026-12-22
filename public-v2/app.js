@@ -37,6 +37,7 @@ const allowedResponses = () => {
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  resetNotices();
   for (const d of drafts.values()) cancelTransfers(d);
   aliases.clear(); onlyPinned = false; editingId = null; filterKey = queueKey = '';
   $('nickname').value = '';
@@ -312,7 +313,8 @@ function authorizeView(next, msg = '', check = '') {
     discardDrafts(); setDraft('');
     for (const id of ['messages','files','threads','detail','host','folderPath','approvalTitle','workspace','title','notice']) $(id).replaceChildren();
     online = false; desktopThreads = []; desktopCursor = null; listTicket++; fileTicket++; olderTicket++;
-    for (const id of ['entries','model','effort','path','root','older','attachments','threadInfo','fileInfo','projectName','modelName','toast']) $(id).replaceChildren();
+    for (const id of ['entries','model','effort','path','root','older','attachments','threadInfo','fileInfo','projectName','modelName','toast',
+      'step','synced','desktopHint','speechPreview','queueCount','receiptText','returnTask','loading','diffHint','fileInfo']) $(id).replaceChildren();
     $('query').value = ''; $('project').title = $('settings').title = ''; visible('toast',false);
   }
 }
@@ -611,6 +613,7 @@ function controls() {
   const d = drafts.get(selected) || (selected && !thread ? {} : draft());
   const root = rootById(d.rootId);
   const ready = online && snapshot.ready !== false;
+  const noProjects = ready && Array.isArray(snapshot.roots) && !snapshot.roots.length;
   const available = ready && (!selected || !!current) && !locked;
   const limit = !isRunning && tasks.length >= snapshot.limit;
   const hasUploads = !!d.files && uploading(d);
@@ -625,8 +628,9 @@ function controls() {
   write('host',snapshot.name || '我的电脑');
   const path = thread?.workspace || (root ? [root.path,d.dir].filter(Boolean).join('\\') : snapshot.workspace);
   write('folderPath',path || '手机工作区');
-  write('workspace',root ? '工作目录 · ' + (leaf(d.dir) || root.name) : '在这里发送任务，随时查看进度');
+  write('workspace',noProjects ? '等待电脑分配项目' : root ? '工作目录 · ' + (leaf(d.dir) || root.name) : '在这里发送任务，随时查看进度');
   const notice = snapshot.notice || (online && !ready ? '请在电脑上检查 Codex 的登录状态。' :
+    noProjects ? '当前设备尚未获准访问项目。请在电脑管理页为这台设备选择目录。' :
     ready && !root && (!selected || current) ? '工作目录不可用，请在电脑端授权，或新建对话选择其他目录。' :
     limit ? '已有 ' + snapshot.limit + ' 个任务，请点顶部「队列」安排稍后发送。' : thread?.conflict || '');
   visible('notice',!!notice); write('notice',notice);
@@ -669,15 +673,16 @@ function controls() {
   const choices = allowedResponses();
   $('deny').disabled = d.posting || !ready || locked || !choices.deny;
   $('allow').disabled = d.posting || !ready || locked || !choices.allow;
-  $('prompt').readOnly = listening || first || frozen || (!!selected && !current);
+  $('prompt').readOnly = listening || first || frozen || noProjects || (!!selected && !current);
   $('dictate').disabled = $('prompt').readOnly && !heldMic;
   visible('dictate',!listening || heldMic);
-  for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || frozen;
+  for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || frozen || noProjects;
+  $('resume').disabled = noProjects;
   $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
   $('add').disabled = !available || !root || frozen || hasUploads || d.files?.length >= 8;
-  $('project').disabled = !online || frozen || (!!selected && !current) || hasUploads;
-  $('settings').disabled = !available || isRunning || frozen;
+  $('project').disabled = !online || noProjects || frozen || (!!selected && !current) || hasUploads;
+  $('settings').disabled = !available || noProjects || isRunning || frozen;
   write('projectName',leaf(d.dir) || root?.name || '工作目录');
   $('project').title = path || '选择工作目录';
   const model = modelById(d.model);
@@ -704,6 +709,51 @@ $('returnTask').onclick = () => {
   else openDrawer(false);
 };
 
+let notificationMode = '', lastNotification = null;
+function resetNotices() {
+  notificationMode = '';
+  lastNotification?.close?.(); lastNotification = null;
+  $('notifyTasks').setAttribute('aria-checked','false');
+  write('notifyTasks','开启');
+  write('notifyHint','仅此页面运行且在线时有效。通知不包含项目名、对话或任务内容。');
+}
+$('notifyTasks').onclick = async () => {
+  if (notificationMode) return resetNotices();
+  if (!snapshot.roots?.length || mode !== 'chat') return toast('请先在电脑上授权一个项目。');
+  const stamp = screen, start = scope, N = window.Notification;
+  $('notifyTasks').disabled = true;
+  let system = false;
+  try {
+    if (typeof N === 'function') {
+      const permission = N.permission === 'default' ? await N.requestPermission() : N.permission;
+      system = permission === 'granted';
+    }
+  } catch {} finally { $('notifyTasks').disabled = false; }
+  if (stamp !== screen || start !== scope || !snapshot.roots?.length) return;
+  notificationMode = system ? 'browser' : 'page';
+  $('notifyTasks').setAttribute('aria-checked','true');
+  write('notifyTasks','关闭');
+  write('notifyHint',system ? '浏览器通知已开启。此页面须保持运行并在线，提醒不含工作内容。' :
+    '系统通知不可用，已改用页面内提醒。离开页面后不会推送。');
+};
+function observeCompletion(before,after) {
+  if (!notificationMode || !before?.ready || !after.ready || before.draftScope !== after.draftScope) return;
+  const finished = after.threads.some(t => ['idle','error'].includes(t.status) &&
+    before.threads?.some(old => t.id === old.id && t.rootId === old.rootId && busy(old.status)));
+  if (!finished) return;
+  const message = '电脑上的任务已结束，请打开随行Codex查看。';
+  if (notificationMode === 'browser') {
+    try {
+      lastNotification?.close?.();
+      lastNotification = new window.Notification('随行Codex',{body:message,tag:'sx-complete',silent:true});
+      return;
+    } catch {
+      notificationMode = 'page';
+      write('notifyHint','当前浏览器无法发送系统通知，已改用页面内提醒。');
+    }
+  }
+  toast(message);
+}
 const queueLabel = {waiting:'等待中',paused:'已暂停',running:'交付中',sent:'已发送',failed:'交付失败'};
 const changingQueue = new Set();
 function queueReason() {
@@ -731,7 +781,7 @@ async function changeQueue(row,action) {
 }
 function renderQueue() {
   const list = snapshot.queue;
-  visible('queueToggle',Array.isArray(list));
+  visible('queueToggle',Array.isArray(list) && !!snapshot.roots?.length);
   if (!Array.isArray(list)) return;
   const count = list.filter(r => ['waiting','paused','running'].includes(r.status)).length;
   write('queueCount',count ? String(count) : '');
@@ -1080,10 +1130,25 @@ async function refresh() {
       checkSession();
       return;
     }
-    if (snapshot.roots?.some(old => !s.roots.some(r => r.id === old.id && r.path === old.path && (!old.desktop || r.desktop)))) {
-      closeDialogs(); fileTicket++; $('entries').replaceChildren();
-      desktopThreads = []; listTicket++; lastNav = ''; $('threads').replaceChildren();
+    const revoked = new Set(snapshot.roots?.filter(old =>
+      !s.roots.some(r => r.id === old.id && r.path === old.path && (!old.desktop || r.desktop))).map(r => r.id));
+    if (revoked.size) {
+      voice?.reset(); waitingAnswer = null;
+      closeDialogs(); fileTicket++; listTicket++; olderTicket++; lastNav = filterKey = queueKey = '';
+      desktopThreads = []; desktopCursor = null; editingId = null;
+      browseRoot = browseDir = ''; $('nickname').value = $('query').value = '';
+      for (const id of ['threads','entries','fileInfo','path','root','threadInfo','filterRoot','queueRows','enqueueDraft',
+        'approvalFiles','diffBody','reviewPath','toast']) $(id).replaceChildren();
+      for (const [id,d] of drafts) if (revoked.has(d.rootId)) { cancelTransfers(d); drafts.delete(id); }
+      for (const [id,m] of aliases) if (revoked.has(m.rootId)) aliases.delete(id);
+      if (!s.roots.length) resetNotices();
+      if (selected && revoked.has(threadState()?.rootId) || !selected && !drafts.has(null)) {
+        selected = current = null;
+        clearThread(); setDraft(drafts.get(null)?.text || '');
+      }
+      saveDrafts();
     }
+    if (!first && !revoked.size) observeCompletion(snapshot,s);
     snapshot = s;
     if (Number.isFinite(s.serverTime)) serverDelta = s.serverTime - Date.now();
     online = true;

@@ -182,6 +182,8 @@
     <div class="sheetBody">
       <div class="sheetTitle"><h2 id="queueHeading">任务队列</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
       <p class="tip">空出名额且目录无冲突时自动发送。解除配对或电脑端停止服务，会清空尚未开始的任务。</p>
+      <div id="notifyRow"><span>任务结束提醒</span><button id="notifyTasks" role="switch" aria-checked="false">开启</button></div>
+      <p id="notifyHint" class="tip">仅在此页面运行且在线时检查任务，不包含项目名、对话或任务内容。</p>
       <div id="enqueuePanel">
         <p id="enqueueDraft"></p>
         <button class="primary" id="enqueue">将当前草稿加入队列</button>

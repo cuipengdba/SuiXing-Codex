@@ -183,3 +183,13 @@ dialog .actions{justify-content:flex-end;margin-top:22px}
   .toggle::after{content:"关";height:auto}
   .toggle[aria-pressed=true]::after{content:"开"}
 }
+
+#privatePanel,#auditPanel{margin-top:14px;font-size:13px;line-height:1.7}
+#privatePanel summary,#auditPanel summary{cursor:pointer;color:#096b5e;font-weight:600}
+#privateOrigin{padding:10px;width:100%;border-radius:9px;border:1px solid #d1e1dd;margin-top:8px;font-size:14px}
+#auditList{max-height:165px;overflow:auto}
+#deviceRoots{max-height:45vh;overflow:auto;margin:14px 0}
+.rootOption{display:flex;align-items:center;padding:10px 0;gap:12px;border-bottom:1px solid #edf2f0;cursor:pointer}
+.rootOption input{flex:none;width:18px;height:18px;accent-color:#08796d}
+.rootOption small{display:block;overflow-wrap:anywhere;color:#536864;margin-top:4px}
+#devices .link{font-size:13px}
