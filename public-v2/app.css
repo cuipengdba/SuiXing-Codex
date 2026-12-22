@@ -285,6 +285,11 @@ select:disabled{opacity:.66}
 #autoRead[aria-checked=true] span{background:var(--accent);justify-content:flex-end}
 #browser .sheetBody{display:flex;flex-direction:column;height:min(82dvh,710px,calc(var(--chat-height,100dvh) - env(safe-area-inset-top) - 14px))}
 #root{flex:none}
+.fileFilters{display:grid;grid-template-columns:minmax(0,1fr) 25% 28%;gap:6px;margin-top:8px}
+#browser .fileFilters>*{min-width:0;width:100%;color:var(--ink);background-color:var(--soft);padding:0 6px;height:42px;min-height:0;font-size:16px;margin:0;border-radius:10px;border:1px solid var(--line)}
+#browser .fileFilters select{font-size:14px;appearance:auto;background-image:none}
+#fileMatches{font-size:12px;color:var(--muted);padding:4px 0}
+#browser #listing{min-height:88px}
 #location,.entry,.entryBtn{display:flex;align-items:center;gap:10px}
 #location{padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
 #up{background:var(--soft);width:39px;height:39px}

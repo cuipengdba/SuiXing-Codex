@@ -327,6 +327,12 @@
       <div class="sheetTitle"><svg class="icon"><use href="#folder"/></svg><h2>电脑文件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
       <select id="root" aria-label="选择电脑工作区"></select>
       <div id="location"><button id="up" class="iconBtn" aria-label="上一级"><svg class="icon"><use href="#arrow"/></svg></button><span id="path"></span></div>
+      <div class="fileFilters">
+        <input id="fileQuery" type="search" aria-label="搜索已加载的名称" placeholder="查找文件" autocomplete="off" maxlength="160">
+        <select id="fileKind" aria-label="文件类型"><option value="any">全部</option><option value="folder">目录</option><option value="doc">文档</option><option value="image">图片</option><option value="code">代码</option><option value="other">其他</option></select>
+        <select id="fileOrder" aria-label="文件排序"><option value="default">默认</option><option value="name">名称</option><option value="size">大到小</option></select>
+      </div>
+      <p id="fileMatches" role="status"></p>
       <div id="listing">
         <div id="entries"></div>
         <p id="fileInfo" class="empty" role="status" hidden></p>

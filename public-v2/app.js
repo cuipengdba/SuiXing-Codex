@@ -1845,6 +1845,43 @@ function updateBrowser() {
     row.pick.querySelector('.iconBtn').replaceChildren(icon(chosen ? 'check' : 'plus'));
   }
 }
+// Only filter the pages the user has already opened. Never traverse subdirectories.
+let loadedEntries = [];
+function clearFileFilter() {
+  loadedEntries = [];
+  $('fileQuery').value = '';
+  $('fileKind').value = 'any';
+  $('fileOrder').value = 'default';
+  $('entries').replaceChildren();
+  write('fileMatches','');
+}
+function fileKindOf(entry) {
+  if (entry.isDir) return 'folder';
+  if (/\.(?:avif|png|jpg|jpeg|gif|webp|heif|heic|svg|bmp)$/i.test(entry.name)) return 'image';
+  if (/\.(?:txt|pdf|md|docx?|pptx?|xlsx?|csv|rtf|odt|epub)$/i.test(entry.name)) return 'doc';
+  if (/\.(?:cs|go|cpp|hpp|tsx?|jsx?|java|py|rs|sh|json|mjs|sql|html?|css|xml|ya?ml|ps1|php|swift|kt|c|h)$/i.test(entry.name)) return 'code';
+  return 'other';
+}
+function matchingFiles(all,needle,kind,order) {
+  const word = needle.trim().toLowerCase();
+  const hits = all.filter(e => (kind === 'any' || kind === fileKindOf(e)) && e.name.toLowerCase().includes(word));
+  if (order !== 'default') {
+    const cmp = new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
+    hits.sort((a,b) => Number(b.isDir)-Number(a.isDir) ||
+      (order==='size' && !a.isDir ? b.size-a.size : 0) || cmp.compare(a.name,b.name));
+  }
+  return hits;
+}
+function displayFiles(reset=false) {
+  const matches = matchingFiles(loadedEntries,$('fileQuery').value,$('fileKind').value,$('fileOrder').value);
+  const y = reset ? 0 : $('listing').scrollTop;
+  $('entries').replaceChildren(...matches.map(fileRow));
+  $('listing').scrollTop = y;
+  write('fileMatches',loadedEntries.length ?
+    '匹配 ' + matches.length + ' / 已加载 ' + loadedEntries.length + (fileOffset != null ? ' · 还可加载更多' : '') : '');
+  updateBrowser();
+}
+$('fileQuery').oninput = $('fileKind').onchange = $('fileOrder').onchange = () => displayFiles(true);
 function fileRow(entry) {
   const row = make('div','entry'), button = make('button','entryBtn');
   const label = make('span','rowLabel');
@@ -1887,7 +1924,7 @@ async function goTo(dir,offset = 0) {
   const request = ++fileTicket, stamp = screen;
   if (!offset) {
     browseDir = dir;
-    $('entries').replaceChildren(); $('listing').scrollTop = 0;
+    clearFileFilter(); $('listing').scrollTop = 0;
     write('path',[rootById(browseRoot)?.path,dir].filter(Boolean).join('\\'));
     $('up').disabled = !dir;
   }
@@ -1898,9 +1935,10 @@ async function goTo(dir,offset = 0) {
   try {
     const result = await api('browse?' + params({rootId:browseRoot,dir,offset}));
     if (stamp !== screen || request !== fileTicket) return;
-    $('entries').append(...result.entries.map(fileRow));
-    visible('fileInfo',!$('entries').childElementCount); write('fileInfo','这个目录是空的');
+    loadedEntries.push(...result.entries);
     fileOffset = result.nextOffset;
+    displayFiles();
+    visible('fileInfo',!loadedEntries.length); write('fileInfo','这个目录是空的');
     visible('moreFiles',fileOffset != null); write('moreFiles','加载更多文件');
     $('useDir').disabled = false;
     updateBrowser();
@@ -1922,7 +1960,9 @@ function openBrowser() {
   goTo(browseRoot === d.rootId ? d.dir : '');
 }
 $('browse').onclick = $('project').onclick = openBrowser;
-$('browser').addEventListener('close',() => { fileTicket++; });
+$('browser').addEventListener('close',() => {
+  if (!$('browser').open) { fileTicket++; clearFileFilter(); }
+});
 $('root').onchange = () => { browseRoot = $('root').value; goTo(''); };
 $('up').onclick = () => goTo(browseDir.split(/[\\/]/).filter(Boolean).slice(0,-1).join('/'));
 $('moreFiles').onclick = () => goTo(browseDir,fileOffset);

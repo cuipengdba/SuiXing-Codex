@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.5.0 · 电脑文件筛选
+
+在当前目录已载入的文件里按名称搜索、按类型筛选、按大小或名称排序。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.5.0)
+
 ## V1.4.0 · 长回答分段朗读
 
 查看正在朗读的文字，跳到上一段、下一段或指定段落，暂停后可以继续。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.4.0)
