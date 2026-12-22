@@ -136,7 +136,7 @@
         <div id="messages"></div>
         <div id="files"></div>
         <div id="working" hidden><i></i><i></i><i></i>正在处理</div>
-        <div id="progress" hidden><span id="step"></span><button id="findToggle" aria-controls="findBar" aria-expanded="false" aria-label="查找当前对话"><svg class="icon"><use href="#search"/></svg>查找</button><button id="syncNow" aria-label="刷新当前对话"><svg class="icon"><use href="#refresh"/></svg><span id="synced"></span></button></div>
+        <div id="progress" hidden><span id="step"></span><button id="exportOpen" aria-label="生成交接摘要或导出对话">交接</button><button id="findToggle" aria-controls="findBar" aria-expanded="false" aria-label="查找当前对话"><svg class="icon"><use href="#search"/></svg>查找</button><button id="syncNow" aria-label="刷新当前对话"><svg class="icon"><use href="#refresh"/></svg><span id="synced"></span></button></div>
         <section id="changeSummary" hidden>
           <h2 id="changeTitle">文件改动</h2>
           <div id="changedFiles"></div>
@@ -301,6 +301,16 @@
       <p class="tip" id="modelHint"></p>
       <button class="primary" type="submit">应用到当前对话</button>
     </form>
+  </dialog>
+  <dialog id="exportSheet" class="sheet" aria-labelledby="exportHeading">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="exportHeading">交接与导出</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <select id="exportMode" aria-label="导出范围"><option value="summary">交接摘要 · 最近一轮</option><option value="full">全部已加载的问答</option></select>
+      <p id="exportHint" class="tip" role="status"></p>
+      <textarea id="exportPreview" readonly aria-label="导出内容预览" spellcheck="false"></textarea>
+      <p class="tip">仅保存预览中的快照。正文可能含有路径和隐私信息，分享前请核对。撤销授权无法收回已保存的副本。</p>
+      <div class="actions"><button id="exportCopy">复制文字</button><button id="exportSave" class="primary">保存 Markdown</button></div>
+    </div>
   </dialog>
   <dialog id="recipes" class="sheet" aria-label="常用指令">
     <div class="sheetBody">

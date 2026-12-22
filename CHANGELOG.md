@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.6.0 · 交接摘要与对话导出
+
+用最近的提问、回答和进度生成交接摘要，按需导出已载入的问答。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.6.0)
+
 ## V1.5.0 · 电脑文件筛选
 
 在当前目录已载入的文件里按名称搜索、按类型筛选、按大小或名称排序。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.5.0)

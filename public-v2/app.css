@@ -92,6 +92,9 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 #working i:last-of-type{margin-right:5px;animation-delay:.3s}
 #progress,#receipt{display:flex;gap:8px;align-items:center;line-height:1.5;font-size:13px}
 #progress{color:var(--muted);border-top:1px solid var(--line);margin-top:8px;padding:4px 0}
+#exportOpen{color:var(--accent);min-height:44px;font-size:14px;padding:0 2px;flex:none}
+#exportPreview{width:100%;height:min(42dvh,400px);min-height:100px;resize:vertical;border:1px solid var(--line);background:var(--soft);padding:12px;border-radius:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:370px){#syncNow #synced{display:none}}
 #progress>span,#receiptText{flex:1;overflow-wrap:anywhere}
 #findToggle{display:flex;align-items:center;gap:3px;flex:none;min-height:40px;color:var(--accent)}
 #findToggle svg{width:16px;height:16px}

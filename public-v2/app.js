@@ -665,6 +665,7 @@ function switchTo(id) {
   refresh();
 }
 function clearThread() {
+  clearHandoff();
   closeFind();
   clearReview();
   contentKey = ''; olderTicket++; olderCursor = null; historyId = historyPage = null;
@@ -1755,6 +1756,78 @@ async function uploadFiles(files) {
   d.files.push(...items);
   await transferBatch(d,items);
 }
+let handoffView = null;
+function clearHandoff() {
+  handoffView = null;
+  $('exportPreview').value = '';
+  write('exportHint','');
+  if ($('exportSheet').open) $('exportSheet').close();
+}
+function canExport() {
+  return !!(mode === 'chat' && current && selected && rootById(current.rootId) && current.id === selected);
+}
+function buildHandoff(full) {
+  const rows = [...$('older').children,...$('messages').children].filter(row =>
+    row.sourceText && (row.classList.contains('user') || row.classList.contains('assistant')));
+  const user = row => row.classList.contains('user');
+  const last = rows.findLastIndex(user);
+  const recent = full ? rows : rows.slice(last >= 0 ? last : -1);
+  const status = current.approval ? '等待确认' : current.status === 'failed' ? '执行失败' :
+    busy(current.status) ? '执行中' : isReadOnly(current) ? '仅查看' : '本轮已停下';
+  const pieces = [full ? '# 已载入的问答' : '# 交接摘要'];
+  if (!full) pieces.push('记录状态 · ' + status + (online ? '' : '（离线快照）'));
+  let size = 0;
+  for (const row of recent) {
+    let text = row.sourceText;
+    if (!full && text.length > 1200) text = text.slice(0,1200) + '…（节选）';
+    // Indent untrusted content as literal Markdown, including embedded HTML and fences.
+    if ((size += text.length) > 1500000) return {text:'',hint:'内容过长，请改用交接摘要。'};
+    pieces.push(user(row) ? '## 我的提问' : '## Codex 回答',
+      '    ' + text.replace(/\r\n?|\n/g,'\n    '));
+    if (!full && pieces.length >= 12 && recent.length > 5) { pieces.push('本轮仅列前五条，更多内容见原对话。'); break; }
+  }
+  if (!recent.length) return {text:'',hint:'暂无可导出的问答。'};
+  const hint = full ? '已载入 ' + recent.length + ' 条问答' + (olderCursor ? '，还有历史消息未加载。' : '。') :
+    '从最近一次已加载的提问开始，每条最多摘录 1200 字符。';
+  return {text:pieces.join('\n\n')+'\n',hint};
+}
+function previewHandoff() {
+  if (!canExport()) return clearHandoff();
+  const result = buildHandoff($('exportMode').value === 'full');
+  handoffView = {thread:selected,root:current.rootId,stamp:screen,text:result.text};
+  $('exportPreview').value = result.text;
+  write('exportHint',result.hint);
+  $('exportSave').disabled = !result.text;
+  $('exportCopy').disabled = !result.text || !navigator.clipboard?.writeText;
+}
+function openHandoff() {
+  if (!canExport()) return toast('请先打开一条已授权的对话。');
+  $('exportMode').value = 'summary';
+  previewHandoff(); show('exportSheet');
+}
+function confirmedText() {
+  const v = handoffView;
+  return v && $('exportSheet').open && canExport() && v.thread === selected && v.stamp === screen &&
+    current.rootId === v.root ? v.text : '';
+}
+$('exportOpen').onclick = openHandoff;
+$('exportMode').onchange = previewHandoff;
+$('exportSheet').addEventListener('close',()=>{if (!$('exportSheet').open) clearHandoff();});
+$('exportCopy').onclick = async () => {
+  const text = confirmedText();
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); write('exportHint','已复制，请只粘贴到可信位置。'); }
+  catch { write('exportHint','复制受限，请长按预览文字复制。'); }
+};
+$('exportSave').onclick = () => {
+  const text = confirmedText();
+  if (!text) return;
+  const file = new Blob([text],{type:'text/markdown;charset=utf-8'});
+  const a = make('a'), url = URL.createObjectURL(file);
+  a.download = 'SuiXing-' + new Date().toISOString().slice(0,10) + '.md';
+  a.href = url; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+};
 function clearRecipes(revoked) {
   recipes = revoked ? recipes.filter(r => !revoked.has(r.rootId)) : [];
   $('recipeRows').replaceChildren();
