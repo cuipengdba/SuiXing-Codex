@@ -282,9 +282,18 @@
       <button class="primary" type="submit">应用到当前对话</button>
     </form>
   </dialog>
+  <dialog id="recipes" class="sheet" aria-label="常用指令">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2>常用指令</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip">点选后追加到草稿。自定义指令只保存在当前项目和浏览器标签页内，每个项目最多 10 条。</p>
+      <button class="primary" id="saveRecipe">保存当前草稿文字</button>
+      <div id="recipeRows"></div>
+    </div>
+  </dialog>
   <dialog id="picker" class="sheet" aria-label="添加附件">
     <div class="sheetBody">
       <div class="sheetTitle"><h2>添加附件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <button id="useRecipe"><svg class="icon"><use href="#edit"/></svg>常用指令</button>
       <button id="upload"><svg class="icon"><use href="#mobile"/></svg>选择照片或文件</button>
       <button id="cameraBtn"><svg class="icon"><use href="#camera"/></svg>拍照</button>
       <button id="browse"><svg class="icon"><use href="#pc"/></svg>浏览电脑文件</button>

@@ -56,7 +56,7 @@ export class Bridge extends EventEmitter{
           if(v.error)cb.reject(new Error(v.error.message));else cb.resolve(v.result);
         }
       });
-      await this.call('initialize',{clientInfo:{name:'suixing_codex',title:'随行Codex',version:'1.2.0'},capabilities:{experimentalApi:false}});
+      await this.call('initialize',{clientInfo:{name:'suixing_codex',title:'随行Codex',version:'1.3.0'},capabilities:{experimentalApi:false}});
       this.write({method:'initialized'});
       const a=await this.call('account/read',{refreshToken:false});
       this.ready=!!a.account&&a.account.type!=='apiKey';

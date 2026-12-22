@@ -349,3 +349,10 @@ select:disabled{opacity:.66}
   #readRate{width:66px}
   #cancelMic,#finishMic{padding:0 9px}
 }
+
+.quoteAnswer{margin-left:10px;color:var(--accent)}
+#recipeRows h3{font-size:13px;margin:18px 0 0;color:var(--muted)}
+.recipeRow{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.recipeRow button{padding:12px 0;text-align:left;line-height:1.55;min-height:44px;white-space:pre-wrap;overflow-wrap:anywhere}
+.recipeRow button:first-child{flex:1}
+.recipeRow .removeRecipe{flex:none;font-size:14px;color:var(--muted);padding:12px 8px}

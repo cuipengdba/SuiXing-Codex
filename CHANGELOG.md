@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.3.0 · 引用追问与常用指令
+
+把回答的节选引用到草稿，选择常用指令，也可以把自己的草稿存为当前标签页的模板。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.3.0)
+
 ## V1.2.0 · 对话内查找
 
 在当前已载入的对话里按关键字定位问答，快速跳到之前的提问。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.2.0)

@@ -24,6 +24,13 @@ let ticket = 0, posting = false, lastNav = '', contentKey = '';
 let findState = null;
 const drafts = new Map();
 const aliases = new Map();
+let recipes = [];
+const presets = [
+  '请结合当前进度，列出已完成、待解决和下一步，先不要改动文件。',
+  '请检查最近的改动，按影响大小列出问题、所在文件和修复建议。',
+  '请补充回归测试并运行，列出通过、失败和未能验证的项目。',
+  '请整理本轮交接说明，写清关键决定、变更文件和回退方法。'
+];
 let onlyPinned = false, editingId = null, filterKey = '', queueKey = '';
 const byThread = id => snapshot.threads?.find(t => t.id === id);
 const titleOf = t => aliases.get(t?.id)?.name || t?.title || '未命名对话';
@@ -39,6 +46,7 @@ const allowedResponses = () => {
 };
 function discardDrafts() {
   resetNotices();
+  clearRecipes();
   for (const d of drafts.values()) cancelTransfers(d);
   aliases.clear(); onlyPinned = false; editingId = null; filterKey = queueKey = '';
   $('nickname').value = '';
@@ -58,7 +66,7 @@ function saveDrafts() {
     entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,waiting:d.waiting,skipped});
   }
   try {
-    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,marks:[...aliases.values()]}));
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,marks:[...aliases.values()],recipes}));
     saveWarning = false;
   } catch {
     // A stale persisted draft must not come back as an unsent instruction.
@@ -73,6 +81,8 @@ function restoreDrafts(s) {
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  if (Array.isArray(cache.recipes)) recipes = cache.recipes.filter(r => r && rootById(r.rootId) &&
+    typeof r.text === 'string' && r.text.trim() && r.text.length <= 4000).slice(0,30);
   if (Array.isArray(cache.marks)) for (const mark of cache.marks) {
     const t = byThread(mark?.id);
     if (t && t.rootId === mark.rootId && rootById(t.rootId) && typeof mark.name === 'string') {
@@ -1061,6 +1071,22 @@ function piece(item) {
     };
     node.append(button);
   }
+  if (role === 'assistant' && item.text && !snapshot.readOnly) {
+    const quote = make('button','copy quoteAnswer','引用');
+    quote.type = 'button';
+    const owner = selected, generation = screen;
+    quote.onclick = () => {
+      if (owner !== selected || screen !== generation || !node.isConnected) return;
+      const selection = window.getSelection?.();
+      const part = selection && !selection.isCollapsed && node.contains(selection.anchorNode) &&
+        node.contains(selection.focusNode) ? selection.toString() : item.text;
+      const text = part.trim();
+      if (!text) return;
+      const shortened = text.length > 2000 ? text.slice(0,2000) + '…（节选）' : text;
+      appendPrompt('> ' + shortened.replace(/\r?\n/g,'\n> ') + '\n\n');
+    };
+    node.append(quote);
+  }
   return node;
 }
 const changeLabels = {add:'新增',delete:'删除',update:'修改'};
@@ -1325,6 +1351,7 @@ async function refresh() {
       browseRoot = browseDir = ''; $('nickname').value = $('query').value = '';
       for (const id of ['threads','entries','fileInfo','path','root','threadInfo','filterRoot','queueRows','enqueueDraft',
         'approvalFiles','diffBody','reviewPath','toast']) $(id).replaceChildren();
+      clearRecipes(revoked);
       for (const [id,d] of drafts) if (revoked.has(d.rootId)) { cancelTransfers(d); drafts.delete(id); }
       for (const [id,m] of aliases) if (revoked.has(m.rootId)) aliases.delete(id);
       if (!s.roots.length) resetNotices();
@@ -1657,6 +1684,67 @@ async function uploadFiles(files) {
   d.files.push(...items);
   await transferBatch(d,items);
 }
+function clearRecipes(revoked) {
+  recipes = revoked ? recipes.filter(r => !revoked.has(r.rootId)) : [];
+  $('recipeRows').replaceChildren();
+}
+function editableDraft() {
+  return mode === 'chat' && !snapshot.readOnly && !first && !$('prompt').readOnly && (!selected || !!current) &&
+    !draft().pending && !draft().posting && !!rootById(draft().rootId);
+}
+function appendPrompt(text) {
+  if (!editableDraft()) return toast('请等待输入框可编辑后重试。');
+  const old = $('prompt').value;
+  const next = old + (old && !old.endsWith('\n') ? '\n' : '') + text;
+  if (next.length > 16000) return toast('合并后超过 16000 字符，请先缩短草稿。');
+  if ($('recipes').open) $('recipes').close();
+  closeFind();
+  setDraft(next);
+  $('prompt').oninput();
+  $('prompt').focus?.();
+  $('prompt').setSelectionRange?.(next.length,next.length);
+}
+function openRecipes() {
+  if (!editableDraft()) return toast('请等待输入框可编辑后重试。');
+  const d = draft(), rootId = d.rootId, container = $('recipeRows');
+  const valid = () => $('recipes').open && editableDraft() && draft() === d && d.rootId === rootId;
+  const mine = recipes.filter(r => r.rootId === rootId);
+  container.replaceChildren();
+  function row(text,record) {
+    const line = make('div','recipeRow'), use = make('button','',text);
+    use.onclick = () => { if (valid()) appendPrompt(text); };
+    line.append(use);
+    if (record) {
+      const del = make('button','removeRecipe','删除');
+      del.onclick = () => {
+        if (!valid() || !confirm('删除这条常用指令？')) return;
+        recipes = recipes.filter(r => r !== record);
+        saveDrafts(); openRecipes();
+      };
+      line.append(del);
+    }
+    container.append(line);
+  }
+  for (const r of mine) row(r.text,r);
+  container.append(make('h3','','内置指令'));
+  for (const text of presets) row(text);
+  const value = d.text.trim();
+  const reason = !value ? '先写草稿，再保存为常用指令' : value.length > 4000 ? '指令限 4000 字符' :
+    mine.some(r => r.text === value) ? '此指令已保存' : mine.length >= 10 || recipes.length >= 30 ? '已达上限，请先删除旧指令' : '';
+  write('saveRecipe',reason || '保存当前草稿文字');
+  $('saveRecipe').disabled = !!reason;
+  $('saveRecipe').onclick = () => {
+    if (reason || !valid() || d.text.trim() !== value) return;
+    recipes.unshift({rootId,text:value});
+    saveDrafts(); openRecipes();
+  };
+  if ($('picker').open) $('picker').close();
+  show('recipes');
+}
+$('recipes').addEventListener('close',() => {
+  if (!$('recipes').open) { $('recipeRows').replaceChildren(); $('saveRecipe').onclick = null; }
+});
+$('useRecipe').onclick = openRecipes;
 $('add').onclick = () => show('picker');
 for (const [btn,input] of [['upload','uploadInput'],['cameraBtn','cameraInput']]) {
   $(btn).onclick = () => { $(input).value = ''; $(input).click(); };
