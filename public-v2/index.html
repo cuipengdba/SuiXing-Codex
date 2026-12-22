@@ -373,6 +373,33 @@
       </div>
     </div>
   </dialog>
+  <dialog id="talkPanel" class="sheet" aria-labelledby="talkTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><svg class="icon"><use href="#mic"/></svg><h2 id="talkTitle">语音专注</h2><button class="iconBtn" data-dismiss aria-label="回到原对话"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p id="talkTarget"></p>
+      <p id="talkContext" class="tip"></p>
+      <div id="talkAnswer" tabindex="0" aria-label="最近一次回答"></div>
+      <p id="talkPreview" class="tip" role="status"></p>
+      <div class="talkRow">
+        <button id="talkRead">朗读</button>
+        <button id="talkPick">选段</button>
+        <button id="talkStop">停止</button>
+      </div>
+      <div id="talkComposer">
+        <label for="talkDraft">当前草稿</label>
+        <textarea id="talkDraft" maxlength="16000" rows="3" placeholder="输入或听写后核对文字"></textarea>
+        <p id="talkFiles" class="tip"></p>
+        <p id="talkTranscript" role="status" hidden></p>
+        <div class="talkRow">
+          <button id="talkMic"><svg class="icon"><use href="#mic"/></svg><span id="talkMicLabel">开始听写</span></button>
+          <button id="talkKeyboard">系统键盘</button>
+          <button id="talkCancel" hidden>取消听写</button>
+        </div>
+        <button id="talkSend" class="primary">确认发送</button>
+      </div>
+      <p id="talkHint" class="tip" role="status"></p>
+    </div>
+  </dialog>
   <dialog id="voiceHelp" class="sheet" aria-labelledby="voiceTitle">
     <div class="sheetBody">
       <div class="sheetTitle"><svg class="icon"><use href="#mic"/></svg><h2 id="voiceTitle">中文语音输入</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
@@ -506,6 +533,7 @@
         <button id="hubExport"><svg class="icon"><use href="#download"/></svg>交接导出</button>
         <button id="hubPrompts"><svg class="icon"><use href="#edit"/></svg>常用指令</button>
         <button id="hubModel"><svg class="icon"><use href="#tune"/></svg>模型设置</button>
+        <button id="hubTalk" aria-controls="talkPanel"><svg class="icon"><use href="#mic"/></svg>语音专注</button>
         <button id="hubVoice"><svg class="icon"><use href="#speaker"/></svg>语音设置</button>
         <button id="hubDisplay"><svg class="icon"><use href="#displayIcon"/></svg>显示设置</button>
       </div>

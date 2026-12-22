@@ -241,6 +241,7 @@ const voice = globalThis.CodexVoice?.create({
     // A delayed recognizer event must never write into a different conversation or a replaced draft.
     const d = drafts.get(selected);
     if (mode !== 'chat' || target.screen !== screen || target.id !== selected || target.draft !== d) return;
+    if (target.focus && !talkBound(target.focus)) return;
     if (d.posting || $('prompt').value !== target.original) return toast('草稿已变更，未写入这次听写。');
     const separator = target.original && !/\s$/.test(target.original) ? '\n' : '';
     d.text = target.original + separator + text;
@@ -296,7 +297,7 @@ function beginMic() {
   if (mode !== 'chat' || $('prompt').readOnly || !voice?.supported) return;
   waitingAnswer = null;
   $('prompt').blur();
-  voice.listen({screen,id:selected,draft:draft(),original:$('prompt').value});
+  voice.listen({screen,id:selected,focus:talk,draft:draft(),original:$('prompt').value});
 }
 // Use the pointer sequence only after explicit mic consent. A short tap
 // keeps dictation open. A long press commits to the draft on release.
@@ -331,6 +332,7 @@ $('dictate').onclick = e => {
   beginMic();
 };
 $('acceptMic').onclick = () => {
+  if (!$('voiceHelp').open || $('acceptMic').hidden || (talk && !talkBound())) return;
   $('voiceHelp').close();
   micConfirmed = true;
   beginMic();
@@ -437,6 +439,122 @@ $('voicePreferences').onsubmit = event => {
   saveSpeechOptions();
   $('voiceOptions').close(); toast('已保存语音设置。');
 };
+// Focus mode mirrors the actual conversation draft. It owns neither a
+// second outbox nor a second recognizer.
+let talk=null;
+function talkBound(view=talk) {
+  return view && view===talk && $('talkPanel').open && mode==='chat' && view.screen===screen &&
+    view.scope===scope && view.id===selected && view.d===drafts.get(selected) &&
+    view.dir===view.d.dir && view.rootId===view.d.rootId && rootById(view.rootId)?.path===view.path &&
+    !!rootById(view.rootId) && view.viewer===!!snapshot.readOnly;
+}
+function clearTalk() {
+  if (!talk) return;
+  talk=null;waitingAnswer=null;
+  if ($('talkPanel').open) $('talkPanel').close();
+  if ($('voiceHelp').open) $('voiceHelp').close();
+  if (readChoice) clearReadChoices(false);
+  voice?.reset();
+  $('talkDraft').value='';
+  for (const key of ['Target','Context','Answer','Preview','Files','Hint','Transcript'])
+    write('talk'+key,'');
+}
+function openTalk() {
+  if (talk || first || mode!=='chat' || selected && !current || voice?.state().listening) return;
+  const d=draft(),root=rootById(d.rootId);
+  if (!root) return toast('请先选择有权限的项目。');
+  clearHub();closeFind();waitingAnswer=null;voice?.stop();
+  talk={d,id:selected,screen,scope,rootId:d.rootId,path:root.path,dir:d.dir,viewer:!!snapshot.readOnly};
+  show('talkPanel');renderTalk();
+}
+function renderTalk() {
+  $('hubTalk').disabled=first || !snapshot.roots?.length || !!selected&&!current;
+  if (!talk) return;
+  // A successful new conversation gets an ID without changing its draft.
+  if (talk.newChat && !talk.id && selected && drafts.get(selected)===talk.d) talk.id=selected;
+  if (!talkBound()) return clearTalk();
+  const d=talk.d, root=rootById(d.rootId), state=voice?.state() || {};
+  const answer=current?.messages?.findLast(m=>m.role==='assistant' && m.text)?.text || '';
+  write('talkTarget',selected?titleOf(current):'新对话');
+  write('talkContext',[root.path || root.name,d.dir,$('modelName').textContent,$('connection').textContent].filter(Boolean).join(' · '));
+  write('talkAnswer',answer || (running()?'正在等待回答…':'最近的回答会显示在这里。'));
+  if (talk.answer!==answer) {
+    talk.answer=answer;
+    $('talkAnswer').scrollTop=0;
+    if (state.source===$('talkRead')) {
+      voice.stop();
+      return;
+    }
+  }
+  const supported=!!(voice && window.speechSynthesis && window.SpeechSynthesisUtterance);
+  const canRead=!!answer && supported && !state.listening;
+  $('talkRead').disabled=$('talkPick').disabled=!canRead;
+  $('talkStop').disabled=!state.source;
+  if (state.source!==$('talkRead')) readLabel($('talkRead'),!!state.source,state.paused);
+  write('talkPreview',state.source?(state.paused?'暂停 ':'朗读 ')+state.index+'/'+state.total+' · '+state.preview:
+    supported?'可选段朗读，自动跳过部分代码与网址。':'当前浏览器不支持朗读，可选中文字使用系统朗读。');
+  visible('talkComposer',!talk.viewer);
+  if (talk.viewer) return write('talkHint','只读模式，可以查看和朗读回答。');
+  if ($('talkDraft').value!==d.text) $('talkDraft').value=d.text;
+  $('talkDraft').readOnly=$('prompt').readOnly;
+  const listening=!!state.listening;
+  visible('talkKeyboard',!listening);
+  $('talkKeyboard').disabled=$('talkDraft').readOnly;
+  visible('talkMic',!!voice?.supported);
+  $('talkMic').setAttribute('aria-pressed',String(listening));
+  $('talkMic').disabled=listening?state.stopping:$('prompt').readOnly;
+  write('talkMicLabel',listening?(state.stopping?'整理中…':'完成听写'):'开始听写');
+  visible('talkTranscript',listening);visible('talkCancel',listening);
+  write('talkTranscript',listening?state.transcript || '正在听写…':'');
+  $('talkTranscript').scrollTop=$('talkTranscript').scrollHeight;
+  visible('talkFiles',!!d.files.length);
+  write('talkFiles',d.files.length?'将随附 '+d.files.length+' 个文件 · '+d.files.map(f=>f.name).join('、'):'');
+  $('talkSend').disabled=$('send').disabled || !!current?.question || !!d.forkRequest || d.text.length>16000;
+  write('talkSend',d.posting?'正在发送…':running()?'确认追加指令':'确认发送');
+  write('talkHint',d.posting?'正在提交本次指令。':d.pending?'回执待核对，请回原对话查看，勿重复发送。':
+    current?.approval || current?.question?'请回到原对话处理待确认事项。':
+    d.text.length>16000?'草稿超过 16000 字符，请先缩短。':
+    !voice?.supported?'请点系统键盘，使用键盘听写。核对后手动发送。':
+    '听写只写入当前草稿，核对后手动发送。关闭会取消未完成的听写。');
+}
+$('hubTalk').onclick=openTalk;
+$('talkPanel').addEventListener('close',()=>{if (!$('talkPanel').open) clearTalk();});
+$('talkRead').onclick=()=>{
+  if (!talkBound() || $('talkRead').disabled || document.hidden) return;
+  waitingAnswer=null;
+  if (voice.state().source) voice.toggle();
+  else voice.read($('talkRead'),talk.answer);
+};
+$('talkPick').onclick=()=>{
+  if (!talkBound() || $('talkPick').disabled) return;
+  chooseReading(voice.state().source || $('talkRead'),talk.answer);
+};
+$('talkStop').onclick=()=>{if (talkBound()) {waitingAnswer=null;voice?.stop();}};
+$('talkMic').onclick=()=>{
+  if (!talkBound() || talk.viewer || $('talkMic').disabled || !voice?.supported || document.hidden) return;
+  if (voice.state().listening) return voice.complete();
+  $('talkDraft').blur();voice.stop();
+  if (!micConfirmed) return explainMic();
+  beginMic();
+};
+$('talkCancel').onclick=()=>{if (talkBound()) voice?.cancel();};
+$('talkKeyboard').onclick=()=>{
+  if (!talkBound() || talk.viewer || $('talkDraft').readOnly) return;
+  voice?.stop();$('talkDraft').focus?.();
+};
+$('talkDraft').oninput=()=>{
+  if (!talkBound() || talk.viewer || $('talkDraft').readOnly || !editableDraft()) return;
+  setDraft($('talkDraft').value);
+  $('prompt').oninput();
+};
+$('talkSend').onclick=()=>{
+  if (!talkBound() || talk.viewer || $('talkSend').disabled || $('send').disabled || !editableDraft() ||
+      $('talkDraft').value!==talk.d.text || $('prompt').value!==talk.d.text || document.hidden) return;
+  talk.newChat=!selected;
+  voice?.stop();$('talkDraft').blur();
+  submitDraft('send');
+};
+
 function interruptSpeech() {
   waitingAnswer = null;
   if (heldMic?.cancel) voice?.cancel();
@@ -908,6 +1026,7 @@ function controls() {
   renderInbox();syncTrace();renderReviewBatch();
   $('welcomeProjects').disabled = noProjects || first;
   renderSlash();
+  renderTalk();
   $('expandPrompt').disabled = !editableDraft();
   if ($('draftEditor').open && !validEditor()) clearEditor();
 }
@@ -2700,6 +2819,7 @@ const shortcuts = [
   ['prompts','常用指令',openRecipes,editableDraft],
   ['desktop','电脑对话',()=>openDrawer(true),()=>online && snapshot.roots?.some(r=>r.desktop!==false)],
   ['recent','最近对话',()=>openDrawer(false)],
+  ['talk','语音专注',openTalk,()=>!$('hubTalk').disabled],
   ['voice','语音设置',()=>$('voiceSettings').onclick()],
   ['theme','显示设置',()=>$('displaySettings').onclick()],
   ['hub','工作台',()=>$('openHub').onclick()]

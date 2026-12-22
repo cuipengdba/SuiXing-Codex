@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.9.0 · 语音专注模式
+
+用大按钮听写、检查草稿、发送和朗读最新回答，减少在小屏上来回翻找。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
+
 ## V3.8.0 · 截图标注反馈
 
 从手机选一张截图，在图上指出要改的位置并附说明。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.8.0)

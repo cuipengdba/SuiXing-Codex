@@ -396,6 +396,21 @@ dialog.sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,520px);m
 #preferences label,#voicePreferences label{display:block;font-size:14px;font-weight:600;margin:16px 0 9px}
 select{display:block;width:100%;font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);height:48px;padding:0 10px;border-radius:12px;text-overflow:ellipsis}
 select:disabled{opacity:.66}
+#talkTarget,#talkContext,#talkPreview,#talkTranscript,#talkAnswer,#talkFiles{overflow-wrap:anywhere}
+#talkTarget{font-weight:600;margin:6px 0}
+#talkContext,#talkFiles{font-size:13px;max-height:70px;overflow:auto}
+#talkAnswer,#talkDraft{display:block;line-height:1.55;background:var(--soft);width:100%;padding:12px;border:1px solid var(--line);border-radius:16px;font-size:18px;white-space:pre-wrap}
+#talkAnswer{min-height:80px;max-height:min(27dvh,270px);overflow:auto;overscroll-behavior:contain;user-select:text}
+#talkDraft{margin-top:7px;resize:vertical}
+#talkComposer{margin-top:17px}
+#talkComposer label{font-size:15px;font-weight:600}
+#talkPreview,#talkTranscript{color:var(--accent);line-height:1.45;max-height:94px;overflow:auto}
+#talkTranscript{font-size:18px;margin:10px 0}
+.talkRow{display:flex;gap:8px;margin:10px 0}
+.talkRow button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:52px;flex:1;font-size:16px;background:var(--soft);color:var(--accent);font-weight:600;border-radius:16px}
+.talkRow button:first-child{flex:1.6;background:var(--mint)}
+#talkMic[aria-pressed="true"]{background:var(--accent);color:white}
+#talkHint{margin-bottom:0}
 #preferences .primary,#voicePreferences .primary{margin-top:18px}
 .drawerTools{display:flex;align-items:center;gap:4px}
 #logout,#voiceSettings{display:flex;align-items:center;gap:8px;min-height:46px;flex:1;padding:0 6px;justify-content:center;color:#506565;font-size:14px}

@@ -2,20 +2,20 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v3.8.0](https://img.shields.io/badge/Version-v3.8.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.8.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.8.0/SuiXing-Codex-3.8.0-win-x64.msi)
+[![Version v3.9.0](https://img.shields.io/badge/Version-v3.9.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.9.0/SuiXing-Codex-3.9.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.8.0/SuiXing-Codex-3.8.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.8.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.9.0/SuiXing-Codex-3.9.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.9.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v3.8.0 · Release highlights**
+**v3.9.0 · Release highlights**
 
-Mark up a screenshot on your phone and attach an annotated copy to a draft. [Mobile guide (Chinese)](docs/MOBILE.md)
+Dictate, review, send and listen using a focused voice panel. [Mobile guide (Chinese)](docs/MOBILE.md)
 
-[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.7.0)
+[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.8.0)
 
 V3.0 passed [Safari on iPhone 14 Pro simulators (iOS 17.5 and 18.5)](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983277167), [Android 15 emulator WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983283149), [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983566127) and [V2.0 to V3.0 installation, upgrade, manual rollback and uninstall](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50984555341). Mobile tests used synthetic data. We have yet to test on physical devices or iOS 17.7.1.
 
