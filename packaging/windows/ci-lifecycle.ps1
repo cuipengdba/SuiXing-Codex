@@ -35,11 +35,82 @@ $upgrade = '{3471B32D-232B-4624-8606-616A78FA9634}'
 Add-Type -TypeDefinition @'
 using System.Text;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 public static class SxInstaller {
     [DllImport("msi.dll", CharSet=CharSet.Unicode)]
     public static extern uint MsiEnumRelatedProducts(string upgrade, uint reserved, uint index, StringBuilder product);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    public static extern uint GetFinalPathNameByHandle(SafeFileHandle file, StringBuilder path, uint length, uint flags);
+
+    // The first IShellLinkW method is sufficient to read an existing Unicode
+    // shortcut. Never call Resolve, launch the target, or repair the shortcut.
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ILinkW {
+        [PreserveSig] int GetPath([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder path,
+                                  int count, System.IntPtr findData, uint flags);
+    }
+    public static string GetLinkTarget(string path) {
+        object link = System.Activator.CreateInstance(System.Type.GetTypeFromCLSID(
+            new System.Guid("00021401-0000-0000-C000-000000000046")));
+        try {
+            ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Load(path, 0);
+            var target = new StringBuilder(32768);
+            int result = ((ILinkW)link).GetPath(target, target.Capacity, System.IntPtr.Zero, 4);
+            if (result < 0) Marshal.ThrowExceptionForHR(result);
+            return target.ToString();
+        } finally { Marshal.FinalReleaseComObject(link); }
+    }
 }
 '@
+
+function Get-SxCanonicalFile([string]$file) {
+    if ([string]::IsNullOrWhiteSpace($file)) {return $null}
+    $file = [Environment]::ExpandEnvironmentVariables($file.Trim().Trim('"'))
+    if ($file -notmatch '^[a-z]:\\' -or !(Test-Path -LiteralPath $file -PathType Leaf)) {return $null}
+    $stream = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
+    try {
+        $buffer = [Text.StringBuilder]::new(32768)
+        $length = [SxInstaller]::GetFinalPathNameByHandle($stream.SafeFileHandle, $buffer, $buffer.Capacity, 0)
+        if ($length -lt 1 -or $length -ge $buffer.Capacity) {throw 'Path normalization failed'}
+        return $buffer.ToString()
+    } finally { $stream.Dispose() }
+}
+
+function Confirm-SxShortcut([string]$file,[string]$expectedPath) {
+    $dir = [IO.Path]::GetDirectoryName($file)
+    $name = [IO.Path]::GetFileName($file)
+    $label = [IO.Path]::GetFileName($dir)
+    $exists = Test-Path -LiteralPath $file -PathType Leaf
+    $checks = @()
+    if ($exists) {
+        $item = $null
+        try {
+            $shell = New-Object -ComObject Shell.Application
+            $folder = $shell.NameSpace($dir)
+            $item = $folder.ParseName($name)
+        } catch { $checks += 'Shell.Application:unavailable' }
+        foreach ($reader in 'GetLink','ExtendedProperty','IShellLinkW') {
+            try {
+                $target = switch ($reader) {
+                    'GetLink' { $item.GetLink.Path }
+                    'ExtendedProperty' { $item.ExtendedProperty('System.Link.TargetParsingPath') }
+                    'IShellLinkW' { [SxInstaller]::GetLinkTarget($file) }
+                }
+                if ([string]::IsNullOrWhiteSpace($target)) { $checks += "$reader=empty"; continue }
+                $canonical = Get-SxCanonicalFile $target
+                if ($canonical -and $canonical -eq $expectedPath) {
+                    Write-Host "Verified $label shortcut via $reader"
+                    return
+                }
+                $checks += "$reader=$([IO.Path]::GetFileName($target)),resolved=$([bool]$canonical)"
+            } catch { $checks += "$reader=$($_.Exception.GetType().Name)" }
+        }
+    }
+    Write-Host "Shortcut check failed in $label, expected=$name, exists=$exists. $($checks -join '; ')"
+    Get-ChildItem -LiteralPath $dir -Filter '*.lnk' -File -Force -ErrorAction SilentlyContinue |
+        Where-Object Name -Like '*Codex*' | ForEach-Object {Write-Host "Found $($_.Name)"}
+    throw 'Missing shortcut or incorrect installed launcher target'
+}
 
 function Get-SxProducts {
     for ($index = 0; $index -lt 16; $index++) {
@@ -77,18 +148,9 @@ function Confirm-SxVersion([string]$expected) {
     if ($products.Count -ne 1 -or (Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne "$expected.0") {
         throw "Unexpected product count or launcher version for $expected"
     }
-    $shell = New-Object -ComObject WScript.Shell
-    foreach ($file in $shortcuts) {
-        if (!(Test-Path -LiteralPath $file -PathType Leaf) -or $shell.CreateShortcut($file).TargetPath -ne $exe) {
-            $dir = Split-Path -Parent $file
-            Write-Host "Inspecting shortcut directory $(Split-Path -Leaf $dir) and target executable"
-            Get-ChildItem -LiteralPath $dir -Filter '*.lnk' -Force | ForEach-Object {
-                $dest=$shell.CreateShortcut($_.FullName).TargetPath
-                Write-Host "Shortcut name=$($_.Name) program=$(Split-Path -Leaf $dest) targetMatch=$($dest -eq $exe)"
-            }
-            throw 'Missing or invalid launcher shortcut'
-        }
-    }
+    $expectedPath = Get-SxCanonicalFile $exe
+    if (!$expectedPath) {throw 'Cannot normalize installed launcher'}
+    foreach ($file in $shortcuts) { Confirm-SxShortcut $file $expectedPath }
     foreach ($name in 'server.mjs','tools\node.exe','tools\cloudflared.exe') {
         if (!(Test-Path -LiteralPath (Join-Path $install $name) -PathType Leaf)) {throw 'Incomplete install'}
     }
