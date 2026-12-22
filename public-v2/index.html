@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="/icon-180.png">
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/transfer.css">
+  <link rel="stylesheet" href="/appearance.css">
   <script src="/voice.js" defer></script>
   <script src="/transfer.js" defer></script>
   <script src="/app.js" defer></script>
@@ -18,6 +19,7 @@
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+    <symbol id="displayIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></symbol>
     <symbol id="speaker" viewBox="0 0 24 24"><path d="m11 4-6 5H2v6h3l6 5ZM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
     <symbol id="pauseVoice" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
     <symbol id="playVoice" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></symbol>
@@ -279,6 +281,41 @@
       <button class="primary" id="acceptMic">同意并开始听写</button>
     </div>
   </dialog>
+  <dialog id="displayOptions" class="sheet" aria-labelledby="displayTitle">
+    <form id="displayPreferences" class="sheetBody">
+      <div class="sheetTitle">
+        <svg class="icon"><use href="#displayIcon"/></svg><h2 id="displayTitle">显示设置</h2>
+        <button type="button" class="iconBtn" data-dismiss aria-label="取消显示设置"><svg class="icon"><use href="#cross"/></svg></button>
+      </div>
+      <div id="displaySample">
+        <strong>阅读预览</strong>
+        <p>可以从手机继续这条对话。<br>下一步想做什么？</p>
+      </div>
+      <div class="tabs" role="group" aria-label="外观">
+        <button type="button" id="displaySystem">跟随系统</button>
+        <button type="button" id="displayLight">浅色</button>
+        <button type="button" id="displayDark">深色</button>
+      </div>
+      <div class="displayFields">
+        <label>消息字号
+          <select id="displaySize">
+            <option value="15">小 · 15</option><option value="17">标准 · 17</option>
+            <option value="19">大 · 19</option><option value="21">特大 · 21</option>
+          </select>
+        </label>
+        <label>消息行距
+          <select id="displaySpacing">
+            <option value="compact">紧凑</option><option value="normal">标准</option><option value="relaxed">宽松</option>
+          </select>
+        </label>
+      </div>
+      <p class="tip">保存后，当前浏览器会为这个访问地址记住设置。</p>
+      <div class="actions">
+        <button type="button" id="displayReset">恢复默认</button>
+        <button type="submit" id="displaySave" class="primary">保存设置</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="voiceOptions" class="sheet" aria-labelledby="optionsTitle">
     <form id="voicePreferences" class="sheetBody">
       <div class="sheetTitle"><svg class="icon"><use href="#speaker"/></svg><h2 id="optionsTitle">语音设置</h2><button type="button" class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
@@ -309,7 +346,9 @@
         <button id="moreThreads" class="more" hidden>加载更多对话</button>
       </nav>
       <div class="device"><svg class="icon"><use href="#pc"/></svg><div><strong id="host"></strong><p id="folderPath"></p></div></div>
-      <div class="drawerTools"><button id="voiceSettings"><svg class="icon"><use href="#speaker"/></svg>语音设置</button>
+      <div class="drawerTools">
+      <button id="displaySettings" aria-controls="displayOptions"><svg class="icon"><use href="#displayIcon"/></svg>显示设置</button>
+      <button id="voiceSettings"><svg class="icon"><use href="#speaker"/></svg>语音设置</button>
       <button id="logout"><svg class="icon"><use href="#exit"/></svg>退出登录</button></div>
     </div>
   </dialog>

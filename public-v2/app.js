@@ -18,6 +18,66 @@ function icon(name) {
   return svg;
 }
 
+// This browser only stores the three appearance choices, independently of chat and login data.
+(function appearance() {
+  const key = 'sx.appearance.v1';
+  const defaults = {theme:'system',size:'17',spacing:'normal'};
+  const root = document.documentElement || document.body;
+  const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+  const bar = document.querySelector('meta[name="theme-color"]');
+  const dialog = $('displayOptions');
+  const themes = {system:$('displaySystem'),light:$('displayLight'),dark:$('displayDark')};
+  function validate(input) {
+    return {
+      theme:Object.keys(themes).includes(input?.theme) ? input.theme : defaults.theme,
+      size:['15','17','19','21'].includes(input?.size) ? input.size : defaults.size,
+      spacing:['compact','normal','relaxed'].includes(input?.spacing) ? input.spacing : defaults.spacing
+    };
+  }
+  let saved = defaults;
+  try { saved = validate(JSON.parse(localStorage.getItem(key))); } catch {}
+  let preview = saved;
+  function paint() {
+    const dark = preview.theme === 'dark' || (preview.theme === 'system' && media?.matches);
+    root.dataset.theme = dark ? 'dark' : 'light';
+    root.dataset.messageSize = preview.size;
+    root.dataset.messageSpacing = preview.spacing;
+    bar?.setAttribute('content',dark ? '#111c20' : '#ffffff');
+  }
+  function edit(value) {
+    preview = validate(value);
+    for (const [theme,button] of Object.entries(themes)) {
+      button.setAttribute('aria-pressed',String(theme === preview.theme));
+    }
+    $('displaySize').value = preview.size;
+    $('displaySpacing').value = preview.spacing;
+    paint();
+  }
+  if (media?.addEventListener) media.addEventListener('change',paint);
+  else media?.addListener?.(paint);
+  paint();
+  $('displaySettings').onclick = () => {
+    if ($('drawer').open) $('drawer').close();
+    edit(saved);
+    show('displayOptions');
+  };
+  for (const [theme,button] of Object.entries(themes)) button.onclick = () => edit({...preview,theme});
+  $('displaySize').onchange = $('displaySpacing').onchange = () =>
+    edit({...preview,size:$('displaySize').value,spacing:$('displaySpacing').value});
+  $('displayReset').onclick = () => edit(defaults);
+  dialog.addEventListener('close',() => {
+    if (!dialog.open) { preview = saved; paint(); }
+  });
+  $('displayPreferences').onsubmit = event => {
+    event.preventDefault();
+    saved = preview;
+    dialog.close();
+    try { localStorage.setItem(key,JSON.stringify(saved)); }
+    catch { return toast('浏览器无法保存设置，显示偏好仅在本页生效。'); }
+    toast('已保存显示设置。');
+  };
+})();
+
 let mode = 'boot', screen = 0, timer, toastTimer, retries = 0;
 let snapshot = {}, current = null, selected = null, first = true, online = false;
 let ticket = 0, posting = false, lastNav = '', contentKey = '';

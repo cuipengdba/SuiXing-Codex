@@ -14,6 +14,7 @@ const generation=new WeakMap();
 const uploadTimeout=5*60*1000;
 const downloadPaths=new Set(['/api/file','/api/download']);
 const allowed=new Map([
+  ['/appearance.css','public-v2/appearance.css'],
   ['/transfer.js','public-v2/transfer.js'],['/transfer.css','public-v2/transfer.css'],
   ['/voice.js','public-v2/voice.js'],
   ['/','public-v2/index.html'],['/app.css','public-v2/app.css'],['/app.js','public-v2/app.js'],['/icon-180.png','public/icon-180.png'],

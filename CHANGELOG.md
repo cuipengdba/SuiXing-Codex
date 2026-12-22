@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.9.0 · 手机阅读偏好
+
+按需选择浅色、深色或跟随系统，调整消息字号和行距，实时预览阅读效果。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0)
+
 ## V1.8.0 · 设备只读权限
 
 电脑可为配对设备指定只读访问，保留授权范围内的浏览与下载，限制操作任务和上传。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.8.0)

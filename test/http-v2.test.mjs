@@ -101,7 +101,7 @@ test('static assets, admin unlock, pairing and request origin checks stay separa
   for (const page of ['/','/admin.js','/admin.css','/preview','/unlock.js']) {
     assert.equal((await pc(page,{token:admin})).status,200,page);
   }
-  for (const page of ['/','/app.css','/app.js','/voice.js','/manifest.webmanifest','/icon-180.png']) {
+  for (const page of ['/','/app.css','/appearance.css','/app.js','/voice.js','/manifest.webmanifest','/icon-180.png']) {
     assert.equal((await phone(page)).status,200,page);
   }
   assert.match((await phone('/')).headers['permissions-policy'], /microphone=\(self\)/);

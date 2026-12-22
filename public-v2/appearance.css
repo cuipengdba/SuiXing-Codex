@@ -1,0 +1,62 @@
+:root{color-scheme:light;--message-size:17px;--message-spacing:1.73}
+:root[data-message-size="15"]{--message-size:15px}
+:root[data-message-size="19"]{--message-size:19px}
+:root[data-message-size="21"]{--message-size:21px}
+:root[data-message-spacing=compact]{--message-spacing:1.48}
+:root[data-message-spacing=relaxed]{--message-spacing:2}
+.message.user,.message.assistant,#displaySample p{font-size:var(--message-size);line-height:var(--message-spacing)}
+.assistant .heading{font-size:1.06em}
+.assistant code{font-size:max(14px,.89em);line-height:inherit}
+.assistant pre{font-size:max(14px,.84em);line-height:inherit}
+
+.drawerTools #displaySettings,.drawerTools #voiceSettings,.drawerTools #logout{
+  display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  min-height:57px;padding:4px 0;color:var(--muted);font-size:13px;border-radius:12px;white-space:nowrap
+}
+.drawerTools #displaySettings .icon{width:19px}
+#displaySample{padding:14px;margin:10px 0 18px;border-radius:15px;background:var(--soft);overflow-wrap:anywhere}
+#displaySample strong{display:block;font-size:13px;font-weight:600;color:var(--accent);margin-bottom:5px}
+#displayPreferences .tabs button[aria-pressed=true]{color:var(--accent)}
+.displayFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0 12px}
+.displayFields label{font-size:14px;font-weight:600}
+.displayFields select{margin-top:8px;font-size:16px;font-weight:400}
+#displayReset{background:var(--soft)}
+#displaySave{flex:1.5}
+
+/* Preserve visibility of alerts and approval actions as well as ordinary chat content. */
+:root[data-theme=dark]{
+  color-scheme:dark;--ink:#e7f3f0;--muted:#b2c7c8;--accent:#72e2cc;--line:#365156;
+  --soft:#24363b;--mint:#173f3b;--surface:#111c20;--panel:#19282d;--on-accent:#0b2e2a;
+  --warn:#ffca80;--warn-bg:#432f20;--danger:#ffb4a4;--danger-bg:#472b29;
+  color:var(--ink);background:var(--surface)
+}
+[data-theme=dark] #login{background:radial-gradient(ellipse 65% 48% at 50% -10%,#17443e,transparent),var(--surface)}
+[data-theme=dark] :is(#drawer,dialog.sheet,#code,#compose,#bottom,#readRate,.transfer>.sxBar){background:var(--panel);border-color:var(--line)}
+[data-theme=dark] :is(header,.entry,#approval),[data-theme=dark] #history.active:after{border-color:var(--line)}
+[data-theme=dark] :is(#connection,#project,.author,.tabs button,#voiceSettings,#logout,.entry .iconBtn,.sxPreview small){color:var(--muted)}
+[data-theme=dark] :is(#prompt,input)::placeholder{color:var(--muted);opacity:1}
+[data-theme=dark] #code:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--mint)}
+[data-theme=dark] :is(#compose,.search):focus-within{border-color:var(--accent)}
+[data-theme=dark] #settings{color:var(--accent)}
+[data-theme=dark] :is(.primary,.sxPrimary,#send,#finishMic,#dictate.holding){color:var(--on-accent)}
+[data-theme=dark] #toggleReader{background:var(--accent);color:var(--on-accent)}
+[data-theme=dark] #send:disabled{background:var(--soft);color:var(--muted)}
+[data-theme=dark] #stop span,[data-theme=dark] #autoRead span:before{background:var(--surface)}
+[data-theme=dark] #autoRead:not([aria-checked=true]) span{background:var(--muted)}
+[data-theme=dark] #dictate.discarding{background:var(--danger);color:var(--danger-bg)}
+[data-theme=dark] #dictate.holding:active{background:var(--accent)}
+[data-theme=dark] #dictate.discarding:active{background:var(--danger)}
+[data-theme=dark] .tabs button[aria-pressed=true]{background:var(--surface);color:var(--ink)}
+[data-theme=dark] :is(#approvalRisk,#notice,#receipt,#returnTask.pending,#handoff.locked #controlBadge){background:var(--warn-bg);color:var(--warn)}
+[data-theme=dark] :is(#handoff.locked,#approval small,.thread.pending small,.queueRow .qWarning){color:var(--warn)}
+[data-theme=dark] :is(.error,.chip.uploadIssue){background:var(--danger-bg);color:var(--danger)}
+[data-theme=dark] :is(.qActions button:last-child,#receipt #clearPending,#pairError,.changeFile.delete strong){color:var(--danger)}
+[data-theme=dark] :is(#diffBody,.sxText){background:var(--soft)}
+[data-theme=dark] .diffAdd{background:#173c30;color:#a7efc3}
+[data-theme=dark] .diffRemove{background:var(--danger-bg);color:var(--danger)}
+[data-theme=dark] .diffHeader{background:#203750;color:#b4d9fa}
+[data-theme=dark] #toast{background:var(--ink);color:var(--surface)}
+[data-theme=dark] dialog::backdrop{background:#0008}
+@media(hover:hover){
+  [data-theme=dark] :is(.iconBtn,.thread,.prompts button,#logout,#displaySettings,#voiceSettings):hover{background:var(--mint)}
+}
