@@ -102,7 +102,10 @@
   <main id="chat" hidden>
     <header>
       <button class="iconBtn" id="history" aria-label="查看对话" aria-controls="drawer"><svg class="icon"><use href="#bars"/></svg></button>
-      <div class="middle"><strong id="title">随行Codex</strong><span id="connection" role="status">连接中</span></div>
+      <button id="openHub" class="middle" aria-label="打开工作台" aria-haspopup="dialog" aria-controls="hub">
+        <span class="hubTitle"><strong id="title">随行Codex</strong><svg class="icon"><use href="#chevron"/></svg></span>
+        <span id="connection" role="status">连接中</span>
+      </button>
       <button id="queueToggle" aria-controls="queueSheet" hidden>队列<span id="queueCount"></span></button>
       <button class="iconBtn" id="new" aria-label="新对话"><svg class="icon"><use href="#edit"/></svg></button>
     </header>
@@ -360,6 +363,28 @@
       <p class="tip" id="modelHint"></p>
       <button class="primary" type="submit">应用到当前对话</button>
     </form>
+  </dialog>
+  <dialog id="hub" class="sheet" aria-labelledby="hubHeading">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="hubHeading">工作台</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div class="hubInfo">
+        <div><strong id="hubProject"></strong><span id="hubStatus"></span></div>
+        <p id="hubThread"></p><p id="hubProgress"></p>
+      </div>
+      <div class="hubGrid">
+        <button id="hubDesktop"><svg class="icon"><use href="#pc"/></svg>电脑对话</button>
+        <button id="hubBoard"><svg class="icon"><use href="#listVoice"/></svg>任务总览</button>
+        <button id="hubFiles"><svg class="icon"><use href="#folder"/></svg>电脑文件</button>
+        <button id="hubFind"><svg class="icon"><use href="#search"/></svg>对话查找</button>
+        <button id="hubExport"><svg class="icon"><use href="#download"/></svg>交接导出</button>
+        <button id="hubPrompts"><svg class="icon"><use href="#edit"/></svg>常用指令</button>
+        <button id="hubModel"><svg class="icon"><use href="#tune"/></svg>模型设置</button>
+        <button id="hubVoice"><svg class="icon"><use href="#speaker"/></svg>语音设置</button>
+        <button id="hubDisplay"><svg class="icon"><use href="#displayIcon"/></svg>显示设置</button>
+      </div>
+      <section id="hubDraftSection" hidden><h3>继续草稿</h3><div id="hubDrafts"></div></section>
+      <p class="tip">点对话标题可随时回到工作台。草稿只在当前浏览器标签页保留。</p>
+    </div>
   </dialog>
   <dialog id="exportSheet" class="sheet" aria-labelledby="exportHeading">
     <div class="sheetBody">

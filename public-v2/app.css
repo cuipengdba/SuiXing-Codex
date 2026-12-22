@@ -416,3 +416,23 @@ select:disabled{opacity:.66}
 .recipeRow button{padding:12px 0;text-align:left;line-height:1.55;min-height:44px;white-space:pre-wrap;overflow-wrap:anywhere}
 .recipeRow button:first-child{flex:1}
 .recipeRow .removeRecipe{flex:none;font-size:14px;color:var(--muted);padding:12px 8px}
+
+#openHub{min-height:44px;justify-content:center}
+.hubTitle{display:flex;gap:4px;align-items:center;max-width:100%}
+.hubTitle .icon{height:16px;width:16px;transform:rotate(90deg);color:var(--muted)}
+#openHub #connection{font-size:clamp(10px,3vw,12px);white-space:nowrap}
+.hubInfo{border-radius:17px;background:var(--mint);padding:14px 16px;margin:4px 0 12px;overflow-wrap:anywhere}
+.hubInfo>div{display:flex;align-items:center;gap:8px;justify-content:space-between;color:var(--accent);font-size:13px}
+#hubStatus{flex:none}
+#hubThread{font-weight:650;line-height:1.4;margin:5px 0;font-size:17px}
+#hubProgress,#hubThread{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#hubProgress{line-height:1.5;font-size:14px;color:var(--ink)}
+.hubGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hubGrid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:12px 0;background:var(--soft);border:1px solid var(--line);border-radius:14px;font-size:14px}
+.hubGrid .icon{color:var(--accent)}
+.hubGrid button:not(:disabled):active{background:var(--mint);opacity:1}
+#hubDraftSection h3{font-size:14px;color:var(--muted);margin:18px 0 6px}
+#hubDrafts button{display:flex;align-items:center;text-align:left;width:100%;min-height:50px;gap:8px;border-bottom:1px solid var(--line)}
+#hubDrafts button strong{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:550;font-size:15px}
+#hubDrafts button small{color:var(--accent);font-size:12px}
+@media(max-width:360px){#chat header{gap:4px;padding-left:6px;padding-right:6px}.hubGrid{gap:6px}.hubGrid button{font-size:13px}}

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {messages,entries} from '../ios/mobile-cases.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -24,7 +25,13 @@ http.createServer(async(req,res)=>{
     receipts++;return json({requestId:sent.requestId,id:thread.id,status:'accepted',acceptedAt:Date.now()});
   }
   if(key==='/api/thread')return json({...thread,revision:'revision',syncedAt:Date.now(),control:{mode:'ready',canSend:true},
-    messages:[{role:'assistant',text:'模拟回答',at:Date.now()}],files:[{id:'demo',name:'demo.txt',size:file.length}]});
+    messages,files:[{id:'demo',name:'demo.txt',size:file.length}]});
+  if(key==='/favicon.ico'){res.writeHead(204);return res.end()}
+  if(key==='/api/browse')return json({entries,nextOffset:null});
+  if(key==='/mobile-cases.mjs'){
+    res.setHeader('Content-Type','text/javascript; charset=utf-8');
+    return res.end(fs.readFileSync(path.join(root,'test','ios','mobile-cases.mjs')));
+  }
   if(key==='/api/inspect')return json({name:'demo.txt',text:file.toString(),kind:'text',sha256:createHash('sha256').update(file).digest('hex'),size:file.length});
   if(key==='/api/file')return res.end(file);
   if(key==='/counts')return json({attempts,receipts});

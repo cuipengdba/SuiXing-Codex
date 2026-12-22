@@ -412,6 +412,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange',interruptSpeech);
 window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
+  clearHub();
   closeFind();
   waitingAnswer = heldMic = null; autoRead = false;
   clearReview();
@@ -726,6 +727,7 @@ function switchTo(id) {
   refresh();
 }
 function clearThread() {
+  clearHub();
   clearHandoff();
   closeFind();
   clearReview();
@@ -834,6 +836,7 @@ function controls() {
   $('settings').title = isRunning ? '任务结束后可切换模型' : label;
   renderQueue();
   renderBoard();
+  renderHub();
 }
 $('reload').onclick = $('syncNow').onclick = $('checkReceipt').onclick = refresh;
 $('retrySend').onclick = () => {
@@ -1942,6 +1945,86 @@ async function uploadFiles(files) {
   d.files.push(...items);
   await transferBatch(d,items);
 }
+// The hub links to existing controls. It never sends, approves or resumes tasks.
+let hubRevision = '';
+function clearHub() {
+  hubRevision = '';
+  if ($('hub').open) $('hub').close();
+  for (const key of ['hubProject','hubStatus','hubThread','hubProgress']) write(key,'');
+  $('hubDrafts').replaceChildren();
+  visible('hubDraftSection',false);
+}
+function draftVisible(id,d) {
+  const t = id === null ? null : byThread(id);
+  return !snapshot.readOnly && d && !!rootById(d.rootId) && (id === null ||
+    (t && d.rootId === t.rootId && d.dir === (t.dir || ''))) && !!(d.text || d.files.length || d.pending);
+}
+function renderHub() {
+  if (!$('hub').open) return;
+  if (mode !== 'chat') return clearHub();
+  const d = drafts.get(selected);
+  const project = rootById(current?.rootId || d?.rootId);
+  const ready = online && snapshot.ready !== false && !first;
+  const viewer = !!snapshot.readOnly;
+  const loaded = canExport();
+  const tasks = active().filter(t=>rootById(t.rootId));
+  write('hubProject',project?.name || '未选择项目');
+  write('hubStatus',!ready ? '连接中' : viewer ? '只读设备' : tasks.length ? tasks.length + ' 项进行中' : '电脑在线');
+  write('hubThread',loaded ? titleOf(current) : selected ? '正在同步对话' : '新对话');
+  write('hubProgress',!ready ? '连接恢复后再操作电脑。' : !project ? '请先在电脑上分配项目。' :
+    (loaded && (current.approval ? '当前任务等待确认。' : current.control?.note || current.progress)) ||
+    (viewer ? '可以查看已授权的历史和文件。' : '查看之前的工作，或在输入框写下新任务。'));
+  $('hubDesktop').disabled = !ready || !snapshot.roots?.some(r=>r.desktop !== false);
+  $('hubFiles').disabled = !ready || $('project').disabled;
+  $('hubBoard').disabled = !snapshot.roots?.length;
+  $('hubFind').disabled = $('hubExport').disabled = !loaded;
+  visible('hubPrompts',!viewer); visible('hubModel',!viewer);
+  $('hubPrompts').disabled = viewer || !editableDraft();
+  $('hubModel').disabled = viewer || $('settings').disabled;
+  const list = [];
+  for (const [id,item] of drafts) {
+    if (!draftVisible(id,item)) continue;
+    list.push([id,item.rootId,id === null ? '新对话' : titleOf(byThread(id)),
+      item.pending ? '待核对' : item.text.length + ' 字' + (item.files.length ? ' · ' + item.files.length + ' 个附件' : '')]);
+  }
+  const revision = JSON.stringify([selected,list]);
+  if (hubRevision === revision) return;
+  hubRevision = revision;
+  visible('hubDraftSection',!!list.length);
+  $('hubDrafts').replaceChildren(...list.map(([id,root,title,detail]) => {
+    const row = make('button');
+    row.append(make('strong','',title),make('small','',id === selected ? '当前 · ' + detail : detail),icon('chevron'));
+    row.onclick = () => {
+      const target = drafts.get(id);
+      if (!$('hub').open || hubRevision !== revision || target?.rootId !== root || !draftVisible(id,target)) return;
+      clearHub();
+      if (id !== selected) switchTo(id);
+      else if (!$('prompt').readOnly) $('prompt').focus?.();
+    };
+    return row;
+  }));
+}
+$('openHub').onclick = () => {
+  if (mode !== 'chat') return;
+  closeFind();
+  show('hub'); renderHub();
+};
+$('hub').addEventListener('close',()=>{if (!$('hub').open) clearHub();});
+const hubActions = {
+  Desktop:()=>openDrawer(true), Board:openBoard, Files:openBrowser, Find:openFind,
+  Export:openHandoff, Prompts:openRecipes, Model:()=>$('settings').onclick(),
+  Voice:()=>$('voiceSettings').onclick(), Display:()=>$('displaySettings').onclick()
+};
+for (const [name,action] of Object.entries(hubActions)) {
+  const button = $('hub'+name);
+  button.onclick = () => {
+    if (!$('hub').open || mode !== 'chat') return;
+    renderHub();
+    if (button.disabled || button.hidden) return;
+    clearHub(); action();
+  };
+}
+
 let handoffView = null;
 function clearHandoff() {
   handoffView = null;

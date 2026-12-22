@@ -39,5 +39,9 @@
   await wait(()=>document.querySelector('dialog.transfer button.sxPrimary'),'preview');
   document.querySelector('dialog.transfer button.sxPrimary').click();
   await wait(()=>document.querySelector('dialog.transfer a[download]'),'download digest');
-  console.log('ANDROID_TEST_PASS preview and SHA-256 verified');
+  console.log('Preview and SHA-256 verified');
+  const {verifyMobile}=await import('/mobile-cases.mjs');
+  await verifyMobile({id,wait,log:text=>console.log(text)});
+  if((await (await fetch('/counts')).json()).attempts!==1)throw Error('unexpected extra submission');
+  console.log('ANDROID_TEST_PASS mobile workflow verified');
 })().catch(error=>console.error('ANDROID_TEST_FAIL '+error.message));

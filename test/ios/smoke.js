@@ -16,7 +16,7 @@
     await log('Display '+window.screen.width+'x'+window.screen.height+' DPR '+devicePixelRatio+', viewport '+innerWidth+'x'+innerHeight);
     if(window.screen.width!==393||window.screen.height!==852||devicePixelRatio!==3)throw Error('unexpected simulator display');
     if(!sessionStorage.getItem('sx-emulator')){
-      await wait(()=>id('code').offsetWidth&&!id('code').disabled,'pairing form');
+      await wait(()=>id('code').offsetWidth&&!id('code').disabled&&!id('pair').disabled,'pairing form');
       id('code').value='000000000001';
       id('code').dispatchEvent(new Event('input',{bubbles:true}));
       id('pair').click();
@@ -58,6 +58,8 @@
     await wait(()=>document.querySelector('dialog.transfer a[download]'),'download digest');
     await log('Preview and SHA-256 verified');
     await window.iosExtras({id,wait,log});
+    const {verifyMobile}=await import('/mobile-cases.mjs');
+    await verifyMobile({id,wait,log});
     if((await (await fetch('/counts')).json()).attempts!==1)throw Error('unexpected extra submission');
     await log('IOS_TEST_PASS iPhone 14 Pro Safari');
   }catch(e){await log('IOS_TEST_FAIL '+e.message)}
