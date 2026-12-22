@@ -2,6 +2,10 @@
 
 在电脑上启动一项工作，离开工位后在手机上继续，回到电脑能找到**同一条对话、同一批文件和最新决定**。
 
+## V1.0 发布范围
+
+V0.2 至 V1.0 已按下列顺序实现并提供对应的 Windows 安装包。各节保留最初的验收目标。完整的 iPhone Safari、主屏幕和 Android 真机回归留作发布后跟进，尤其是语音中断、HEIC 及系统后台限制。[已验证项目与待复测清单](docs/COMPATIBILITY.md) · [全部发行包](https://github.com/cuipengdba/SuiXing-Codex/releases)
+
 ## 先说清楚「继续」的三种状态
 
 | 场景 | V0.1 结果 | 后续重点 |
@@ -119,4 +123,4 @@ V0.1.1 已提供首个 Windows 安装包。本阶段将构建、校验值和依�
 - 语音必须由用户发起。为权限被拒、识别不可用及网络中断保留文字路径。
 - 自动化、独立客户端、真机的验证结果分别记录。版本顺序代表优先级，后续版本按验收结果推进，无固定发布日期。
 
-[返回项目首页](README.md) · [全部里程碑](https://github.com/cuipengdba/SuiXing-Codex/milestones)
+[返回项目首页](README.md) · [全部里程碑](https://github.com/cuipengdba/SuiXing-Codex/milestones?state=all)

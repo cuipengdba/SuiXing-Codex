@@ -1,5 +1,13 @@
 # 参与随行Codex
 
+## 如何复测移动端
+
+在 GitHub Actions 中手动运行 [Android emulator](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/android.yml)。工作流从官方 SDK 加载 Android 15 镜像，生成一次性测试容器，在系统 WebView 中运行仓库内的手机页面。手机通过模拟器的回环转发访问合成数据，验证刷新恢复、模型选择、打开队列、通知默认关闭、发送响应丢失后的回执查询和下载校验。
+
+测试容器仅用于持续集成，不打包到正式应用。它不连接用户账户、真实 Codex 服务或外网隧道。测试页面见 [test/android](test/android)。硬件语音、蓝牙和实际网络切换需要按 [兼容性清单](docs/COMPATIBILITY.md) 在真机复测。
+
+## Windows 本机测试
+
 在 Windows x64 上使用 Node.js 22.14 或 24。开发和单测可以完全不连接真实账户、不启用临时隧道。
 
 ```powershell
