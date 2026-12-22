@@ -828,35 +828,95 @@ function nearBottom() {
 function end() { scrollPane.scrollTop = scrollPane.scrollHeight; visible('bottom',false); }
 scrollPane.onscroll = () => visible('bottom',!!selected && !nearBottom());
 $('bottom').onclick = end;
-// Only render simple, inert formatting. Never interpret generated HTML or URLs.
+// Treat model output as inert text. Only the tags and attributes below are generated.
+function codeSample(language,source) {
+  const sample = make('div','codeSample');
+  const bar = make('div','codeToolbar');
+  const pre = make('pre','',source);
+  pre.tabIndex = 0;
+  bar.append(make('span','',language || '代码'));
+  const wrap = make('button','','换行');
+  wrap.type = 'button';
+  wrap.setAttribute('aria-pressed','false');
+  wrap.onclick = () => {
+    const active = wrap.getAttribute('aria-pressed') !== 'true';
+    wrap.setAttribute('aria-pressed',String(active));
+    pre.className = active ? 'wrapCode' : '';
+  };
+  bar.append(wrap);
+  if (source && navigator.clipboard?.writeText) {
+    const copy = make('button','copyCode','复制代码');
+    copy.type = 'button';
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(source); toast('已复制代码'); }
+      catch { toast('请长按代码，选择要复制的内容'); }
+    };
+    bar.append(copy);
+  }
+  sample.append(bar,pre);
+  return sample;
+}
 function answerText(text) {
-  const block = make('div','text');
+  // Cap markup expansion on phones. A long or densely marked answer stays readable in full.
+  const plain = () => make('div','text',text);
+  if (text.length > 131072) return plain();
   const lines = text.split('\n');
-  let pre = null;
-  lines.forEach((line,i) => {
-    if (/^\s*\x60{3}/.test(line)) {
-      if (!pre) {
-        pre = make('pre');
-        block.append(pre);
-      } else pre = null;
-      return;
+  if (lines.length > 1800) return plain();
+  const block = make('div','text formatted');
+  let budget = 2600;
+  function inline(target,line) {
+    let start = 0;
+    for (const m of line.matchAll(/\x60([^\x60]+)\x60|\*\*([^*]+)\*\*/g)) {
+      if (--budget < 0) return;
+      if (m.index > start) target.append(line.slice(start,m.index));
+      target.append(m[1] ? make('code','',m[1]) : make('strong','',m[2]));
+      start = m.index + m[0].length;
     }
-    const br = i === lines.length-1 ? '' : '\n';
-    if (pre) { pre.append(line + br); return; }
-    const h = /^#{1,6}\s+/.test(line);
-    const target = h ? make('strong','heading') : block;
-    const parts = line.replace(/^#{1,6}\s+/,'').replace(/^(\s*)[-*]\s+/,'$1• ')
-      .split(/(\x60[^\x60]+\x60|\*\*[^*]+\*\*)/g);
-    parts.forEach((part,n) => {
-      if (!part) return;
-      if (n%2 === 0) target.append(part);
-      else if (part.startsWith('**')) target.append(make('strong','',part.slice(2,-2)));
-      else target.append(make('code','',part.slice(1,-1)));
-    });
-    if (h) block.append(target);
-    else if (br) block.append(br);
-  });
-  return block;
+    if (start < line.length) target.append(line.slice(start));
+  }
+  let list = null, kind = '', paragraph = null;
+  for (let i=0;i<lines.length;i++) {
+    if (--budget < 0) return plain();
+    const line = lines[i].replace(/\r$/,'');
+    const fence = /^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
+    const title = /^(#{1,6})\s+(\S.*)$/.exec(line);
+    const bullet = /^ {0,3}(?:[-+*]|(\d{1,6})[.)])\s+(\S.*)$/.exec(line);
+    if (!bullet) list = null;
+    if (!line.trim() || fence || title || bullet) paragraph = null;
+    if (fence) {
+      const token = fence[1], start = i + 1;
+      const name = fence[2].trim().split(/\s/,1)[0];
+      const language = /^[a-z0-9_.+#-]{1,32}$/i.test(name) ? name : '';
+      while (++i < lines.length) {
+        const close = /^ {0,3}(\x60{3,}|~{3,})\s*$/.exec(lines[i]);
+        if (close && close[1][0] === token[0] && close[1].length >= token.length) break;
+      }
+      let source = lines.slice(start,i).join('\n');
+      if (i < lines.length) source = source.replace(/\r$/,'');
+      block.append(codeSample(language,source));
+      budget -= 6;
+    } else if (title) {
+      const heading = make('strong','heading');
+      heading.setAttribute('role','heading');
+      heading.setAttribute('aria-level',String(title[1].length));
+      inline(heading,title[2]); block.append(heading);
+    } else if (bullet) {
+      const tag = bullet[1] ? 'ol' : 'ul';
+      if (!list || kind !== tag) {
+        kind = tag;
+        list = make(tag);
+        if (bullet[1]) list.start = Number(bullet[1]);
+        block.append(list);
+      }
+      const item = make('li');
+      inline(item,bullet[2]); list.append(item);
+    } else if (line.trim()) {
+      if (!paragraph) { paragraph = make('p'); block.append(paragraph); }
+      else paragraph.append('\n');
+      inline(paragraph,line);
+    }
+  }
+  return budget < 0 || !block.childElementCount ? plain() : block;
 }
 function piece(item) {
   const role = ['user','assistant','status','error'].includes(item.role) ? item.role:'status';

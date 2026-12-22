@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.1.0 · 代码阅读与复制
+
+识别回答中的代码围栏和语言，逐块复制。保留整条回答的原文复制和朗读。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.1.0)
+
 ## V1.0.0 · 随行Codex 稳定版
 
 本版汇总从 V0.2 到 V0.9 的升级。新增 [功能对照和测试范围](docs/COMPATIBILITY.md)、手机界面截图、Android 系统模拟器测试和 Windows 安装生命周期验证。桌面仍在执行的任务只能查看已保存进度。独立桌面进程不交出当前审批权。
