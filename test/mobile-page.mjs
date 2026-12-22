@@ -27,7 +27,8 @@ class Element {
   setAttribute(key,value) { this[key] = value; }
   blur() {}
   showModal() { this.open = true; }
-  close() { this.open = false; }
+  close() { this.open = false; this.onclose?.(); }
+  contains(...nodes) { return nodes.every(node => this.children.includes(node)); }
 }
 export function fakeStorage() {
   const store = new Map();

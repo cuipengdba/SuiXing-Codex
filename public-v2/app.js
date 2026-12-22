@@ -26,6 +26,12 @@ const drafts = new Map();
 // audio or unconfirmed local uploads. Re-pairing changes the server scope.
 const draftKey = 'sx.drafts.v2';
 let scope = '', saveWarning = false, lastSync = 0;
+let serverDelta = 0, expiresTimer, review = null, chosenApproval = null;
+const allowedResponses = () => {
+  const a = current?.approval;
+  const active = !!a && current.control?.canApprove === true && (!a.expires || a.expires > Date.now() + serverDelta);
+  return {deny:active,allow:active && a.canAccept !== false};
+};
 function discardDrafts() {
   scope = ''; saveWarning = false; drafts.clear();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
@@ -260,6 +266,7 @@ window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
   waitingAnswer = heldMic = null; autoRead = false;
+  clearReview();
   voice?.reset();
   micConfirmed = false;
   clearTimeout(timer);
@@ -514,6 +521,7 @@ function switchTo(id) {
   refresh();
 }
 function clearThread() {
+  clearReview();
   contentKey = ''; olderTicket++; olderCursor = null; historyId = historyPage = null;
   for (const id of ['older','messages','files','attachments']) $(id).replaceChildren();
   lastSync = 0;
@@ -586,7 +594,9 @@ function controls() {
   $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || hasUploads || !root ||
     !$('prompt').value.trim() || !!thread?.approval;
   $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
-  $('deny').disabled = $('allow').disabled = d.posting || !ready || locked || control?.canApprove !== true;
+  const choices = allowedResponses();
+  $('deny').disabled = d.posting || !ready || locked || !choices.deny;
+  $('allow').disabled = d.posting || !ready || locked || !choices.allow;
   $('prompt').readOnly = listening || first || frozen || (!!selected && !current);
   $('dictate').disabled = $('prompt').readOnly && !heldMic;
   visible('dictate',!listening || heldMic);
@@ -686,6 +696,119 @@ function piece(item) {
   }
   return node;
 }
+const changeLabels = {add:'新增',delete:'删除',update:'修改'};
+function clearReview() {
+  clearTimeout(expiresTimer);
+  review = null;
+  if ($('review').open) $('review').close();
+  for (const name of ['diffBody','changedFiles','approvalFiles','approvalDir','approvalRisk','approvalTime','detail','reviewPath']) $(name).replaceChildren();
+  visible('changeSummary',false);
+}
+function validReview(item) {
+  if (!item || selected !== item.thread || mode !== 'chat') return false;
+  if (item.approval && current?.approval?.id !== item.approval) return false;
+  const changes = item.approval ? current?.approval?.changes : current?.changes;
+  return changes?.some(c => c.id === item.id && c.available && c.path === item.path);
+}
+function paintDiff() {
+  if (!review) return;
+  const {view,text} = review;
+  for (const id of ['reviewAll','reviewBefore','reviewAfter']) $(id).setAttribute('aria-pressed',String(id === view));
+  const lines = [];
+  for (const line of text.split('\n')) {
+    const header = line.startsWith('@@') || /^(?:--- |\+\+\+ |diff --git )/.test(line);
+    const added = !header && line.startsWith('+'), removed = !header && line.startsWith('-');
+    if (view === 'reviewBefore' && added || view === 'reviewAfter' && removed) continue;
+    const cls = header ? 'diffHeader' : added ? 'diffAdd' : removed ? 'diffRemove' : '';
+    const safe = line.replace(/[\u202a-\u202e\u2066-\u2069]/gu,ch => '\\u' + ch.charCodeAt(0).toString(16));
+    lines.push(make('span',cls,safe));
+  }
+  $('diffBody').replaceChildren(...lines);
+  $('diffBody').scrollTop = 0;
+}
+async function loadDiff(page) {
+  const r = review;
+  if (!validReview(r) || r.loading || r.offsets[page] == null) return;
+  const offset = r.offsets[page];
+  r.loading = true;
+  $('prevDiff').disabled = $('nextDiff').disabled = true;
+  $('diffBody').replaceChildren();
+  r.text = '';
+  write('diffHint','正在读取本段改动…');
+  write('diffPage','第 ' + (page+1) + ' 段');
+  try {
+    const part = await api('diff?' + params({id:r.thread,changeId:r.id,offset}));
+    if (review !== r || !validReview(r)) return;
+    if (part.id !== r.id || part.path !== r.path || typeof part.text !== 'string') throw Error('改动已更新，请关闭后重新查看。');
+    r.page = page; r.text = part.text;
+    r.offsets.length = page + 1;
+    if (Number.isSafeInteger(part.nextOffset) && part.nextOffset > offset) r.offsets.push(part.nextOffset);
+    paintDiff();
+    write('diffHint','仅显示变更片段。+ 表示新增，− 表示删除。');
+    write('nextDiff','下一段');
+    $('nextDiff').disabled = r.offsets[page+1] == null;
+    r.retry = null;
+  } catch (err) {
+    if (review !== r) return;
+    if (err.status === 401) return notifyError(err);
+    write('diffHint',err.message);
+    write('nextDiff','重试'); $('nextDiff').disabled = false;
+    r.retry = page;
+  } finally {
+    if (review === r) { r.loading = false; $('prevDiff').disabled = page === 0; }
+  }
+}
+for (const name of ['reviewAll','reviewBefore','reviewAfter']) $(name).onclick = () => {
+  if (review) { review.view = name; paintDiff(); }
+};
+$('nextDiff').onclick = () => { if (review) loadDiff(review.retry ?? review.page + 1); };
+$('prevDiff').onclick = () => { if (review) loadDiff((review.retry ?? review.page) - 1); };
+$('review').addEventListener('close',() => {
+  if ($('review').open) return;
+  review = null; $('diffBody').replaceChildren(); write('reviewPath','');
+});
+function changeButtons(list,approval = null) {
+  return list.map(c => {
+    const btn = make('button','changeFile ' + c.kind);
+    btn.append(make('strong','',changeLabels[c.kind] || '变更'),make('span','',c.path));
+    btn.disabled = !c.available;
+    btn.append(c.available ? icon('chevron') : make('small','','无法预览'));
+    btn.onclick = () => {
+      const item = {id:c.id,path:c.path,approval,thread:selected,offsets:[0],page:0,view:'reviewAll',text:''};
+      if (!validReview(item)) return toast('改动已更新，请刷新后重试。');
+      review = item;
+      write('reviewPath',c.path); show('review'); loadDiff(0);
+    };
+    return btn;
+  });
+}
+function updateExpiry() {
+  clearTimeout(expiresTimer);
+  const a = current?.approval;
+  if (!a?.expires) { write('approvalTime','等待你的确认'); return; }
+  const left = a.expires - Date.now() - serverDelta;
+  if (left <= 0) {
+    write('approvalTime','确认已过期，请刷新。');
+    $('deny').disabled = $('allow').disabled = true;
+    return;
+  }
+  const seconds = Math.ceil(left/1000);
+  write('approvalTime','等待你的确认 · 剩余 ' + Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0'));
+  expiresTimer = setTimeout(updateExpiry,Math.min(left,1000));
+}
+function renderChanges(t) {
+  const a = t.approval, files = a?.changes || [], ids = new Set(files.map(c => c.id));
+  const changes = (t.changes || []).filter(c => !ids.has(c.id));
+  if (review && !validReview(review)) { review = null; $('review').close(); toast('文件改动已更新，请重新查看。'); }
+  visible('changeSummary',!!changes.length);
+  write('changeTitle','文件改动 · ' + changes.length);
+  $('changedFiles').replaceChildren(...changeButtons(changes));
+  $('approvalFiles').replaceChildren(...changeButtons(files,a?.id));
+  const risk = [a?.risk,a?.canAccept === false && '操作内容不完整，只能拒绝。'].filter(Boolean).join(' ');
+  visible('approvalRisk',!!risk); write('approvalRisk',risk);
+  visible('approvalDir',!!a?.cwd); write('approvalDir',a?.cwd ? '工作目录 ' + a.cwd : '');
+  updateExpiry();
+}
 function renderThread(t) {
   const key = JSON.stringify(t);
   const pinned = !contentKey || nearBottom() || (t.approval && current?.approval?.id !== t.approval.id);
@@ -734,8 +857,10 @@ function renderThread(t) {
   visible('approval',!!t.approval && t.control?.canApprove === true);
   visible('working',t.status === 'running' && !t.approval && !isReadOnly(t));
   write('approvalTitle',t.approval?.label || '允许这项操作吗？');
-  write('detail',t.approval?.detail || '');
+  const detail = t.approval?.detail || '', prefix = t.approval?.risk + '\n';
+  write('detail',detail.startsWith(prefix) ? detail.slice(prefix.length) : detail);
   visible('detail',!!t.approval?.detail);
+  renderChanges(t);
   if (pinned) requestAnimationFrame(end);
 }
 $('earlier').onclick = async () => {
@@ -805,6 +930,7 @@ async function refresh() {
       return;
     }
     snapshot = s;
+    if (Number.isFinite(s.serverTime)) serverDelta = s.serverTime - Date.now();
     online = true;
     if (s.ready === false) return;
     if (first) {
@@ -878,6 +1004,8 @@ async function postTask(path,body) {
   try {
     const s = await api(path,body);
     if (stamp !== screen || drafts.get(from) !== d) return;
+    if (path === 'approve') toast(body.allow ? '已允许本次操作。' : '已拒绝本次操作。');
+    if (path === 'stop') toast('已请求停止，已完成的修改将保留。');
     if (path === 'send') {
       if (!s.id || (from && from !== s.id) || (body.requestId && s.requestId !== body.requestId)) {
         throw new Error('回执不完整，请先确认任务状态。');
@@ -945,11 +1073,18 @@ $('stop').onclick = () => {
     waitingAnswer = null; postTask('stop',{id:selected});
   }
 };
-for (const id of ['deny','allow']) $(id).onclick = () => {
-  if (!$(id).disabled && current?.approval && current.control?.canApprove) {
-    postTask('approve',{id:selected,approvalId:current.approval.id,allow:id === 'allow'});
-  }
-};
+for (const id of ['deny','allow']) {
+  // A queued approval may change while a finger is resting on a button.
+  $(id).onpointerdown = $(id).onkeydown = () => { chosenApproval = current?.approval?.id; };
+  $(id).onclick = () => {
+    const intended = chosenApproval;
+    chosenApproval = null;
+    if (intended && intended !== current?.approval?.id) return toast('确认请求已变化，请重新核对。');
+    if (!$(id).disabled && allowedResponses()[id]) {
+      postTask('approve',{id:selected,approvalId:current.approval.id,allow:id === 'allow'});
+    }
+  };
+}
 $('new').onclick = $('start').onclick = () => switchTo(null);
 for (const btn of document.querySelectorAll('[data-prompt]')) btn.onclick = () => {
   const d = draft();

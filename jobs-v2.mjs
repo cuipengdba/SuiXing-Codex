@@ -6,6 +6,7 @@ import {Catalog} from './catalog.mjs';
 import {fault} from './jobs.mjs';
 import {Task} from './task.mjs';
 import {Receipts} from './receipts.mjs';
+import {Review} from './review.mjs';
 const now=()=>Date.now();
 const plain=t=>({id:t.id,title:t.title,updatedAt:t.updatedAt,status:t.status,source:t.source,rootId:t.rootId,dir:t.dir,model:t.model,effort:t.effort,workspace:t.workspace,desktopBusy:!!t.desktopBusy});
 const relative=(a,b)=>path.relative(a,b).split(path.sep).join('/');
@@ -117,7 +118,7 @@ export class Jobs {
     else if(!this.active.has(id)){
       if(t.rootId!==row.rootId||t.dir!==row.dir||path.relative(t.workspace,row.workspace)!==''){
         // Cached attachment paths and draft revisions belong to the old root.
-        Object.assign(t,{files:[],messages:[],revision:randomUUID(),refreshing:null,syncing:null,lastError:null});
+        Object.assign(t,{files:[],messages:[],review:null,revision:randomUUID(),refreshing:null,syncing:null,lastError:null});
       }
       Object.assign(t,{dir:row.dir,rootId:row.rootId,workspace:row.workspace,title:row.title,checked:0});
     }
@@ -153,6 +154,10 @@ export class Jobs {
       if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
       if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.lastError=null;t.status='idle'}
       t.messages=page.messages;
+      if(t.lastId!==page.lastId||!t.review||t.seenGeneration!==gen){
+        t.review=new Review(t,this.spaces);
+        for(const item of page.changes)t.review.update(item.id,item.changes);
+      }
       t.runningOnDesktop=page.running||this.catalog.runtime.get(t.remote)?.type==='active';
       t.savedStep=this.catalog.blocked(t.remote)&&!page.desktopBusy?'等待电脑保存最新进度':page.progress;
       if(t.lastError){t.errorHead=page.lastId;t.messages.push(t.lastError)}
@@ -198,7 +203,16 @@ export class Jobs {
     const a=control.canApprove?this.active.get(id)?.queue[0]:undefined;
     return {...summary(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
-      approval:a&&{id:a.id,label:a.label,detail:a.detail}};
+      changes:control.mode==='other'?[]:t.review?.list()||[],
+      approval:a&&{id:a.id,label:a.label,detail:a.detail,cwd:a.cwd,risk:a.risk,kind:a.kind,
+        changes:a.changes,expires:a.expires,canAccept:a.canAccept}};
+  }
+  diff(id,changeId,offset,owner){
+    const t=this.find(id);
+    if(this.active.has(id))this.controller(id,owner);
+    else if(!t.checked||t.seenGeneration!==this.catalog.generation)fault('请刷新对话后再查看变更。',409);
+    if(!t.review)fault('没有可查看的变更。',404);
+    return t.review.read(changeId,offset);
   }
   async earlier(id,cursor){
     const t=this.find(id);

@@ -163,7 +163,8 @@ export class Catalog{
     ])).digest('hex'):null;
     const lastId=typeof last?.id==='string'&&last.id?last.id:null;
     return {messages:visibleMessages(r.data),olderCursor:r.nextCursor||null,
-      ...(withProgress?{progress:savedStep(last),running:last?.status==='inProgress'}:{}),
+      ...(withProgress?{progress:savedStep(last),running:last?.status==='inProgress',
+        changes:(last?.items||[]).filter(item=>item.type==='fileChange').slice(-100)}:{}),
       desktopBusy:!lastId||blockedTurn(last),lastId,headKey,updatedAt:1000*(last?.completedAt||last?.startedAt||0)};
   }
 }

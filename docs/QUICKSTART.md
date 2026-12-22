@@ -4,7 +4,7 @@
 
 ### Windows 一键安装
 
-先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.4.0/SuiXing-Codex-0.4.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
+先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.5.0/SuiXing-Codex-0.5.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
 
 ### 从源码启动（开发者）
 
@@ -54,6 +54,10 @@ npm.cmd run setup-tunnel
 ## 6. 遇到断网或休眠
 
 请保留原来的浏览器标签页。恢复连接后先看同步时间、回执和最后进展，再决定是否发送。草稿按对话保存，刷新原标签页可恢复。重新配对、关闭标签页和更换入口后请先检查电脑上的对话。系统不会在后台自动重发状态不明的指令。
+
+## 7. 审阅操作
+
+在任务里按文件查看 Codex 提供的修改，长内容分段加载。授权前检查工作目录、命令与变更范围。没有有效控制权或变更预览不完整时，请回到电脑核对。审批只处理当前请求，过期或其他任务的按钮无法代为批准。拒绝后请查看任务反馈，已经写入的文件不会自动回滚。
 
 ## 语音与隐私
 

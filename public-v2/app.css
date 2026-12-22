@@ -110,6 +110,27 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 #approval{padding:18px;border:1px solid #d2dfdc;border-radius:18px;margin:14px 0;overflow-wrap:anywhere}
 #approval small{color:#996124;font-weight:600}
 #approval h2{font-size:18px;margin:7px 0 12px}
+#approvalRisk,#approvalDir{font-size:14px;line-height:1.5;margin:8px 0}
+#approvalRisk{color:#885827;background:#fff6e9;padding:10px 12px;border-radius:10px}
+#approvalDir,#reviewPath{overflow-wrap:anywhere;color:var(--muted)}
+#changeSummary{margin:12px 0 18px}
+#changeTitle{font-size:15px;margin:0 0 5px}
+.changeFile{display:flex;width:100%;gap:9px;align-items:center;min-height:47px;border-bottom:1px solid var(--line);padding:8px 0;font-size:14px;text-align:left}
+.changeFile span{flex:1;overflow-wrap:anywhere}
+.changeFile strong,.changeFile .icon{color:var(--accent);font-size:13px;flex:none}
+.changeFile .icon{width:17px;height:17px}
+.changeFile.delete strong{color:#a03929}
+#review .sheetBody{display:flex;flex-direction:column;height:min(86dvh,760px,calc(var(--chat-height,100dvh) - 14px))}
+#reviewPath{font-size:14px;max-height:12vh;overflow:auto;margin-bottom:12px;line-height:1.5}
+#diffHint{margin:8px 0}
+#diffBody{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0;background:#f6f8f8;border:1px solid var(--line);border-radius:12px;padding:8px 0;font:13px/1.65 ui-monospace,Consolas,monospace;tab-size:2}
+#diffBody span{display:block;padding:0 9px;white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.65em}
+.diffAdd{background:#dff5e7;color:#14543a}
+.diffRemove{background:#ffe7e3;color:#832921}
+.diffHeader{color:#486884;background:#e5edf5}
+#diffPages{display:flex;align-items:center;justify-content:space-between;font-size:14px;min-height:46px}
+#diffPages button{color:var(--accent);font-weight:600;min-height:44px;padding:0 10px}
+#diffPage{font-size:13px;color:var(--muted)}
 #detail{max-height:32vh;padding:11px;overflow:auto;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:1.55;border-radius:10px}
 .actions{display:flex;gap:10px;margin-top:16px}
 .actions button{border-radius:13px;min-height:46px;flex:1}

@@ -119,9 +119,16 @@
         <div id="files"></div>
         <div id="working" hidden><i></i><i></i><i></i>正在处理</div>
         <div id="progress" hidden><span id="step"></span><button id="syncNow" aria-label="刷新当前对话"><svg class="icon"><use href="#refresh"/></svg><span id="synced"></span></button></div>
+        <section id="changeSummary" hidden>
+          <h2 id="changeTitle">文件改动</h2>
+          <div id="changedFiles"></div>
+        </section>
         <section id="approval" hidden>
-          <small>等待你的确认</small>
-          <h2 id="approvalTitle"></h2><pre id="detail"></pre>
+          <small id="approvalTime">等待你的确认</small>
+          <h2 id="approvalTitle"></h2>
+          <p id="approvalRisk"></p><p id="approvalDir"></p>
+          <pre id="detail"></pre>
+          <div id="approvalFiles"></div>
           <div class="actions"><button id="deny">拒绝</button><button class="primary" id="allow">允许这一次</button></div>
         </section>
       </section>
@@ -168,6 +175,22 @@
       </form>
     </footer>
   </main>
+  <dialog id="review" class="sheet" aria-labelledby="reviewTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><svg class="icon"><use href="#document"/></svg><h2 id="reviewTitle">审阅文件改动</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p id="reviewPath"></p>
+      <div class="tabs">
+        <button id="reviewAll" aria-pressed="true">全部改动</button>
+        <button id="reviewBefore" aria-pressed="false">改动前</button>
+        <button id="reviewAfter" aria-pressed="false">改动后</button>
+      </div>
+      <p id="diffHint" class="tip" role="status"></p>
+      <pre id="diffBody" tabindex="0"></pre>
+      <div id="diffPages">
+        <button id="prevDiff">上一段</button><span id="diffPage"></span><button id="nextDiff">下一段</button>
+      </div>
+    </div>
+  </dialog>
   <dialog id="voiceHelp" class="sheet" aria-labelledby="voiceTitle">
     <div class="sheetBody">
       <div class="sheetTitle"><svg class="icon"><use href="#mic"/></svg><h2 id="voiceTitle">中文语音输入</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>

@@ -1,10 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fault} from './jobs.mjs';
+import {Review,approvalInfo} from './review.mjs';
 
 export class Task{
   constructor(jobs,t,owner,bridge,expected,authorized){
-    Object.assign(this,{jobs,t,owner,bridge,expected,authorized,queue:[],changes:new Map(),outputs:new Set(),lines:new Map()});
+    Object.assign(this,{jobs,t,owner,bridge,expected,authorized,queue:[],outputs:new Set(),lines:new Map()});
   }
   message(role,text){
     const m={role,text:String(text||'').slice(0,120000),at:Date.now()};
@@ -30,6 +31,7 @@ export class Task{
   }
   async start(input){
     const b=this.bridge,t=this.t;
+    this.review=t.review=new Review(t,this.jobs.spaces);
     b.on('offline',()=>this.finish('连接中断，请稍后重试。'));
     b.on('event',m=>this.event(m));b.on('request',m=>this.request(m));
     await b.connect();
@@ -84,23 +86,33 @@ export class Task{
     }
     if(this.done||this.stopping||!this.turn||p.threadId!==this.t.remote||p.turnId!==this.turn)return b.respond(m.id,{decision:'decline'});
     const label=command?'允许本次命令执行？':'允许本次文件修改？';
-    const operation=command?p.command:this.changes.get(p.itemId);
-    const detail=[command?'批准可能扩大这条命令的访问范围。请先核对完整命令。':'请核对文件路径，批准仅对此次操作有效。',p.reason,p.cwd,p.grantRoot,operation].filter(Boolean).join('\n');
-    if(!operation||detail.length>12000){
+    const info=approvalInfo(this,p,command);
+    if(!info||this.queue.length>=16){
       b.respond(m.id,{decision:'decline'});this.message('status','无法完整显示操作内容，已拒绝本次授权。');return;
     }
-    this.queue.push({id:randomUUID(),rpc:m.id,label,detail,expires:Date.now()+300000});
+    if(this.queue.some(a=>a.rpc===m.id))return;
+    this.queue.push({id:randomUUID(),rpc:m.id,itemId:p.itemId,label,...info,expires:Date.now()+300000});
     this.t.status='approval';this.jobs.save();
   }
   approve(id,allow){
     const a=this.queue[0];
     if(!a||a.id!==id||typeof allow!=='boolean')fault('此请求已处理或失效。',409);
+    if(a.expires<=Date.now()){this.tick();fault('此请求已过期，已拒绝本次操作。',409)}
+    if(allow&&!a.canAccept)fault('无法完整预览，请拒绝本次操作。',409);
     if(allow)this.ensureSession();
     this.queue.shift();this.t.status=this.queue.length?'approval':'running';
     this.message('status',allow?'已允许本次操作。':'已拒绝本次操作。');
     this.bridge.respond(a.rpc,{decision:allow?'accept':'decline'});this.jobs.save();
   }
-  tick(){const a=this.queue[0];if(a&&a.expires<=Date.now())this.approve(a.id,false)}
+  dismiss(match,note,respond=true){
+    const old=this.queue.filter(match);
+    if(!old.length)return;
+    this.queue=this.queue.filter(a=>!old.includes(a));
+    if(respond)for(const a of old)this.bridge.respond(a.rpc,{decision:'decline'});
+    this.t.status=this.queue.length?'approval':'running';
+    this.message('status',note);this.jobs.save();
+  }
+  tick(){this.dismiss(a=>a.expires<=Date.now(),'请求已过期，已拒绝本次操作。')}
   stop(){
     if(this.stopping||this.done)return;
     this.stopping=true;
@@ -113,6 +125,9 @@ export class Task{
   event(m){
     const p=m.params||{};
     if(this.done||!this.t.remote||p.threadId!==this.t.remote)return;
+    if(m.method==='serverRequest/resolved'){
+      this.dismiss(a=>a.rpc===p.requestId,'操作请求已由电脑处理或撤销。',false);return;
+    }
     // Notifications can arrive before the turn/start reply. Only the reply
     // proves which turn this client owns. Discard unrelated resume events.
     if(!this.turn){
@@ -132,9 +147,14 @@ export class Task{
       return this.finish();
     }
     if(item?.type==='fileChange'){
-      const changes=(item.changes||[]).map(c=>c.path).filter(Boolean);
-      this.changes.set(item.id,changes.join('\n'));
-      if(m.method==='item/completed')for(const file of changes)this.outputs.add(file);
+      this.dismiss(a=>a.kind==='file'&&a.itemId===item.id,'变更内容已更新，旧授权请求已失效。');
+      this.review.update(item.id,item.changes);
+      const changes=Array.isArray(item.changes)?item.changes.map(c=>c?.path).filter(file=>typeof file==='string'):[];
+      if(m.method==='item/completed'&&(!item.status||item.status==='completed'))for(const file of changes)this.outputs.add(file);
+    }
+    if(m.method==='item/completed'&&['failed','declined'].includes(item?.status)){
+      const code=Number.isInteger(item.exitCode)?'，退出码 '+item.exitCode:'';
+      this.message('status',item.status==='declined'?'本次操作未获批准。':'本地操作失败'+code+'，请回到电脑核对。');
     }
     if(m.method==='item/agentMessage/delta'||(m.method==='item/completed'&&item?.type==='agentMessage')){
       const k=p.itemId||item?.id;
