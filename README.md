@@ -20,7 +20,7 @@
 
 **[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V1.9.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0)
 
-V1.0 的 [iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50972727210)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971375539) 和 [Windows 安装、升级与手动回退](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971824156) 测试均已通过。手机测试使用合成数据。iPhone 主屏幕模式、语音与耳机中断、真实 HEIC 文件和移动网络切换仍需真机确认。
+V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976802404)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976807708)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50977551525) 和 [V1.0 → V2.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50978097109) 均已通过。手机测试使用合成数据，仍需真机确认主屏幕、语音中断和网络切换。
 
 [项目授权与配对](docs/QUICKSTART.md) · [语音与隐私](SECURITY.md) · [版本记录](CHANGELOG.md)
 

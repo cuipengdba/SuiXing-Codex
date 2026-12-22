@@ -26,7 +26,15 @@
 
 [完整操作指南](MOBILE.md) · [十版路线图](../ROADMAP.md)
 
-## 测试记录
+## V2.0 测试记录
+
+[iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976802404)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976807708)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50977551525) 和 [V1.0 → V2.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50978097109) 均已通过。
+
+- Windows 下通过 147 项 Node 测试和 4 项构建测试。V2.0 安装包元数据和 235 个文件逐项校验通过。另在隔离目录以合成项目验证 V1.0 至 V1.9 以及 V1.0 → V1.9 → V2.0 的逐版读取和退回。此处指解包运行，实际 Windows 安装测试覆盖 V1.0 → V2.0 → V1.0。
+- 两个 iOS 版本和 Android 15 WebView 124 使用[同一套手机页面](https://github.com/cuipengdba/SuiXing-Codex/compare/d975f80...v2.0.0)，覆盖代码换行、对话查找、引用、常用指令、交接预览、文件筛选、任务总览、工作台和显示设置。只读访问由服务端与界面自动化验证。
+- 本轮未实测 iOS 17.7.1、实体手机或主屏幕。模拟服务未接入真实账户，无法验证真实语音质量、设备中断和蜂窝网络切换。
+
+## V1.0 历史测试记录
 
 | 平台 | 覆盖范围 | 尚未确认 |
 | --- | --- | --- |
