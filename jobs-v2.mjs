@@ -223,6 +223,7 @@ export class Jobs {
     const a=control.canApprove?this.active.get(id)?.queue[0]:undefined;
     return {...this.describe(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
+      activity:control.mode==='local'?this.active.get(id)?.activity.view():undefined,
       changes:control.mode==='other'?[]:t.review?.list()||[],
       approval:a&&{id:a.id,label:a.label,detail:a.detail,cwd:a.cwd,risk:a.risk,kind:a.kind,
         changes:a.changes,expires:a.expires,canAccept:a.canAccept}};

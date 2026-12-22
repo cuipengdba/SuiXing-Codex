@@ -70,7 +70,7 @@ export class DevicePolicy{
   }
   threadResult(t){
     if(!this.readOnly)return t;
-    return {...t,approval:undefined,control:{mode:'readOnly',source:t.control?.source,
+    return {...t,approval:undefined,activity:undefined,control:{mode:'readOnly',source:t.control?.source,
       canSend:false,canApprove:false,canStop:false,note:'此设备只能查看对话和下载已授权文件。'}};
   }
   send(v){

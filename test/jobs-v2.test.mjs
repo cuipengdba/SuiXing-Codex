@@ -540,3 +540,50 @@ test('reopening a moved project clears old file handles and invalidates drafts',
   assert.notEqual(after.revision,before.revision);
   await assert.rejects(jobs.send({id,text:'继续',revision:before.revision},'phone'),status(409));
 });
+
+test('活动按任务与设备隔离，保留受限的计划、阶段与上下文估算，不持久化内容',async t=>{
+  const {jobs,workers,storage}=await fixture(t);
+  const {id}=await jobs.send({text:'task'},'mobile');
+  await settle();
+  const worker=workers[0];
+  const latest=async owner=>(await jobs.get(id,owner||'mobile')).activity;
+  for (const fields of [{turnId:'unrelated'},{threadId:'unrelated'}]) {
+    worker.event('turn/plan/updated',{...fields,plan:[{step:'private',status:'pending'}]});
+  }
+  worker.event('item/completed',{item:{id:'a',type:'reasoning',text:'private'}});
+  assert.equal(await latest(),undefined);
+  worker.event('turn/plan/updated',{plan:[{step:'安全检查',status:'completed'},{step:'生成报告',status:'inProgress'}],explanation:'private'});
+  worker.event('thread/tokenUsage/updated',{tokenUsage:{last:{totalTokens:123},total:{totalTokens:2000},modelContextWindow:1000}});
+  worker.event('item/started',{item:{id:'private',type:'commandExecution',command:'private'}});
+  assert.equal((await latest()).actions[0].status,'running');
+  worker.event('item/completed',{item:{id:'private',type:'commandExecution',status:'completed',durationMs:42,aggregatedOutput:'private'}});
+  const info=await latest();
+  assert.deepEqual(info.usage,{used:123,capacity:1000});
+  assert.equal(info.plan[1].text,'生成报告');
+  assert.deepEqual(info.actions,[{type:'commandExecution',status:'completed',durationMs:42}]);
+  assert(!JSON.stringify(info).includes('private'));
+  assert.equal(await latest('other'),undefined);
+  assert.deepEqual(await latest('desktop'),info);
+  assert(!JSON.stringify(jobs.state()).includes('生成报告'));
+  assert(jobs.save());
+  assert(!fs.readFileSync(storage,'utf8').includes('生成报告'));
+  worker.complete();
+  assert.equal(await latest(),undefined);
+});
+
+test('活动过滤异常字段并限制步骤和工具记录',async t=>{
+  const {jobs,workers}=await fixture(t);
+  const {id}=await jobs.send({text:'go'},'mobile');
+  await settle();
+  const w=workers[0];
+  w.event('turn/plan/updated',{plan:Array(60).fill({step:'12345'.repeat(160),status:'pending'})});
+  w.event('thread/tokenUsage/updated',{tokenUsage:{last:{totalTokens:-99},modelContextWindow:0}});
+  for(let i=0;i<20;i++)w.event('item/completed',{item:{id:String(i),type:'dynamicToolCall',success:false,output:'unseen'}});
+  const info=(await jobs.get(id,'mobile')).activity;
+  assert(info.trimmed&&info.plan.length===40&&info.plan[0].text.length<=241);
+  assert.equal(info.usage,undefined);
+  assert.equal(info.actions.length,12);
+  assert.equal(info.actions[0].status,'failed');
+  w.event('turn/plan/updated',{plan:[]});
+  assert.equal((await jobs.get(id,'mobile')).activity.plan.length,0);
+});

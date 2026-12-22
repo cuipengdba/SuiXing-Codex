@@ -3,7 +3,51 @@ import path from 'node:path';
 import {fault} from './jobs.mjs';
 import {Review,approvalInfo} from './review.mjs';
 
+// Only expose bounded, public progress metadata for the worker's current turn.
+// Never retain tool inputs, stdout, reasoning events or raw item identifiers.
+const kinds = new Set(['commandExecution','fileChange','mcpToolCall','dynamicToolCall',
+  'collabAgentToolCall','webSearch','imageGeneration','contextCompaction']);
+const count = n => Number.isSafeInteger(n) && n >= 0;
+class Activity {
+  plan = [];
+  actions = new Map();
+  update(method,p) {
+    if (method === 'turn/plan/updated' && Array.isArray(p.plan)) {
+      this.plan = [];
+      this.trimmed = p.plan.length > 40;
+      for (const part of p.plan.slice(0,40)) {
+        if (typeof part?.step !== 'string' || !['pending','inProgress','completed'].includes(part.status)) continue;
+        const text = part.step.slice(0,240).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu,' ').trim();
+        if (text) this.plan.push({text:text+(part.step.length>240?'…':''),status:part.status});
+      }
+    } else if (method === 'thread/tokenUsage/updated') {
+      const used = p.tokenUsage?.last?.totalTokens, capacity = p.tokenUsage?.modelContextWindow;
+      this.usage = count(used) ? {used,capacity:count(capacity) && capacity>0 ? capacity : null} : undefined;
+    } else if (method === 'item/started' || method === 'item/completed') {
+      const item=p.item;
+      if (!kinds.has(item?.type) || typeof item.id !== 'string' || !item.id || item.id.length>256) return;
+      const previous=this.actions.get(item.id);
+      if (previous && (previous.type!==item.type || previous.status!=='running')) return;
+      const status=method==='item/started' ? 'running' :
+        ['failed','declined','interrupted'].includes(item.status) ? item.status :
+        item.success===false || (item.type==='commandExecution' && Number.isInteger(item.exitCode) && item.exitCode!==0)
+          ? 'failed' : 'completed';
+      const action={type:item.type,status};
+      if (method==='item/completed' && count(item.durationMs)) action.durationMs=item.durationMs;
+      if (item.type==='fileChange' && Array.isArray(item.changes)) action.files=item.changes.length;
+      this.actions.delete(item.id);
+      this.actions.set(item.id,action);
+      if (this.actions.size>12) this.actions.delete(this.actions.keys().next().value);
+    }
+  }
+  view() {
+    if (!this.plan.length && !this.usage && !this.actions.size) return;
+    return {plan:this.plan,trimmed:!!this.trimmed,usage:this.usage,actions:[...this.actions.values()].reverse()};
+  }
+}
+
 export class Task{
+  activity = new Activity();
   constructor(jobs,t,owner,bridge,expected,authorized){
     Object.assign(this,{jobs,t,owner,bridge,expected,authorized,queue:[],outputs:new Set(),lines:new Map()});
   }
@@ -136,6 +180,7 @@ export class Task{
     }
     if((p.turnId||p.turn?.id)!==this.turn||(p.turn?.id&&p.turn.id!==this.turn))return;
     const item=p.item;
+    this.activity.update(m.method,p);
     this.t.lastEventAt=Date.now();
     if(m.method==='item/started'){
       this.t.liveStep=({commandExecution:'正在执行本地操作',fileChange:'正在修改项目文件',agentMessage:'正在撰写回答'})[item?.type]||'正在处理指令';

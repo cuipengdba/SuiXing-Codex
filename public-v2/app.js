@@ -414,6 +414,7 @@ window.addEventListener('pagehide',interruptSpeech);
 function authorizeView(next, msg = '', check = '') {
   clearEditor();
   closeSlash();
+  renderActivity();
   clearHub();
   closeFind();
   waitingAnswer = heldMic = null; autoRead = false;
@@ -731,6 +732,7 @@ function switchTo(id) {
 function clearThread() {
   clearEditor();
   closeSlash();
+  renderActivity();
   clearHub();
   clearHandoff();
   closeFind();
@@ -1479,6 +1481,46 @@ function renderChanges(t) {
   visible('approvalDir',!!a?.cwd); write('approvalDir',a?.cwd ? '工作目录 ' + a.cwd : '');
   updateExpiry();
 }
+const liveLabels = {
+  pending:'待处理',inProgress:'进行中',running:'进行中',completed:'已完成',
+  failed:'失败',declined:'已拒绝',interrupted:'已中断'
+};
+const liveTypes = {
+  commandExecution:'执行命令',fileChange:'更改文件',webSearch:'网页搜索',imageGeneration:'生成图片',
+  mcpToolCall:'调用 MCP 工具',dynamicToolCall:'调用工具',collabAgentToolCall:'协作任务',contextCompaction:'压缩上下文'
+};
+function renderActivity(t) {
+  const panel = $('liveActivity');
+  const activity = !snapshot.readOnly && t?.control?.mode==='local' ? t.activity : null;
+  visible('liveActivity',!!activity);
+  if (!activity) {
+    panel.open = false;
+    panel.revision = '';
+    $('liveSteps').replaceChildren(); $('liveTools').replaceChildren();
+    write('liveHeading','任务动态'); write('liveUsage','');
+    return;
+  }
+  const revision = JSON.stringify(activity);
+  if (panel.revision === revision) return;
+  panel.revision = revision;
+  const {plan,usage,actions,trimmed} = activity;
+  const complete = plan.filter(p=>p.status==='completed').length;
+  const title = plan.length ? '计划已完成 ' + complete + '/' + plan.length + (trimmed?'（前 40 步）':'') :
+    actions.length ? liveTypes[actions[0].type] + ' · ' + liveLabels[actions[0].status] : '最新用量';
+  const ratio = usage?.capacity ? '约 ' + Math.round(100*usage.used/usage.capacity) + '%' : '';
+  write('liveHeading','任务动态 · ' + title + (ratio ? ' · 上下文' + ratio : ''));
+  write('liveUsage',usage ? '最近一次报告 ' + usage.used.toLocaleString() + ' tokens' +
+    (usage.capacity ? '，上下文窗口 ' + usage.capacity.toLocaleString() + '。占比为估算值。' : '，未返回窗口大小。') : '');
+  function row(tag,status,text) {
+    const el = make(tag);
+    el.append(make('span','phase '+status,liveLabels[status]),make('span','',text));
+    return el;
+  }
+  $('liveSteps').replaceChildren(...plan.map((p,i)=>row('li',p.status,(i+1) + '. ' + p.text)));
+  $('liveTools').replaceChildren(...actions.map(a=>row('p',a.status,liveTypes[a.type] +
+    (a.files===undefined ? '' : ' · ' + a.files + ' 项') +
+    (a.durationMs===undefined ? '' : ' · ' + (a.durationMs/1000).toFixed(1) + ' 秒'))));
+}
 function renderThread(t) {
   const key = JSON.stringify(t);
   const newApproval = t.approval && current?.approval?.id !== t.approval.id;
@@ -1533,6 +1575,7 @@ function renderThread(t) {
   });
   $('files').replaceChildren(...files);
   visible('approval',!!t.approval && t.control?.canApprove === true);
+  renderActivity(t);
   visible('working',t.status === 'running' && !t.approval && !isReadOnly(t));
   write('approvalTitle',t.approval?.label || '允许这项操作吗？');
   const detail = t.approval?.detail || '', prefix = t.approval?.risk + '\n';

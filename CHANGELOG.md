@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.3.0 · 任务计划与上下文
+
+显示随行任务的步骤进度、工具活动和可用的上下文用量。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.3.0)
+
 ## V2.2.0 · 长指令编辑与复用
 
 放大草稿编辑区，查看字符数、插入代码块和清单。此前的提问可以再次载入编辑。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.2.0)

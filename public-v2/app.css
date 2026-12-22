@@ -86,6 +86,15 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 .copy .icon{width:16px;height:16px}
 .status,.error,#working{font-size:14px;line-height:1.6;color:var(--muted);margin:12px 0}
 .error{padding:10px 14px;background:#fff2ef;color:#a33b2b;border-radius:13px}
+#liveActivity{margin:12px 0;border-radius:15px;background:var(--soft);padding:0 14px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#liveActivity summary{padding:12px 0;font-weight:600;cursor:pointer;color:var(--accent)}
+#liveUsage{font-variant-numeric:tabular-nums}
+#liveSteps{list-style:none;padding:0;margin:0}
+#liveActivity li,#liveTools p{display:flex;align-items:baseline;gap:10px;margin:0;padding:8px 0;border-bottom:1px solid var(--line);white-space:normal}
+#liveActivity .phase{min-width:44px;flex:none;font-size:13px;color:var(--muted)}
+#liveActivity :is(.inProgress,.running,.completed){color:var(--accent)}
+#liveActivity :is(.declined,.failed,.interrupted){color:var(--danger,#a42720)}
+#liveActivity small{display:block;padding:10px 0 14px;font-size:12px;color:var(--muted)}
 #working{display:flex;align-items:center;gap:4px;color:var(--accent)}
 #working i{width:6px;height:6px;background:currentColor;border-radius:50%;animation:blink 1.3s ease infinite}
 #working i:nth-child(2){animation-delay:.15s}
