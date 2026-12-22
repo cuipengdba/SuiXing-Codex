@@ -97,7 +97,7 @@ export function listener(services,pc){
       if(req.headers['x-panel']!=='1'&&!downloadPaths.has(key))fault(blocked,403);
     }
     if(pc&&key.startsWith('/admin/')){
-      if(!write&&key==='/admin/status')return json({...basic(),network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...pairs.info(),...jobs.admin()});
+      if(!write&&key==='/admin/status')return json({...basic(),bundled:services.bundled===true,network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...pairs.info(),...jobs.admin()});
       if(!write)fault('无此功能。',404);
       const v=await body(req);
       switch(key){

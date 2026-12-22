@@ -37,7 +37,8 @@ bridge.on('connected',()=>{
   if(previousAccount && previousAccount!==bridge.accountKey)tunnel.stop('Codex 账号已变化，请确认共享范围。');
   previousAccount=bridge.accountKey;
 });
-const services={jobs,bridge,pairs,tunnel,secret,shutdown,adminHost:'',spaces,ticket,instance};
+const bundled=path.relative(process.execPath,path.join(import.meta.dirname,'tools','node.exe'))==='';
+const services={jobs,bridge,pairs,tunnel,secret,shutdown,adminHost:'',spaces,ticket,instance,bundled};
 const admin=listener(services,true),phone=listener(services,false);
 let closing=false;
 function shutdown(exitCode=0){

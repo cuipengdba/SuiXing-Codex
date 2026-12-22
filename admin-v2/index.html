@@ -43,8 +43,14 @@
     <div id="notice" class="alert" role="status" hidden></div>
     <section id="setup" class="card" hidden>
       <h2>连接这台电脑上的 Codex</h2>
-      <p class="small">请先确认本机已安装 Codex，并已在官方客户端登录自己的账户。首次连接可能需要一点时间。</p>
-      <p class="caption">若仍未就绪，请在页底点「停止服务」，然后双击「启动随行Codex.cmd」或在项目根目录运行 <code>npm start</code>。任务使用本机 Codex 账户和额度。</p>
+      <div id="sourceSetup" hidden>
+        <p class="small">请先确认本机已安装 Codex，并已在官方客户端登录自己的账户。首次连接可能需要一点时间。</p>
+        <p class="caption">若仍未就绪，请在页底点「停止服务」，然后双击「启动随行Codex.cmd」或在项目根目录运行 <code>npm start</code>。任务使用本机 Codex 账户和额度。</p>
+      </div>
+      <div id="bundledSetup" hidden>
+        <p class="small">随行Codex 使用这台电脑上已安装并登录的 Codex 和该账户的额度。若一直未就绪，请先安装 Codex 或在官方客户端登录自己的账户。</p>
+        <p class="caption">完成后点本页底部的「停止服务」，再双击「打开随行Codex」。安装包已包含 Node.js 和 Cloudflare 官方工具，无需另装其他依赖。</p>
+      </div>
     </section>
     <div id="panels">
       <div class="columns">

@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="1010" viewBox="0 0 1440 1010" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">随行Codex · 产品全景</title>
+  <desc id="desc">电脑控制台显示三个并行任务。手机接续已结束的桌面对话，选择第二种防重复下单方案，收听回归测试进展。画面使用虚构数据。</desc>
+  <defs>
+    <linearGradient id="sky" x1=".1" y1="0" x2=".75" y2="1">
+      <stop stop-color="#effaf7"/><stop offset=".43" stop-color="#f7fcfc"/><stop offset="1" stop-color="#d9f2ed"/>
+    </linearGradient>
+    <radialGradient id="mist">
+      <stop stop-color="#71e0ca" stop-opacity=".55"/><stop offset="1" stop-color="#84e4d4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#119c88"/><stop offset="1" stop-color="#04695f"/>
+    </linearGradient>
+    <linearGradient id="shell" x1=".08" y1="0" x2=".9" y2="1">
+      <stop stop-color="#5d8080"/><stop offset=".13" stop-color="#0e3136"/><stop offset=".5" stop-color="#193c3f"/><stop offset=".77" stop-color="#355e62"/><stop offset="1" stop-color="#102d32"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#a0bfbb"/><stop offset=".04" stop-color="#f7ffff"/><stop offset=".17" stop-color="#a0c2bf"/><stop offset=".48" stop-color="#eef9f7"/><stop offset=".76" stop-color="#a9c9c6"/><stop offset=".96" stop-color="#faffff"/><stop offset="1" stop-color="#8ca8a9"/>
+    </linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#bdd8d6"/><stop offset="1" stop-color="#668e90"/>
+    </linearGradient>
+    <pattern id="dots" x="0" y="0" width="27" height="27" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#489f98" opacity=".22"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="white"/><stop offset=".36" stop-color="black"/><stop offset=".68" stop-color="black"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <mask id="sideDots"><rect width="1440" height="1010" fill="url(#fade)"/></mask>
+    <filter id="shade" x="-20%" y="-12%" width="140%" height="135%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#164940" flood-opacity=".18"/>
+    </filter>
+    <filter id="lift" x="-30%" y="-40%" width="160%" height="180%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#10443d" flood-opacity=".16"/>
+    </filter>
+    <g id="plane">
+      <path fill="#133f43" d="M3.5 19.7 42 4.3c1.6-.7 3.1.9 2.5 2.6L30 44.1c-.6 1.6-2.9 1.7-3.6.2l-7.6-15.4L3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
+      <path fill="#31c9aa" d="M42 4.3c.9-.4 1.9 0 2.3.8L18.8 28.9 3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
+      <path fill="#0d9387" d="m18.8 28.9 4-3.8 6.7 2.8-2.9 16.7Z"/>
+      <path fill="white" d="m15.2 27.6 20.7-15.2-16 18.6-1.1-2.1Z"/>
+    </g>
+    <g id="terminal">
+      <rect width="38" height="38" rx="11" fill="#0b7968"/>
+      <path d="m8 13 7 6-7 6m12 0h10" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="m21 13 7-4 2 8" fill="none" stroke="#87ead1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="folder" class="icon"><path d="M2 18V6c0-1 1-2 2-2h5l3 3h8c1 0 2 1 2 2v9c0 1-1 2-2 2H4c-1 0-2-1-2-2ZM2 10h20"/></g>
+    <g id="mic" class="icon"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></g>
+    <g id="speaker" class="icon"><path d="m11 4-6 5H2v6h3l6 5ZM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></g>
+    <g id="layers" class="icon"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/></g>
+    <g id="chat" class="icon"><path d="M6 18H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4Z"/><path d="M7 9h10M7 13h6"/></g>
+    <g id="download" class="icon"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3c0 1 1 2 2 2h12c1 0 2-1 2-2v-3"/></g>
+    <g id="pc" class="icon"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-4v4"/></g>
+    <g id="phone" class="icon"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></g>
+    <g id="spark"><path d="M0-15C1-5 5-1 15 0 5 1 1 5 0 15-1 5-5 1-15 0-5-1-1-5 0-15Z" fill="#4ec6ac"/></g>
+    <g id="go"><rect width="110" height="31" rx="15.5" fill="#ddf6ee"/><circle cx="18" cy="16" r="4.5" fill="#0eaa84"/><text x="65" y="22" class="caption green weight center">执行中</text></g>
+    <g id="author"><use xlink:href="#plane" transform="scale(.54)"/><text x="31" y="20" class="label weight">Codex</text></g>
+    <style>
+      text { font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif; fill: #14363b; font-size: 20px; }
+      .headline { font-size: 83px; font-weight: 800; letter-spacing: -3px; }
+      .sub { font-size: 30px; font-weight: 500; fill: #376763; }
+      .weight { font-weight: 650; }
+      .green { fill: #087661; }
+      .slate { fill: #536e71; }
+      .center { text-anchor: middle; }
+      .end { text-anchor: end; }
+      .label { font-size: 18px; }
+      .caption { font-size: 16px; }
+      .small { font-size: 15px; }
+      .section { font-size: 22px; font-weight: 650; }
+      .feature { font-size: 25px; font-weight: 700; }
+      .icon { fill: none; stroke: #117e70; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+      .line { fill: none; stroke: #d8e8e4; stroke-width: 1.4; }
+    </style>
+  </defs>
+  <rect width="1440" height="1010" rx="34" fill="url(#sky)"/>
+  <ellipse cx="217" cy="474" rx="610" ry="458" fill="url(#mist)"/>
+  <ellipse cx="1250" cy="487" rx="490" ry="455" fill="url(#mist)"/>
+  <rect x="29" y="22" width="1382" height="770" fill="url(#dots)" mask="url(#sideDots)"/>
+  <g fill="none" stroke="#fff" stroke-width="2" opacity=".92">
+    <path d="M0 363C202 220 196 77 431 51M1440 251C1302 73 1156 93 1062 35"/>
+    <path d="M0 383C204 236 210 94 438 66M1440 273C1296 96 1155 116 1050 50" opacity=".6"/>
+  </g>
+  <g>
+    <use xlink:href="#spark" transform="translate(411 94)"/>
+    <use xlink:href="#spark" transform="translate(1031 107) scale(.72)"/>
+    <use xlink:href="#spark" transform="translate(1058 76) scale(.42)"/>
+    <text x="720" y="107" class="center headline">随行<tspan fill="url(#teal)">Codex</tspan></text>
+    <text x="720" y="162" class="center sub">在电脑上开始，在手机上接着做</text>
+    <g transform="translate(1260 41)">
+      <rect width="116" height="40" rx="20" fill="#ffffff" fill-opacity=".78" stroke="#beded6"/>
+      <text x="58" y="27" class="center label green weight">V0.1.1</text>
+    </g>
+  </g>
+  <ellipse cx="720" cy="779" rx="674" ry="28" fill="#317b72" opacity=".09"/>
+  <!-- Windows console and a simulated project -->
+  <g transform="translate(96 230)">
+    <rect width="916" height="531" rx="30" fill="url(#shell)" filter="url(#shade)"/>
+    <rect x="2" y="2" width="912" height="527" rx="28" fill="none" stroke="#94b6b4" stroke-width="2"/>
+    <rect x="8" y="8" width="900" height="517" rx="23" fill="#102a2e"/>
+    <circle cx="458" cy="11" r="3.8" fill="#49717b"/><circle cx="458" cy="11" r="1.8" fill="#16353a"/>
+    <rect x="16" y="19" width="884" height="493" rx="16" fill="#f4f8f7"/>
+    <path d="M32 19h852q16 0 16 16v49H16V35q0-16 16-16Z" fill="#fff"/>
+    <path class="line" d="M16 84h884"/>
+    <use xlink:href="#terminal" transform="translate(46 32)"/>
+    <text x="96" y="60" class="section">随行Codex</text>
+    <g transform="translate(678 32)">
+      <rect width="170" height="39" rx="12" fill="#f3fbf8" stroke="#b7ded4"/>
+      <text x="73" y="26" class="center label green weight">打开对话</text>
+      <path d="m133 26 13-13m-12 0h12v12" class="icon"/>
+    </g>
+    <text x="46" y="129" class="weight" style="font-size:29px">电脑控制台</text>
+    <g transform="translate(224 100)">
+      <rect width="226" height="36" rx="18" fill="#ddf6ee"/>
+      <circle cx="21" cy="18" r="5" fill="#14b389"/>
+      <text x="36" y="24.5" class="green label weight">本机 Codex 已连接</text>
+    </g>
+    <use xlink:href="#phone" transform="translate(646 106)"/>
+    <text x="680" y="125" class="label green weight">1 台手机已授权</text>
+    <rect x="45" y="156" width="804" height="110" rx="18" fill="white" stroke="#d9e8e4"/>
+    <use xlink:href="#folder" transform="translate(68 174)"/>
+    <text x="104" y="195" class="section">工作区与桌面对话</text>
+    <text x="69" y="238" class="weight">商城项目</text>
+    <text x="214" y="238" class="label slate">storefront / checkout</text>
+    <g transform="translate(596 207)">
+      <rect width="229" height="42" rx="12" fill="#f1faf7"/>
+      <text x="16" y="28" class="label green weight">桌面对话已开启</text>
+      <rect x="164" y="9" width="49" height="24" rx="12" fill="#148d79"/><circle cx="200" cy="21" r="9" fill="white"/>
+    </g>
+    <rect x="45" y="281" width="804" height="212" rx="18" fill="white" stroke="#d9e8e4"/>
+    <path d="M68 312h5l4-10 6 20 4-10h6" class="icon" stroke-width="2.5"/>
+    <text x="104" y="320" class="section">当前任务</text>
+    <rect x="259" y="295" width="40" height="32" rx="12" fill="#e2f6ef"/>
+    <text x="279" y="318" class="weight green center">3</text>
+    <path class="line" d="M68 335h754M68 387h754M68 439h754"/>
+    <rect x="55" y="341" width="784" height="40" rx="11" fill="#f1fbf8"/>
+    <g transform="translate(69 349)">
+      <use xlink:href="#pc"/>
+      <text x="36" y="19" class="weight green">修复重复下单</text>
+      <text x="361" y="18" class="slate label">商城项目</text>
+      <use xlink:href="#go" transform="translate(640 -4)"/>
+    </g>
+    <g transform="translate(69 401)">
+      <use xlink:href="#phone"/>
+      <text x="36" y="19" class="weight">补齐优惠券测试</text>
+      <text x="361" y="18" class="slate label">营销服务</text>
+      <use xlink:href="#go" transform="translate(640 -4)"/>
+    </g>
+    <g transform="translate(69 453)">
+      <use xlink:href="#phone"/>
+      <text x="36" y="19" class="weight">整理本周发布说明</text>
+      <text x="361" y="18" class="slate label">产品文档</text>
+      <use xlink:href="#go" transform="translate(640 -4)"/>
+    </g>
+    <g transform="translate(-50 526)">
+      <path d="M0 4h1016v9q-16 17-55 17H55Q15 30 0 13Z" fill="url(#base)"/>
+      <rect width="1016" height="14" rx="5" fill="url(#edge)"/>
+      <path d="M430 0h156v2q-4 8-17 8H447q-12 0-17-8Z" fill="#6a8e8d"/>
+      <path d="M431 1h154" stroke="#638282" stroke-width="2"/>
+    </g>
+  </g>
+  <!-- The route between devices -->
+  <path d="M328 211C337 193 317 175 304 188 280 212 361 225 470 210S747 176 887 199Q966 214 1052 131" stroke="#42ac97" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 9" opacity=".8" fill="none"/>
+  <use xlink:href="#plane" transform="translate(1047 107) rotate(9 32 32) scale(1.36)" filter="url(#lift)"/>
+  <!-- The same thread, after its desktop turn has finished -->
+  <g transform="translate(979 172)">
+    <rect x="-3" y="157" width="9" height="51" rx="4" fill="#597472"/>
+    <rect x="-3" y="220" width="9" height="51" rx="4" fill="#597472"/>
+    <rect x="368" y="199" width="9" height="85" rx="4" fill="#597472"/>
+    <rect width="374" height="629" rx="53" fill="url(#shell)" filter="url(#shade)"/>
+    <rect x="2" y="2" width="370" height="625" rx="51" stroke="#97b4b1" stroke-width="2" fill="none"/>
+    <rect x="6" y="6" width="362" height="617" rx="47" fill="#10292c"/>
+    <rect x="11" y="11" width="352" height="607" rx="43" fill="white"/>
+    <text x="50" y="41" class="caption weight">9:41</text>
+    <rect x="132" y="21" width="110" height="28" rx="14" fill="#112b30"/>
+    <circle cx="227" cy="35" r="5" fill="#2a474c"/>
+    <g transform="translate(266 27)" stroke="#14383c" fill="none" stroke-linecap="round">
+      <path d="M0 12v-2m5 2V7m5 5V4m5 8V1" stroke-width="3.2"/>
+      <path d="M24 4q8-7 16 0m-13 4q5-5 10 0m-7 3q2-2 4 0" stroke-width="2.4"/>
+      <rect x="47" y="2" width="22" height="11" rx="3" stroke-width="1.5"/><rect x="49" y="4" width="16" height="7" rx="1" fill="#14383c" stroke="none"/><path d="M72 6v3"/>
+    </g>
+    <path d="M33 72h23M33 79h18M33 86h12" class="icon"/>
+    <path d="M339 80v9h-19V70h10m-3 13 1-5 10-10 4 4-10 10Z" class="icon"/>
+    <text x="187" y="77" class="center weight">修复重复下单</text>
+    <circle cx="101" cy="98" r="4.2" fill="#1bb58a"/>
+    <text x="197" y="103" class="center small slate">电脑对话 · 电脑在线</text>
+    <path d="M12 117h350" class="line"/>
+    <use xlink:href="#author" transform="translate(32 132)"/>
+    <text x="34" y="181" class="label">方案一禁用按钮，方案二在请求层</text>
+    <text x="34" y="208" class="label">拦截重复请求。建议选第二种。</text>
+    <g transform="translate(35 221)">
+      <use xlink:href="#speaker" transform="scale(.83)"/>
+      <text x="27" y="16" class="green caption">朗读</text>
+      <path d="M135 4h13v14h-13zM131 14h-2V0h13" class="icon"/>
+      <text x="156" y="16" class="slate caption">复制</text>
+    </g>
+    <path d="M77 254H322Q342 254 342 274V314Q342 320 336 320H77Q57 320 57 300V274Q57 254 77 254Z" fill="#ddf7ee"/>
+    <text x="77" y="281" class="label">按第二种方案改，先跑一遍</text>
+    <text x="77" y="305" class="label">回归测试。</text>
+    <use xlink:href="#author" transform="translate(32 334)"/>
+    <text x="34" y="384" class="label">已加上重复请求检查。正在跑</text>
+    <text x="34" y="410" class="label">24 项回归测试。</text>
+    <rect x="30" y="427" width="314" height="44" rx="14" fill="#e0f8f0"/>
+    <use xlink:href="#speaker" transform="translate(43 437)"/>
+    <text x="76" y="455" class="green caption weight">朗读中 1/2</text>
+    <rect x="186" y="434" width="54" height="30" rx="9" fill="white"/>
+    <text x="213" y="455" class="green caption center weight">1.2×</text>
+    <path d="M263 441v16m7-16v16" stroke="#107869" stroke-width="3.4" stroke-linecap="round"/>
+    <rect x="303" y="441" width="16" height="16" rx="2.5" class="icon"/>
+    <rect x="29" y="482" width="316" height="113" rx="22" fill="white" stroke="#d8e5e2" stroke-width="1.6"/>
+    <text x="47" y="517" class="slate label">给当前任务补充指令…</text>
+    <circle cx="314" cy="510" r="19" fill="#e9f9f4"/>
+    <use xlink:href="#mic" transform="translate(302 498)"/>
+    <circle cx="55" cy="562" r="18" fill="#f1f6f5"/>
+    <path d="M47 562h16m-8-8v16" class="icon"/>
+    <use xlink:href="#folder" transform="translate(84 551) scale(.9)"/>
+    <text x="113" y="568" class="small slate">商城项目</text>
+    <text x="219" y="568" class="small green center weight">自动</text>
+    <path d="m242 561 5 5 5-5" class="icon"/>
+    <circle cx="276" cy="562" r="17" fill="#1a383c"/><rect x="270" y="556" width="12" height="12" rx="2" fill="white"/>
+    <circle cx="318" cy="562" r="17" fill="#ebf1f0"/><path d="M318 570v-16m-6 6 6-6 6 6" fill="none" stroke="#829a98" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="129" y="605" width="116" height="5" rx="2.5" fill="#1a383c"/>
+  </g>
+  <g transform="translate(42 829)">
+    <rect width="1356" height="114" rx="26" fill="white" fill-opacity=".93" stroke="#c6e3de" stroke-width="1.5"/>
+    <path class="line" d="M337 27v60m339-60v60m339-60v60"/>
+    <g transform="translate(25 26)">
+      <rect width="62" height="62" rx="19" fill="#ddf6ed"/>
+      <use xlink:href="#download" transform="translate(15 15) scale(1.33)"/>
+      <text x="79" y="25" class="feature">一键安装</text>
+      <text x="79" y="56" class="label slate">免装 Node.js 和隧道工具</text>
+    </g>
+    <g transform="translate(365 26)">
+      <rect width="62" height="62" rx="19" fill="#ddf6ed"/>
+      <use xlink:href="#chat" transform="translate(15 14) scale(1.33)"/>
+      <text x="79" y="25" class="feature">接续原对话</text>
+      <text x="79" y="56" class="label slate">桌面本轮结束后继续</text>
+    </g>
+    <g transform="translate(704 26)">
+      <rect width="62" height="62" rx="19" fill="#ddf6ed"/>
+      <use xlink:href="#mic" transform="translate(15 15) scale(1.33)"/>
+      <text x="79" y="25" class="feature">中文语音</text>
+      <text x="79" y="56" class="label slate">听写提问，朗读回答</text>
+    </g>
+    <g transform="translate(1043 26)">
+      <rect width="62" height="62" rx="19" fill="#ddf6ed"/>
+      <use xlink:href="#layers" transform="translate(15 15) scale(1.33)"/>
+      <text x="79" y="25" class="feature">最多 3 个任务</text>
+      <text x="79" y="56" class="label slate">不同对话并行执行</text>
+    </g>
+  </g>
+  <text x="720" y="983" class="center slate" style="font-size:19px">使用电脑上已安装的 Codex，安装包不含 Codex。</text>
+</svg>

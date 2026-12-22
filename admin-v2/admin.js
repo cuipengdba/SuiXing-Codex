@@ -13,6 +13,7 @@ const make = (tag, cls, text) => {
 };
 let statusData = null;
 let busy = false, stopped = false, pollTimer, toastTimer;
+let bundled = false;
 let version = 0;
 let requestKey, deviceKey, rootKey, taskKey, modelKey;
 let endpoint = '';
@@ -391,14 +392,21 @@ function controls() {
 function render(data) {
   if (!data.network) throw Error('状态不可用');
   statusData = data;
+  bundled = data.bundled === true;
   show('connectionError',false);
   put('notice',data.notice);
+  const setup = !data.ready && !/保存记录|磁盘空间/.test(data.notice || '');
   show('notice',!!data.notice);
-  show('setup',!data.ready && !/保存记录|磁盘空间/.test(data.notice || ''));
+  show('setup',setup);
+  show('sourceSetup',setup && !bundled);
+  show('bundledSetup',setup && bundled);
+  put('localNote', bundled
+    ? '使用本机已登录的 Codex。安装包已包含 Node.js 和 Cloudflare 官方工具，无需另装其他依赖。默认仅限本机，确认开启后才会开放公网配对页。'
+    : '首次启动仅限本机，可先点「打开对话」试用。需要手机访问时，请先检查下方工作区范围，再开启 Cloudflare 临时隧道。');
   show('localNote',data.network==='local');
   const needsTunnel = ['local','offline'].includes(data.network);
-  show('prepareTunnel',needsTunnel);
-  show('pairText',!needsTunnel);
+  show('prepareTunnel',needsTunnel && !bundled);
+  show('pairText',!needsTunnel || bundled);
   const approval = data.tasks?.some(task=>task.status==='approval');
   const active = !!data.tasks?.length || data.running;
   statusBadge('hostStatus', !data.ready ? 'Codex 未就绪' : approval ? '等待审批' : active ? '任务运行中' : 'Codex 已就绪', data.ready && !approval ? 'good' : 'wait');
@@ -450,7 +458,8 @@ function disconnect() {
   put('networkNote','');
   put('codeHint','');
   show('connectionError',true);
-  put('connectionError',stopped ? '服务已停止。再次使用时，请双击「启动随行Codex.cmd」或在项目根目录运行 npm start。' : '暂时无法连接本机服务。请确认程序正在运行，页面会自动重试。');
+  const restart = bundled ? '服务已停止。再次使用时，请双击「打开随行Codex」。' : '服务已停止。再次使用时，请双击「启动随行Codex.cmd」或在项目根目录运行 npm start。';
+  put('connectionError',stopped ? restart : '暂时无法连接本机服务。请确认程序正在运行，页面会自动重试。');
   statusBadge('hostStatus',stopped?'已停止':'重新连接中','wait');
   byId('hostStatus').removeAttribute('href');
   statusBadge('network','未连接','');
@@ -524,8 +533,10 @@ byId('cancelCode').onclick = () => post('cancel-code',{},'配对码已作废');
 byId('networkToggle').onclick = async () => {
   if (!statusData) return;
   const enabled = !['online','connecting'].includes(statusData.network);
+  const tunnelIntro = bundled ? '确认后，程序会启动内置的 Cloudflare 官方工具 cloudflared 并生成临时 HTTPS 网址。' :
+    '请先在本机运行 scripts/setup-tunnel.ps1 下载并校验官方 cloudflared。确认后，程序会启动该工具并生成临时 HTTPS 网址。';
   const ok = enabled ? await confirmWith('允许通过公网访问手机配对页？',
-    '请先在本机运行 scripts/setup-tunnel.ps1 下载并校验官方 cloudflared。确认后，程序会启动该工具并生成临时 HTTPS 网址。任何拿到网址的人都能打开配对页，请只允许自己的设备配对。\n\nWi-Fi 和移动网络下的配对、消息和文件都会经 Cloudflare 中转。重启服务或隧道后，临时网址会变化，需要重新配对并更新主屏幕图标。','确认开启手机访问')
+    tunnelIntro + '任何拿到网址的人都能打开配对页，请只允许自己的设备配对。\n\nWi-Fi 和移动网络下的配对、消息和文件都会经 Cloudflare 中转。重启服务或隧道后，临时网址会变化，需要重新配对并更新主屏幕图标。','确认开启手机访问')
     : await confirmWith('关闭手机访问？','手机将无法使用当前网址。重新开启后网址会变，需要重新配对。','关闭访问');
   if (ok) await post('network',{enabled});
 };

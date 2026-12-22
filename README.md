@@ -1,75 +1,81 @@
-<div align="center">
+# 随行Codex（SuiXing-Codex）
 
-<img src="public/icon-180.png" alt="随行Codex 的纸飞机图标" width="76" />
+**语言 / Language**　[简体中文](README.md) | [English](README.en.md)
 
-# 随行Codex
+[![Version v0.1.1](https://img.shields.io/badge/Version-v0.1.1-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.1.1)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.1.1/SuiXing-Codex-0.1.1-win-x64.msi)
+[![Node.js](https://img.shields.io/badge/Node.js-24%20%E5%86%85%E7%BD%AE-43853D?logo=node.js)](package.json)
+[![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
+[![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
-**在电脑上开始，在手机上接着做。**
+**随行Codex 让你在手机上接着电脑里的 Codex 对话工作。** 电脑端讨论到一半，等这一轮回答结束，就能从手机打开原来的对话，继续追问、选择模型、补充照片或文件。回到电脑，重新打开同一条对话就能查看进展。
 
-[安装与配对](#三步上手) · [版本路线图](ROADMAP.md) · [安全与隐私](SECURITY.md) · [English](docs/README.en.md)
+手机用浏览器，电脑用你已经登录的 Codex。中文听写先写入可编辑的草稿，回答可以分段朗读。Windows 安装包自带 Node.js、网页依赖和 Cloudflare 隧道工具，**不重复安装 Codex**。
 
-</div>
+[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.1.1/SuiXing-Codex-0.1.1-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.1.1) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
 
-假设电脑上的 Codex 刚列出两种修复方案。你离开工位后，在手机点「继续电脑上的对话」，选择原来的标题，对着麦克风说“按第二种方案继续，先跑测试”。核对文字再发送。等任务完成，点回答旁的「朗读」，回到电脑还能在原来的线程中查看结果。
+**v0.1.1 · 一次安装，复用本机 Codex**
 
-随行Codex 是为个人电脑设计的独立社区工具，依赖本机已登录的 Codex。手机使用浏览器，任务在电脑上执行，消耗本机账户对应的用量。项目由已有的个人工具整理而来，开源版从 **V0.1** 独立编号。与 OpenAI 无官方隶属关系。
+以前需要手动准备运行环境和临时隧道工具。现在双击 MSI，点击「安装并打开」，即可在电脑管理页选择要共享的项目。首次运行只在本机开放，由你决定何时启用手机访问。
 
-## V0.1 可以做什么
+[项目授权与配对](docs/QUICKSTART.md) · [语音与隐私](SECURITY.md) · [版本记录](CHANGELOG.md)
 
-| 你想做的事 | 在手机上怎样操作 |
+![随行Codex 产品示意图。电脑与手机接续同一条对话，手机可语音输入和听取回答。](docs/assets/overview-zh.svg)
+
+## 同一条对话，怎样在两端继续
+
+| 场景 | 可以做什么 |
 | --- | --- |
-| 延续电脑对话 | 进入「电脑对话」，按标题或目录查找。手机沿用原线程 ID 和工作目录，可向上翻历史。 |
-| 语音提问 | 点麦克风开始中文听写。文字追加到当前草稿，核对后自己发送。支持取消。 |
-| 听回答 | 逐条点「朗读」，可暂停、继续、停止，支持 0.8 至 2 倍速。尽量跳过代码和网址。 |
-| 切换模型 | 点输入框旁的模型名，选择本机账户可用的模型和推理强度，下一轮生效。 |
-| 跟进任务 | 不同对话最多 3 个任务并行。随行Codex 发起的任务可在执行中补充指令、审批或单独停止。 |
-| 收发资料 | 点「＋」选择照片、拍照或浏览电脑文件。每次最多 8 个附件，每个最多 50 MiB。 |
+| **电脑已经答完这一轮** | 手机点「继续电脑上的对话」，从已授权项目中选标题，沿用原线程 ID、上下文和工作目录继续。 |
+| **任务由随行Codex发起** | 手机和电脑管理页能看进度、补充指令、处理本次审批、单独停止任务。 |
+| **桌面版仍在执行** | 可以查看已保存的消息。当前步骤和审批仍在桌面处理。等本轮结束后刷新手机，再继续。 |
+| **两边的记录发生变化** | 检查最新轮次，发现冲突保留草稿，请你核对后重发。请避免两端同时向一条对话发送。 |
 
-**接续的边界**　原桌面应用仍在运行的任务和待审批操作需要在桌面端处理。手机读取已保存的进展，检测到占用或结束状态不明确时会暂停发送。等本轮结束再刷新。两个独立进程没有全局写锁，请避免同时向同一条对话发送。切回桌面时可能需要重新打开原对话。
+## 选择使用方式
 
-## 三步上手
+| 方式 | 适合谁 | 从哪里开始 |
+| --- | --- | --- |
+| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.1.1/SuiXing-Codex-0.1.1-win-x64.msi) |
+| **手机浏览器** | 临时离开电脑，想继续原有工作 | 管理页开启手机访问，生成配对码，扫码核对 |
+| **iPhone 主屏幕** | 想像打开 App 一样使用 | 先添加主屏幕图标，再从图标输入 12 位配对码 |
+| **源码运行** | 想修改功能或参与开发 | [源码启动说明](docs/QUICKSTART.md) · [贡献指南](CONTRIBUTING.md) |
 
-### 1. 在电脑上启动
+## 用语音追问，也能听回答
 
-首版目标环境为 Windows 10/11 x64、Node.js 22.14+（推荐 24 LTS）和已登录自己账户的 Codex 桌面版。需要客户端支持 [Codex App Server](https://developers.openai.com/codex/app-server/) 的历史、恢复会话和任务接口。
+在电脑上选定修复方案后，用手机说“按第二种方案继续，先跑测试”。检查草稿再发送。回答完成后点「朗读」，可以暂停、继续、停止，或在 0.8 到 2 倍之间调速。朗读会尽量跳过代码块和网址。
 
-下载[项目源码 ZIP](https://github.com/cuipengdba/SuiXing-Codex/archive/refs/heads/main.zip)，先解压到独立目录，再双击 **启动随行Codex.cmd**。首次启动会使用 npm 安装锁定的依赖。也可以在 PowerShell 执行以下命令。
+听写和朗读取决于浏览器、系统语音和权限。应用后端不接收麦克风音频，浏览器或操作系统可能调用在线语音服务。无法开启麦克风时，可以使用手机键盘自带的听写功能。
 
-```powershell
-git clone https://github.com/cuipengdba/SuiXing-Codex.git
-cd SuiXing-Codex
-npm.cmd ci --ignore-scripts
-npm.cmd start
-```
+## 产品能力与验证范围
 
-电脑管理页会在默认浏览器中打开。重复启动会复用已有进程。若找不到客户端，可在运行前将环境变量 `SUIXING_CODEX_BIN` 设为可信的官方 `codex.exe` 绝对路径。不要把自己的账户文件放进仓库。
+| 能力 | 当前范围 |
+| --- | --- |
+| [选择模型](docs/QUICKSTART.md) | 读取当前账户的可用模型和推理强度，按对话选择，下一轮生效。 |
+| [并行处理](ROADMAP.md) | 最多 3 个不同对话同时执行，审批、补充和停止分别绑定对应任务。 |
+| [文件与照片](SECURITY.md) | 选择电脑资料、拍照上传、下载成果。一次最多 8 个附件，每个不超过 50 MiB。 |
+| [设备管理](SECURITY.md) | 一次性二维码与数字核对，电脑端可撤销设备。已授权设备共享项目访问范围。 |
+| [测试](https://github.com/cuipengdba/SuiXing-Codex/actions) | Windows 自动化覆盖对话冲突、语音回调、设备配对和文件访问。具体手机的语音效果需在真机上确认。 |
 
-### 2. 选项目，决定是否开启手机访问
+## 快速开始
 
-首次启动只在本机运行。点「打开对话」即可在电脑试用。新安装只开放个人目录中的「随行Codex／手机任务」。点「从 Codex 批量添加」可挑选有本机历史的目录。也可通过「添加文件夹」手动添加并单独开启「桌面对话」。
+1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.1.1/SuiXing-Codex-0.1.1-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
+2. 点击「从 Codex 批量添加」，勾选需要的目录。也可手动添加文件夹，按需开启「桌面对话」。
+3. 阅读中转说明，确认后点「开启手机访问」和「生成配对码」。手机扫码后核对两端的 4 位数字，再在电脑允许连接。
+4. 手机上点「继续电脑上的对话」。电脑需要保持开机、联网且不休眠。
 
-要使用临时 HTTPS 入口，在项目根目录运行下列可选命令。它从官方发行页下载固定版本的 cloudflared，验证 SHA-256 和 Windows 签名。脚本只准备程序，不建立公网连接。
+临时 HTTPS 入口可从公网打开，Wi-Fi 和移动数据的消息、文件及配对请求都经 Cloudflare 中转。请只连接自己的设备。隧道重启后需重新配对。请遵守所在单位的远程访问政策。
 
-```powershell
-npm.cmd run setup-tunnel
-```
+## 按任务查文档
 
-确认单位与网络允许后，在电脑管理页点「开启手机访问」。[Cloudflare Quick Tunnels](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/) 适合临时试用。登录页可从公网访问，配对、文件和消息经第三方中转。Wi-Fi 和移动数据均需联网。电脑需保持开机且不休眠。若组织策略禁止脚本或隧道，请保留本机模式。
+| 想做什么 | 文档 |
+| --- | --- |
+| 安装、添加主屏幕、切换项目 | [快速开始](docs/QUICKSTART.md) |
+| 查资料放在哪里、撤销设备、卸载 | [安全与隐私](SECURITY.md) |
+| 查看下一阶段的能力和验收标准 | [V0.1 至 V1.0](ROADMAP.md) · [GitHub 里程碑](https://github.com/cuipengdba/SuiXing-Codex/milestones?state=all) |
+| 从源码运行、测试或打包 | [贡献指南](CONTRIBUTING.md) · [Windows 打包](packaging/windows/README.md) |
 
-### 3. 扫码后核对数字
+## 社区与项目
 
-- **直接使用浏览器**　电脑点「生成配对码」，手机扫描一次性二维码。确认本人发起且两端的 4 位数字相同，再在电脑上允许。
-- **添加到 iPhone 主屏幕**　先扫描管理页底部的普通网址二维码，Safari 中选择「分享 → 添加到主屏幕」。从新图标打开，输入电脑新生成的 12 位配对码，再核对 4 位数字。
-- **停止或撤销**　关闭标签页不会停服务。可以在电脑管理页撤销某台设备、关闭手机访问或停止服务。服务或隧道重启后入口会变，需更新图标并重新配对。
+[反馈问题](https://github.com/cuipengdba/SuiXing-Codex/issues) · [提交改进](CONTRIBUTING.md) · [Apache-2.0](LICENSE) · [项目声明](NOTICE)
 
-## 语音与隐私
-
-浏览器的 [SpeechRecognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) 支持程度不同，部分实现会将语音交给在线服务。应用不把麦克风音频上传到随行Codex 后端。无法启用麦克风时，可以使用 iPhone 键盘听写。朗读使用 [SpeechSynthesis](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis)，优先选择本地中文声音。切换会话或进入后台时停止语音。
-
-只连接自己的设备。所有已配对设备都能访问已授权的工作区及相应的历史，普通文件也可能含敏感内容。请查看[数据存放位置、权限边界和撤销说明](SECURITY.md)。
-
-## 参与项目
-
-- [路线图与各版本验收条件](ROADMAP.md) · [GitHub 里程碑](https://github.com/cuipengdba/SuiXing-Codex/milestones)
-- [开发、测试与贡献](CONTRIBUTING.md) · [版本记录](CHANGELOG.md)
-- [Apache License 2.0](LICENSE) · [第三方与项目声明](NOTICE)
+随行Codex 是独立社区项目，与 OpenAI 无官方隶属关系。模型和用量由用户自己的 Codex 账户提供。
