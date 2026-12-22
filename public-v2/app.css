@@ -364,6 +364,19 @@ select:disabled{opacity:.66}
 #autoRead span:before{content:"";width:22px;height:22px;background:white;border-radius:50%}
 #autoRead[aria-checked=true] span{background:var(--accent);justify-content:flex-end}
 #browser .sheetBody{display:flex;flex-direction:column;height:min(82dvh,710px,calc(var(--chat-height,100dvh) - env(safe-area-inset-top) - 14px))}
+#deepSearch{flex:none;color:var(--accent);font-weight:600;min-height:40px}
+#projectSearch .sheetBody{display:flex;flex-direction:column;height:min(84dvh,750px,calc(var(--chat-height,100dvh) - 14px))}
+#searchFolder{font-size:13px;color:var(--muted);overflow-wrap:anywhere;max-height:54px;overflow:auto;margin:2px 0 10px}
+#searchProjectForm{display:grid;grid-template-columns:minmax(0,1fr) 74px;gap:8px}
+#searchProjectForm>*{min-width:0;min-height:46px;border-radius:12px}
+#searchWord{background:var(--soft);color:var(--ink);padding:0 12px;border:1px solid var(--line)}
+#searchKinds{display:flex;margin-top:10px;gap:6px}
+#searchKinds button{padding:0 12px;border-radius:11px;color:var(--muted);font-size:14px;min-height:38px}
+#searchKinds button[aria-pressed=true]{color:var(--accent);background:var(--mint);font-weight:600}
+#searchRows{flex:1;overflow:auto;min-height:96px;overscroll-behavior:contain}
+#searchRows a{display:block;color:var(--ink);padding:12px 0;text-decoration:none;overflow-wrap:anywhere;border-bottom:1px solid var(--line);font-size:14px}
+#searchRows small{color:var(--accent);display:block;margin-top:4px}
+#searchRows code{display:block;font:13px/1.6 ui-monospace,monospace;margin-top:5px;white-space:pre-wrap;unicode-bidi:plaintext}
 #root{flex:none}
 .fileFilters{display:grid;grid-template-columns:minmax(0,1fr) 25% 28%;gap:6px;margin-top:8px}
 #browser .fileFilters>*{min-width:0;width:100%;color:var(--ink);background-color:var(--soft);padding:0 6px;height:42px;min-height:0;font-size:16px;margin:0;border-radius:10px;border:1px solid var(--line)}

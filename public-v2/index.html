@@ -425,6 +425,7 @@
       <div class="hubGrid">
         <button id="hubDesktop"><svg class="icon"><use href="#pc"/></svg>电脑对话</button>
         <button id="hubBoard"><svg class="icon"><use href="#listVoice"/></svg>任务总览</button>
+        <button id="hubSearch"><svg class="icon"><use href="#search"/></svg>项目搜索</button>
         <button id="hubFiles"><svg class="icon"><use href="#folder"/></svg>电脑文件</button>
         <button id="hubFind"><svg class="icon"><use href="#search"/></svg>对话查找</button>
         <button id="hubExport"><svg class="icon"><use href="#download"/></svg>交接导出</button>
@@ -522,11 +523,26 @@
       <input hidden type="file" accept="image/*" capture="environment" id="cameraInput">
     </div>
   </dialog>
+  <dialog id="projectSearch" class="sheet" aria-labelledby="searchProjectTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="searchProjectTitle">搜索项目文件</h2><button class="iconBtn" data-dismiss aria-label="关闭搜索"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p id="searchFolder"></p>
+      <form id="searchProjectForm">
+        <input id="searchWord" aria-label="搜索内容" type="search" enterkeyhint="search" maxlength="100" placeholder="文件名或代码片段" autocomplete="off" spellcheck="false" required>
+        <button id="searchGo" class="primary">搜索</button>
+      </form>
+      <div id="searchKinds"><button id="matchAll">全部</button><button id="matchText">仅正文</button><button id="matchName">仅文件名</button></div>
+      <p id="searchReport" role="status" class="tip"></p>
+      <div id="searchRows"></div>
+      <p class="tip">包含子目录，忽略大小写。最多检查 500 个文件，读取 8 MiB，显示 48 项。正文仅支持 512 KiB 以内的 UTF-8 文本。</p>
+    </div>
+  </dialog>
+
   <dialog id="browser" class="sheet" aria-labelledby="browserHeading">
     <div class="sheetBody">
       <div class="sheetTitle"><svg class="icon"><use href="#folder"/></svg><h2 id="browserHeading">电脑文件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
       <select id="root" aria-label="选择电脑工作区"></select>
-      <div id="location"><button id="up" class="iconBtn" aria-label="上一级"><svg class="icon"><use href="#arrow"/></svg></button><span id="path"></span></div>
+      <div id="location"><button id="up" class="iconBtn" aria-label="上一级"><svg class="icon"><use href="#arrow"/></svg></button><span id="path"></span><button id="deepSearch" aria-controls="projectSearch">搜索子目录</button></div>
       <div class="fileFilters">
         <input id="fileQuery" type="search" aria-label="搜索已加载的名称" placeholder="查找文件" autocomplete="off" maxlength="160">
         <select id="fileKind" aria-label="文件类型"><option value="any">全部</option><option value="folder">目录</option><option value="doc">文档</option><option value="image">图片</option><option value="code">代码</option><option value="other">其他</option></select>

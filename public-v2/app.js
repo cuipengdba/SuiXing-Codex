@@ -990,6 +990,7 @@ function syncTrace(){
   }));
 }
 $('hubTimeline').onclick=openTrace;
+$('hubSearch').onclick=()=>{clearHub();openProjectSearch()};
 $('traceSheet').addEventListener('close',()=>{if(!$('traceSheet').open){traceId=traceSignature='';$('traceRows').replaceChildren();write('traceInfo','');}});
 function openInbox(){
   if(mode!=='chat'||first)return;
@@ -2220,6 +2221,7 @@ const shortcuts = [
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
   ['timeline','任务时间线',openTrace,()=>!!current&&!snapshot.readOnly],
   ['find','查找对话',openFind,()=>!!current],
+  ['search','项目搜索',openProjectSearch,()=>!$('project').disabled],
   ['handoff','交接导出',openHandoff,canExport],
   ['prompts','常用指令',openRecipes,editableDraft],
   ['desktop','电脑对话',()=>openDrawer(true),()=>online && snapshot.roots?.some(r=>r.desktop!==false)],
@@ -3165,6 +3167,7 @@ function updateBrowser() {
   const switching = browseRoot !== d.rootId;
   const outside = d.dir && browseDir !== d.dir && !browseDir.startsWith(d.dir + '/');
   const locked = isReadOnly(current) || d.posting || d.pending;
+  visible('deepSearch',!mention && !outside && !switching);
   visible('useDir',!mention && !selected && !snapshot.readOnly);
   write('doneFiles',mention ? '取消引用' : d.files.length ? '完成 · 已选 ' + d.files.length : '完成');
   write('folderHint',mention ? '点文件后将相对路径写入草稿并附加文件。只可浏览当前工作目录及下级目录。' :
@@ -3315,6 +3318,84 @@ $('browser').addEventListener('close',() => {
 $('root').onchange = () => { if (!mention) { browseRoot = $('root').value; goTo(''); } };
 $('up').onclick = () => goTo(browseDir.split(/[\\/]/).filter(Boolean).slice(0,-1).join('/'));
 $('moreFiles').onclick = () => goTo(browseDir,fileOffset);
+let projectSearchView=null;
+const searchKinds={all:'matchAll',text:'matchText',name:'matchName'};
+function validProjectSearch(view) {
+  return view && view===projectSearchView && $('projectSearch').open && mode==='chat' &&
+    screen===view.screen && selected===view.thread && scope===view.scope && draft()===view.draft &&
+    view.draft.rootId===view.rootId && rootById(view.rootId) && underMention(view.dir,view.draft.dir);
+}
+function clearSearchResults() {
+  $('searchRows').replaceChildren();
+  write('searchReport','');
+  $('searchGo').disabled=false;
+  if(projectSearchView) projectSearchView.ticket++;
+}
+function clearProjectSearch() {
+  projectSearchView=null;
+  clearSearchResults();
+  $('searchWord').value='';
+  write('searchFolder','');
+}
+function setSearchKind(kind) {
+  if (!validProjectSearch(projectSearchView)) return;
+  clearSearchResults();
+  projectSearchView.kind=kind;
+  for (const [k,id] of Object.entries(searchKinds)) $(id).setAttribute('aria-pressed',String(k===kind));
+}
+function openProjectSearch() {
+  if (mode!=='chat'||first||!online||!snapshot.ready||mention||selected&&!current) return;
+  const d=draft(), root=rootById(d.rootId), browsing=$('browser').open;
+  const dir=browsing?browseDir:d.dir;
+  if (!root||browsing&&browseRoot!==root.id||!underMention(dir,d.dir)) return;
+  clearProjectSearch();
+  projectSearchView={draft:d,rootId:root.id,dir,thread:selected,screen,scope,ticket:0};
+  show('projectSearch');
+  setSearchKind('all');
+  write('searchFolder',[root.name,dir].filter(Boolean).join(' / '));
+  $('searchWord').value=browsing?$('fileQuery').value.slice(0,100):'';
+  $('searchWord').focus?.();
+}
+function searchResult(view,ticket,row) {
+  const a=make('a');
+  a.href='/api/download?'+params({rootId:view.rootId,path:row.path});
+  a.download=row.name;
+  a.append(make('strong','',row.path),make('small','',row.line?'第 '+row.line+' 行':'文件名 · '+bytes(row.size)));
+  if (row.line) a.append(make('code','',row.excerpt));
+  globalThis.SxTransfer?.attach(a);
+  const preview=a.onclick;
+  a.onclick=e=>{
+    if (!validProjectSearch(view)||view.ticket!==ticket) return e.preventDefault();
+    preview?.(e);
+  };
+  return a;
+}
+$('deepSearch').onclick=openProjectSearch;
+$('searchWord').oninput=clearSearchResults;
+$('projectSearch').addEventListener('close',()=>{if (!$('projectSearch').open) clearProjectSearch();});
+for (const [kind,id] of Object.entries(searchKinds)) $(id).onclick=()=>setSearchKind(kind);
+$('searchProjectForm').onsubmit=async e=>{
+  e.preventDefault();
+  const view=projectSearchView, word=$('searchWord').value.trim();
+  if (!word||!validProjectSearch(view)||$('searchGo').disabled) return;
+  clearSearchResults();
+  const {rootId,dir,ticket,kind}=view;
+  $('searchGo').disabled=true;
+  write('searchReport','正在电脑上搜索…');
+  const valid=()=>validProjectSearch(view)&&ticket===view.ticket;
+  try {
+    const result=await api('search',{rootId,dir,word,kind,thread:view.thread});
+    if (!valid()) return;
+    $('searchRows').replaceChildren(...result.hits.map(row=>searchResult(view,ticket,row)));
+    $('searchRows').scrollTop=0;
+    write('searchReport','找到 '+result.hits.length+' 项 · 检查 '+result.files+' 个文件'+
+      (result.skipped?' · 跳过 '+result.skipped+' 项':'')+(result.limited?' · 已达限制，请缩小范围':''));
+  } catch(err) {
+    if (!valid()) return;
+    if (err.status===401) return notifyError(err);
+    write('searchReport',err.message);
+  } finally {if (valid()) $('searchGo').disabled=false;}
+};
 $('useDir').onclick = () => {
   const d = draft();
   if (mention || snapshot.readOnly || selected || d.posting || uploading(d) || !rootById(browseRoot)) return;

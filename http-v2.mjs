@@ -6,6 +6,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 import {inspectFile} from './preview.mjs';
+import {searchProject} from './project-search.mjs';
 import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
 import {backup,diagnostics,version as appVersion} from './maintenance.mjs';
 const base=import.meta.dirname;
@@ -224,6 +225,19 @@ export function listener(services,pc){
         case '/api/download':return download(res,spaces.file(policy.root(rootId),query.get('path')),authorized);
       }
     }else{
+      // Read-only search uses a POST body to keep private search text out of URL logs.
+      if(key==='/api/search'){
+        const input=await body(req);check();
+        const folder=policy.root(input.rootId);
+        const withinThread=()=>{
+          if(input.thread==null)return true;
+          const t=policy.thread(input.thread);
+          return t.rootId===folder&&typeof input.dir==='string'&&
+            (!t.dir||input.dir===t.dir||input.dir.startsWith(t.dir+'/'));
+        };
+        if(!withinThread())fault('搜索仅限当前工作目录。',403);
+        return finish(searchProject(spaces,d.id,folder,input,()=>authorized()&&!res.destroyed&&withinThread()));
+      }
       // A viewer may only open an existing desktop thread in its private
       // in-memory view. All other authenticated writes (including future
       // endpoints and streaming uploads) are denied before reading the body.

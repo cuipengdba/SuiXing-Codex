@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.3.0 · 项目全文搜索
+
+在工作目录中跨文件搜索文件名和正文，点命中项打开文件。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.3.0)
+
 ## V3.2.0 · 任务时间线
 
 按发生顺序查看任务步骤、工具状态及等待确认的过程，结束后仍能回看。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.2.0)

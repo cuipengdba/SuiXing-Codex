@@ -412,3 +412,51 @@ test('in-flight downloads are interrupted when the device loses access', async t
   jobs.file = () => ({name:'data.txt',size:11,open:()=>Readable.from(stream())});
   await assert.rejects(phone('/api/file?id=demo',{token}),/授权已撤销|premature close/i);
 });
+
+test('project search traverses approved children and keeps protected or linked files out',async t=>{
+  const {phone,pair,spaces,root,project,jobs}=setup(t);
+  const {token}=await pair(true);
+  const other=spaces.add(project);
+  const search=(word,rest={})=>phone('/api/search',{data:{rootId:'default',word,...rest},token});
+  fs.mkdirSync(path.join(root,'src','lib'),{recursive:true});
+  fs.mkdirSync(path.join(root,'src','.hidden'));
+  fs.writeFileSync(path.join(root,'a.txt'),'Test.*');
+  fs.writeFileSync(path.join(root,'src','lib','Test.js'),'first\r\nconst text = "TeSt.*";\r\nTest again');
+  for(const file of ['.hidden/private.txt','config.json','password.txt','data.pdf','README.sh.exe']){
+    fs.writeFileSync(path.join(root,'src',file),'Test.*');
+  }
+  fs.writeFileSync(path.join(root,'src','skip.txt'),'Test.*\x00text');
+  fs.writeFileSync(path.join(project,'unshared.txt'),'Test.*');
+  fs.linkSync(path.join(project,'unshared.txt'),path.join(root,'src','linked.txt'));
+  jobs.find=id=>({id,rootId:'default',dir:'src'});
+  assert.equal((await search('test',{thread:'current',dir:'sibling'})).status,403);
+  const r=await search('test.*',{dir:'src',thread:'current'});
+  assert.equal(r.status,200);
+  assert.deepEqual(r.value.hits.map(h=>[h.path,h.line,h.excerpt]),[['src/lib/Test.js',2,'const text = "TeSt.*";']]);
+  const names=await search('test',{kind:'name'});
+  assert.deepEqual(names.value.hits.map(h=>h.line),[0]);
+  assert.equal((await search('test',{rootId:other.id})).status,403);
+  assert.equal((await search('test',{dir:'../资料'})).status,403);
+  assert.equal((await search(' ')).status,400);
+  assert.equal((await search('foo',{kind:'regex'})).status,400);
+  assert.equal((await phone('/api/search',{data:{word:'test'}})).status,401);
+});
+test('project search limits matches, concurrent scans and in-flight revocation',async t=>{
+  const {phone,pair,root,spaces}=setup(t), {token}=await pair(false);
+  const {searchProject}=await import('../project-search.mjs');
+  fs.writeFileSync(path.join(root,'sample.txt'),'answer\n'.repeat(100));
+  fs.writeFileSync(path.join(root,'large.txt'),'answer'+' '.repeat(524288));
+  const search=()=>phone('/api/search',{data:{rootId:'default',word:'answer'},token});
+  const r=await search();
+  assert.equal(r.status,200);
+  assert.equal(r.value.hits.length,48);
+  assert.ok(r.value.limited&&r.value.hits.every(h=>h.name==='sample.txt'));
+  let allowed=true;
+  const run=()=>searchProject(spaces,'same-device','default',{word:'answer'},()=>allowed);
+  const pending=run();
+  await assert.rejects(run(),{httpStatus:429});
+  allowed=false;
+  await assert.rejects(pending,{httpStatus:403});
+  allowed=true;
+  assert.equal((await run()).hits.length,48);
+});
