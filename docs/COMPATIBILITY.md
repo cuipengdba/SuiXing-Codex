@@ -15,6 +15,17 @@
 | 通知 | 页面在线时可主动开启完成提醒，正文不含任务信息 | 不提供浏览器被系统关闭后的后台推送 |
 | 访问与撤销 | 可用移动网络、Wi-Fi 或自有 HTTPS 入口 | 默认仅本机。临时隧道经过 Cloudflare，重启需重新配对。自有入口须已有可信代理 |
 
+## V2.0 手机工作台
+
+| 操作 | 入口与范围 |
+| --- | --- |
+| 找回草稿 | 点顶部标题进入工作台。草稿按原线程和授权项目隔离，仅当前浏览器标签页可恢复 |
+| 阅读与查找 | 支持代码复制和换行、按问题跳转、关键词定位。查找范围仅含已载入消息 |
+| 交接和导出 | 预览最近一轮或已加载的问答，确认后复制或保存 Markdown。正文可能包含个人资料 |
+| 设备只读 | 电脑按设备选择项目和读写模式。只读允许查看、复制和下载，服务拒绝任务写入、审批及上传 |
+
+[完整操作指南](MOBILE.md) · [十版路线图](../ROADMAP.md)
+
 ## 测试记录
 
 | 平台 | 覆盖范围 | 尚未确认 |
@@ -29,7 +40,7 @@
 | iPhone 实体机与主屏幕 | 见下方真机清单 | 本轮未实测 iOS 17.7.1、实体 iPhone 或主屏幕模式 |
 | Android 实体机 | 有浏览器与模拟器测试脚本 | 未在实体 Android 手机运行本轮完整回归 |
 
-两组 iPhone 模拟器测试均使用与 V1.0.0 发布版相同的手机页面。Safari 竖屏尺寸为 393 × 852 点，设备像素比为 3，网页可见区域为 393 × 659。测试时[苹果的模拟器目录](https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex)中，iOS 17 系列最高为 17.5。该结果仅供其他小版本参考。
+此前 V1.0 的两组 iPhone 模拟器测试均使用与 V1.0.0 发布版相同的手机页面。Safari 竖屏尺寸为 393 × 852 点，设备像素比为 3，网页可见区域为 393 × 659。测试时[苹果的模拟器目录](https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex)中，iOS 17 系列最高为 17.5。该结果仅供其他小版本参考。
 
 Android 模拟器请使用主分支的测试脚本。它会等待输入框可编辑并检查草稿归属，再刷新页面。V1.0 标签中的旧脚本可能在项目加载前写入只读输入框。此次修正仅调整了测试等待逻辑，安装包中的手机页面和运行代码相同。两个平台的复测步骤见[参与指南](../CONTRIBUTING.md)。
 
@@ -44,8 +55,8 @@ Android 模拟器请使用主分支的测试脚本。它会等待输入框可编
 
 ## 升级与支持
 
-- V1.x 优先保留 V0.1 以来的本机目录与对话索引格式。升级前使用管理页备份设置和索引，另行备份项目资料。应用不转移登录凭据。新能力取决于本机 Codex 版本，如果缺少运行状态或审批内容，会限制相关操作。
-- [V1.9.0 下载](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0) · [V1.8.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v1.8.0/SuiXing-Codex-1.8.0-win-x64.msi) · [升级和回退步骤](QUICKSTART.md) · [从源码构建与验证](../packaging/windows/README.md)
+- V2.0 沿用 V0.1 以来的本机目录与对话索引格式。升级前使用管理页备份设置和索引，另行备份项目资料。应用不转移登录凭据。新能力取决于本机 Codex 版本，如果缺少运行状态或审批内容，会限制相关操作。
+- [V2.0.0 下载](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0) · [V1.9.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v1.9.0/SuiXing-Codex-1.9.0-win-x64.msi) · [升级和回退步骤](QUICKSTART.md) · [从源码构建与验证](../packaging/windows/README.md)
 - 社区发布包未签名。请从本仓库的 Release 下载，核对配套 SHA256SUMS.txt。若电脑策略阻止安装，请联系管理员。
 - 出现安全问题请停止手机访问并撤销设备，通过 [安全报告说明](../SECURITY.md) 联系维护者。请勿发送配对材料、工作文件和真实聊天。维护者优先处理未授权访问和数据损坏，评估受影响版本，发布修复及升级或回退说明。
 

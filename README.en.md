@@ -2,24 +2,32 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v1.9.0](https://img.shields.io/badge/Version-v1.9.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v1.9.0/SuiXing-Codex-1.9.0-win-x64.msi)
+[![Version v2.0.0](https://img.shields.io/badge/Version-v2.0.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.0.0/SuiXing-Codex-2.0.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v1.9.0/SuiXing-Codex-1.9.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.0.0/SuiXing-Codex-2.0.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v1.9.0 · Release highlights**
+**v2.0.0 · Release highlights**
 
-Choose light, dark or system appearance and adjust text size and line spacing. [Mobile guide (Chinese)](docs/MOBILE.md)
+Open the mobile workspace from the chat title to review your project, drafts and tasks and jump to search, handoff, voice and file tools. [Mobile guide (Chinese)](docs/MOBILE.md)
 
-[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.8.0)
+[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0)
 
 V1.0 was tested with [Safari on the iPhone 14 Pro simulator (iOS 17.5 and 18.5)](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50972727210), [WebView on the Android 15 emulator](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971375539) and the [Windows installer lifecycle test](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971824156). Mobile tests used synthetic data. Home Screen mode on iPhone, audio interruptions, headset changes, HEIC capture and network handoffs still need physical device checks.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
+
+## Tap the conversation title to open the workspace
+
+| Workspace and drafts | Handoff preview | Dark mode |
+| :---: | :---: | :---: |
+| ![Workspace](docs/assets/phone-v2-hub.png) | ![Handoff](docs/assets/phone-v2-export.png) | ![Dark mode](docs/assets/phone-v2-dark.png) |
+
+Return to an unsent draft, search a conversation, read code or review tasks across authorized projects. The PC can restrict a phone to read-only access. A viewer can still copy, export and download authorized content.
 
 ## What carries over
 

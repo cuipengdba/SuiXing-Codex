@@ -65,7 +65,7 @@ python.exe packaging/windows/test_install.py `
 
 ### 在 GitHub 托管 Windows 环境验证安装器
 
-维护者可以在主仓库的 [Windows installer lifecycle](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/installer.yml) 选择 main 手动运行。默认会核对公开发行的 V0.2.0 和 V0.7.0 的固定 SHA-256。测试更高版本时输入不含 v 的版本号和发行 MSI 的完整 SHA-256。流程仅在没有随行Codex 或个人资料的 GitHub 托管 Windows 临时环境执行。它检查全新安装、就地升级、卸载、手动回退、快捷方式和合成资料保留情况。该流程不模拟安装事务中的故障。
+维护者可以在主仓库的 [Windows installer lifecycle](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/installer.yml) 选择 main 手动运行。默认会核对公开发行的 V0.2.0 和 V0.7.0 的固定 SHA-256。测试更高版本时输入不含 v 的版本号和发行 MSI 的完整 SHA-256。从 V2.0 起，升级与手动回退的基线为固定校验值的 V1.0.0。流程仅在没有随行Codex 或个人资料的 GitHub 托管 Windows 临时环境执行。它检查全新安装、就地升级、卸载、手动回退、快捷方式和合成资料保留情况。该流程不模拟安装事务中的故障。
 
 ## 升级与回退
 

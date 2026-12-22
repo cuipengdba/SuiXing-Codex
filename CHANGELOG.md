@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.0.0 · 手机工作台
+
+点顶部标题打开工作台，查看当前项目、会话状态和草稿，直接进入查找、交接、任务总览和常用工具。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0)
+
 ## V1.9.0 · 手机阅读偏好
 
 按需选择浅色、深色或跟随系统，调整消息字号和行距，实时预览阅读效果。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0)
