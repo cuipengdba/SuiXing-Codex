@@ -7,6 +7,7 @@ import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 import {inspectFile} from './preview.mjs';
 import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
+import {backup,diagnostics} from './maintenance.mjs';
 const base=import.meta.dirname;
 const pcCookie='sx_community_admin';
 const generation=new WeakMap();
@@ -107,7 +108,7 @@ export function listener(services,pc){
     }
     if(pc&&key.startsWith('/admin/')){
       if(!write&&key==='/admin/status')return json({...basic(),bundled:services.bundled===true,network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...pairs.info(),...jobs.admin(),
-        networkMode:tunnel.networkMode,privateOrigin:tunnel.privateOrigin,verifiedAt:tunnel.verifiedAt,phonePort:tunnel.port,audit:audit.list()});
+        networkMode:tunnel.networkMode,privateOrigin:tunnel.privateOrigin,verifiedAt:tunnel.verifiedAt,phonePort:tunnel.port,audit:audit.list(),diagnostics:diagnostics(services)});
       if(!write)fault('无此功能。',404);
       const v=await body(req);
       switch(key){
@@ -153,6 +154,9 @@ export function listener(services,pc){
           jobs.invalidate();
           return json({ok:true,root});
         }
+        case '/admin/backup':
+          if(access.closing||jobs.active.size||jobs.failedSave)fault('请等任务和保存完成后再备份。',409);
+          return json(backup(path.dirname(services.ticket)));
         case '/admin/shutdown':
           if(jobs.active.size||access.closing)fault('请等待任务结束后再关闭。',409);
           access.closing=true;

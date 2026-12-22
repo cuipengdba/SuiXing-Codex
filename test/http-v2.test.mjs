@@ -209,6 +209,17 @@ test('a device scope change during a fetch prevents stale responses',async t=>{
   assert.equal(result.value.messages,undefined);
 });
 
+test('diagnostics and migration snapshots are restricted to the local control panel',async t=>{
+  const {phone,pc,pair,jobs}=setup(t);
+  const {token,admin}=await pair();
+  const diag=(await pc('/admin/status',{token:admin})).value.diagnostics;
+  assert.equal(diag.connected,true);
+  assert.equal((await phone('/api/state',{token})).value.diagnostics,undefined);
+  assert.equal((await phone('/admin/backup',{token,data:{}})).status,404);
+  jobs.active.set('task',{});
+  assert.equal((await pc('/admin/backup',{token:admin,data:{}})).status,409);
+});
+
 test('only idle PC sessions can add, share or revoke a workspace', async t => {
   const {pc,unlock,jobs,project,spaces} = setup(t);
   const token = await unlock();

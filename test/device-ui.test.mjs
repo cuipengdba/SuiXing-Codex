@@ -15,7 +15,10 @@ test('未授权任何项目时禁用发送，授权非默认项目后自动绑�
   assert(!p.ui.send.disabled);
   p.ui.queueToggle.onclick();
   assert.match(p.ui.enqueueDraft.textContent,/项目甲/);
+  p.run("toast('项目甲已上传')");
+  assert(!p.ui.toast.hidden);
   p.state.roots=[];await p.run('refresh()');
+  assert(p.ui.toast.hidden);
   assert(!p.ui.queueSheet.open && p.ui.send.disabled);
   assert.equal(p.ui.prompt.value,'');
   assert(!p.storage.getItem('sx.drafts.v2').includes('草稿不可泄露'));

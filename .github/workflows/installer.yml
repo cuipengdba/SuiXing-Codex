@@ -1,0 +1,33 @@
+name: Windows installer lifecycle
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published release version without the v prefix'
+        type: string
+        required: true
+        default: '0.7.0'
+      sha256:
+        description: 'Candidate MSI SHA-256, required unless the release is pinned'
+        type: string
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    if: github.repository == 'cuipengdba/SuiXing-Codex' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check packaging policy and upgrade identity
+        run: python.exe packaging/windows/test_build.py
+      - name: Test install, upgrade, manual rollback and uninstall on a disposable runner
+        shell: pwsh
+        env:
+          SX_VERSION: ${{ inputs.version }}
+          SX_SHA256: ${{ inputs.sha256 }}
+        run: ./packaging/windows/ci-lifecycle.ps1

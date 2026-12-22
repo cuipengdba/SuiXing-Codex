@@ -2,18 +2,18 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v0.8.0](https://img.shields.io/badge/Version-v0.8.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.8.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.8.0/SuiXing-Codex-0.8.0-win-x64.msi)
+[![Version v0.9.0](https://img.shields.io/badge/Version-v0.9.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.9.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.9.0/SuiXing-Codex-0.9.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.8.0/SuiXing-Codex-0.8.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.8.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.9.0/SuiXing-Codex-0.9.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.9.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v0.8.0 · Release highlights**
+**v0.9.0 · Release highlights**
 
-Scope device access by project, review local connection events and optionally use a private HTTPS reverse proxy.
+Build and verify Windows installers with dependency checks and documented upgrade and recovery procedures.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 

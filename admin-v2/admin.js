@@ -412,6 +412,7 @@ function controls() {
   for (const b of document.querySelectorAll('main button')) b.disabled = disabled;
   byId('generate').disabled = disabled || !endpoint || statusData.network!=='online';
   byId('shutdown').disabled = disabled || !!statusData?.running;
+  byId('backup').disabled = disabled || !!statusData?.running || !statusData?.diagnostics?.canSave;
   const cannotEdit = disabled || !!statusData?.running;
   byId('addProjects').disabled = cannotEdit || !statusData?.ready;
   byId('addRoot').disabled = cannotEdit;
@@ -465,6 +466,14 @@ function render(data) {
   drawModels(data.models || []);
   put('networkNote',data.networkNote);
   connectionInfo(data);
+  const diag=data.diagnostics;
+  if(diag)put('diagnostics',[
+    '随行Codex v'+diag.version+(diag.bundled?' 安装版':' 源码版'),
+    'Node.js '+diag.runtime+' '+diag.arch,
+    diag.connected?'Codex 已连接':'请确认 Codex 登录状态',
+    diag.history?'历史已就绪':'等待读取历史',
+    diag.canSave?'保存正常':'检查磁盘与权限'
+  ].join(' · '));
   put('pairTitle',data.devices?.length ? '配对另一台手机' : '配对手机');
   put('codeHint',endpoint ? '每个配对码仅可使用一次' : data.network==='connecting' ? '正在准备手机网址，请稍候。' : '请先开启手机访问，再生成配对码。');
   put('networkToggle',data.network==='online'||data.network==='connecting'?'关闭手机访问':data.networkMode==='private'?'开启 Cloudflare 临时入口':data.network==='offline'?'重新连接':'开启手机访问');
@@ -493,6 +502,7 @@ function disconnect() {
   drawModels([]);
   put('networkNote','');
   byId('auditList').replaceChildren();
+  put('diagnostics','电脑服务未连接。');
   byId('scopeEditor').close();byId('deviceRoots').replaceChildren();
   put('codeHint','');
   show('connectionError',true);
@@ -526,7 +536,8 @@ async function post(path,payload,message,onError=toast) {
   clearTimeout(pollTimer);
   controls();
   try {
-    await call(path,payload);
+      const reply=await call(path,payload);
+      if(path==='backup')put('backupNote','已核对 '+reply.count+' 个文件。备份位置 %LOCALAPPDATA%\\SuixingCodexCommunity-v01\\upgrades\\'+reply.name+'。请勿对外分享。');
     if (path==='shutdown') {
       stopped = true;
       disconnect();
@@ -540,6 +551,7 @@ async function post(path,payload,message,onError=toast) {
     if (!stopped) await poll();
   }
 }
+byId('backup').onclick = () => post('backup',{},'本机备份已完成');
 byId('viewModels').onclick = () => byId('models').showModal();
 byId('addRoot').onclick = openRootForm;
 byId('addProjects').onclick = openProjects;

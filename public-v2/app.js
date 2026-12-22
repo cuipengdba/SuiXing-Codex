@@ -1134,6 +1134,7 @@ async function refresh() {
       !s.roots.some(r => r.id === old.id && r.path === old.path && (!old.desktop || r.desktop))).map(r => r.id));
     if (revoked.size) {
       voice?.reset(); waitingAnswer = null;
+      clearTimeout(toastTimer); visible('toast',false);
       closeDialogs(); fileTicket++; listTicket++; olderTicket++; lastNav = filterKey = queueKey = '';
       desktopThreads = []; desktopCursor = null; editingId = null;
       browseRoot = browseDir = ''; $('nickname').value = $('query').value = '';

@@ -4,7 +4,7 @@
 
 ### Windows 一键安装
 
-先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.8.0/SuiXing-Codex-0.8.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
+先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v0.9.0/SuiXing-Codex-0.9.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
 
 ### 从源码启动（开发者）
 
@@ -76,6 +76,12 @@ npm.cmd run setup-tunnel
 核对手机与电脑的四位数字后，点「数字一致，选择项目」，勾选要授予这台手机的目录。以后可在「已授权设备」中调整权限或撤销连接。调整前请保存草稿、等待当前任务结束。电脑可查看本次运行的连接记录。手机任务完成提醒需要主动开启，在页面运行时有效，通知不含任务标题或正文。
 
 普通用户可继续使用内置的 Cloudflare 临时入口。已有私有网络或自有域名的用户可在管理页展开「已有私网或自有 HTTPS 入口」，让自己的 HTTPS 反向代理仅转发到所示的手机服务回环端口，保留原始 Host 与 X-Panel，可信代理应设置 X-Forwarded-Proto 为 https。使用电脑与手机均信任的有效 TLS 证书。切勿转发管理端口。填写完整 HTTPS 源地址并点「验证并开启」。每 30 秒复核，验证失败时会断开配对。重新启动后端口可能变化，请检查转发目标并重新配对。
+
+## 11. 安装新版和回退
+
+先保存手机草稿、清空未开始的队列，等待任务完成。电脑管理页展开「版本、连接诊断与升级备份」，点「备份项目设置和对话索引」，记下显示的本机目录。备份不含登录凭据、配对和原始对话正文，请单独保留工作文件。点「停止服务」，核对新 MSI 的 SHA-256，再双击安装。
+
+如需回退，停止服务，保留当前数据副本，在 Windows「设置 → 应用」中卸载随行Codex。安装 [历史发行页](https://github.com/cuipengdba/SuiXing-Codex/releases) 中此前使用的版本。通常可以直接使用原始设置。如有兼容问题，停止服务后再从备份恢复对应 JSON 到 `%LOCALAPPDATA%\SuixingCodexCommunity-v01`。不要覆盖 Codex 的登录资料。首次重启时先核对项目，再开放手机访问。
 
 ## 语音与隐私
 
