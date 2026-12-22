@@ -680,6 +680,80 @@ test('追问超时、撤回、断开或失去授权后不能再答复',async t=>
   assert.throws(()=>jobs.answer(id,next.id,[1],undefined,'phone'),status(409));
 });
 
+test('ordinary desktop resume limits both RPCs to the selected folder and preserves the original thread', async t => {
+  // A desktop thread can have more roots than the phone is allowed to use.
+  // Emulate a server that inherits them unless the client replaces the list.
+  let enabledAtConnect;
+  const {jobs,thread,root,open,id,remote,workers}=await fixture(t,{onConnect(worker){
+    enabledAtConnect=worker.workspaceApi;
+    const rpc=worker.call.bind(worker);
+    worker.call=async(method,p)=>{
+      const result=await rpc(method,p);
+      if(method==='thread/resume'){
+        result.runtimeWorkspaceRoots=p.runtimeWorkspaceRoots??[worker.root,root];
+        result.sandbox.writableRoots=result.runtimeWorkspaceRoots.filter(r=>r!==worker.root);
+      }
+      return result;
+    };
+  }});
+  thread.cwd=path.join(root,'章节');
+  await open();
+  const request={id,revision:(await jobs.get(id)).revision,text:'在原会话继续',requestId:randomUUID()};
+  const reply=await jobs.send(request,'phone');
+  assert.equal(enabledAtConnect,true);
+  assert.equal(reply.id,id);
+  assert.equal(reply.status,'accepted');
+  assert.equal(jobs.receipt(request.requestId,'phone').id,id);
+  assert.equal((await jobs.send(request,'phone')).replayed,true);
+  assert.equal(workers.length,1);
+  const {calls}=workers[0];
+  assert.deepEqual(calls.map(c=>c.method),['thread/resume','turn/start']);
+  assert.equal(calls[0].params.sandbox,'workspace-write');
+  for(const {params} of calls){
+    assert.equal(params.threadId,remote);
+    assert.equal(params.cwd,thread.cwd);
+    assert.deepEqual(params.runtimeWorkspaceRoots,[thread.cwd]);
+    assert.equal(params.approvalPolicy,'untrusted');
+    assert.equal(params.approvalsReviewer,'user');
+  }
+  workers[0].complete();
+});
+
+test('unexpected resume metadata blocks the turn before any receipt, queue or fork', async t => {
+  let override;
+  const {jobs,open,id,remote,root,workers}=await fixture(t,{onConnect(w){w.override=override}});
+  await open();
+  const other=path.dirname(root);
+  const policy={type:'workspaceWrite',networkAccess:false,writableRoots:[]};
+  const wrongScope=[
+    {runtimeWorkspaceRoots:[root,other]}, {runtimeWorkspaceRoots:[other]},
+    {runtimeWorkspaceRoots:[]}, {runtimeWorkspaceRoots:null}, {runtimeWorkspaceRoots:[null]},
+    {sandbox:{...policy,writableRoots:[other]}}, {sandbox:{...policy,writableRoots:['.']}},
+    {sandbox:{...policy,writableRoots:null}}, {sandbox:{...policy,type:'dangerFullAccess'}},
+    {sandbox:{...policy,networkAccess:true}}, {sandbox:{...policy,networkAccess:undefined}},
+    {approvalPolicy:'never'}, {approvalsReviewer:'auto_review'},
+    {cwd:other}, {thread:{id:remote,cwd:other}}, {thread:{id:remote}}
+  ];
+  for(const patch of [...wrongScope,{thread:{id:randomUUID(),cwd:root}},
+      {thread:{id:remote,cwd:root,status:{type:'active'}}}]){
+    override=patch;
+    const requestId=randomUUID(),text='这条尚未发送';
+    const revision=(await jobs.get(id,'phone')).revision;
+    const before=workers.length;
+    await assert.rejects(jobs.send({id,text,revision,requestId},'phone'),err=>{
+      assert.equal(err.httpStatus,423);
+      assert(!err.message.includes(other));
+      if(wrongScope.includes(patch))assert.match(err.message,/安全策略/);
+      return true;
+    });
+    assert.equal(workers.length,before+1);
+    assert.deepEqual(workers.at(-1).calls.map(c=>c.method),['thread/resume']);
+    assert.throws(()=>jobs.receipt(requestId,'phone'),status(404));
+    assert(!jobs.active.has(id));
+    assert(!(await jobs.get(id,'phone')).messages.some(m=>m.text===text));
+  }
+});
+
 test('occupied desktop writer rejects before receipt acceptance and can resume on release',async t=>{
   let locked=true;
   const {jobs,id,open,workers,remote}=await fixture(t,{onConnect(worker){

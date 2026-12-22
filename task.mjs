@@ -120,6 +120,8 @@ export class Task{
     this.review=t.review=new Review(t,this.jobs.spaces);
     b.on('offline',()=>this.finish('连接中断，请稍后重试。'));
     b.on('event',m=>this.event(m));b.on('request',m=>this.request(m));
+    // Scoped resume is an opt-in capability on the per-task worker only.
+    if(t.remote)b.workspaceApi=true;
     await b.connect();
     if(this.done||this.stopping)return this.finish();
     if(!b.ready)fault(b.notice||'无法连接电脑端 Codex。',503);
@@ -150,7 +152,8 @@ export class Task{
     if(!this.jobs.save())fault('无法保存对话索引，已停止发送。',503);
     this.onResume?.();
     this.starting=[];
-    const r=await b.call('turn/start',{threadId:remote,input,cwd:t.workspace,approvalPolicy:'untrusted',approvalsReviewer:'user',
+    const r=await b.call('turn/start',{threadId:remote,input,cwd:b.root,approvalPolicy:'untrusted',approvalsReviewer:'user',
+      ...(b.workspaceApi?{runtimeWorkspaceRoots:[b.root]}:{}),
       model:t.model||undefined,effort:t.effort||undefined});
     if(this.done)return;
     if(!r?.turn?.id)fault('没有收到本轮任务编号，请刷新检查结果。',409);

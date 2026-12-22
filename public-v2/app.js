@@ -133,7 +133,7 @@ function saveDrafts() {
     if (!d.text && !files.length && !d.pending && !d.forkRequest && id !== null && !skipped) continue;
     if (id === selected && isReadOnly(threadState())) d.waiting = !!d.text;
     entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,forkRequest:d.forkRequest,waiting:d.waiting,skipped,
-      rootPath:rootById(d.rootId)?.path});
+      resumeIssue:d.resumeIssue,rootPath:rootById(d.rootId)?.path});
   }
   try {
     sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,seenResults:[...seenResults],savedProjects:[...savedProjects.values()],openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
@@ -192,6 +192,7 @@ function restoreDrafts(s) {
         d.pending.body.text !== d.text.trim())) continue;
     if (d.pending?.relay && (s.readOnly || !t || t.source !== 'desktop' ||
         d.pending.body.draftScope !== scope || typeof d.pending.body.requestId !== 'string')) continue;
+    if (t?.source!=='desktop' || d.pending || !['policy','occupied'].includes(d.resumeIssue)) delete d.resumeIssue;
     if (!t || s.readOnly || typeof d.forkRequest !== 'string' || !/^[a-z0-9_-]{16,96}$/i.test(d.forkRequest)) delete d.forkRequest;
     drafts.set(d.id,{...d,posting:false,checking:false,forking:false});
   }
@@ -949,6 +950,14 @@ function relayBlock(d) {
   if (d.text.trim().length>16000) return '请将消息缩短到 16000 字符以内。';
   return '';
 }
+function resumeGuidance(d,direct,reason) {
+  if (!online || !snapshot.ready) return '请等待电脑重新连接。';
+  if (direct) return reason || '核对草稿后点「发送到电脑原会话」，沿用电脑端的模型和权限。';
+  if (snapshot.desktopRelay===false)
+    return (d.text?'请先复制草稿。':'')+'如需直发，在电脑控制台「已授权设备 → 项目权限」勾选「允许发送到电脑原会话」，保存后刷新手机。';
+  if (snapshot.desktopRelay && d.files?.length) return '直发只支持文字，请先移除附件。';
+  return '请刷新进度，核对电脑端的原会话和工作区设置。';
+}
 function controls() {
   if (mode !== 'chat') return;
   const thread = threadState(), tasks = active(), isRunning = running();
@@ -1000,6 +1009,8 @@ function controls() {
   const waitingRelay=relayWaiting(thread,d);
   const occupied=!!control?.writerBusy&&!viewer&&!locked&&!waitingRelay;
   const direct=relayAvailable(d), reason=direct?relayBlock(d):'';
+  const blockedDraft=desktop && !locked && !isRunning && !waitingRelay && !frozen &&
+    control?.mode==='ready' && d.text?.trim() && d.resumeIssue;
   visible('handoff',desktop || locked || isRunning || waitingDraft || occupied);
   visible('desktopRelaySend',direct);
   $('desktopRelaySend').disabled=!direct||!!reason;
@@ -1007,14 +1018,15 @@ function controls() {
   $('continueBranch').disabled=!occupied||!!forkBlock(d);
   write('continueBranch',d.forkRequest?'核对分支回执':'带历史建分支并复制当前草稿');
   $('handoff').classList.toggle('locked',locked);
-  const relayLabel=delivery==='queued'?'已交桌面':delivery==='unknown'?'待核对':delivery==='received'?'桌面已收到':'';
+  const relayLabel=delivery==='queued'?'已交桌面':delivery==='unknown'?'待核对':
+    blockedDraft==='policy'?'工作区限制':blockedDraft?'原对话占用':delivery==='received'?'桌面已收到':'';
   write('controlBadge',viewer ? '只读' : relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
   write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' :
     delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
     delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
+    blockedDraft || (occupied && desktop && snapshot.desktopRelay!==undefined) ? resumeGuidance(d,direct,reason) :
     direct ? reason || (delivery==='received'?'可继续发到电脑原会话，沿用桌面设置。':
-      occupied?'可以直接在原会话继续，沿用电脑端的模型与权限。':'电脑上还开着这条对话？可直接发到原会话。') :
-    occupied && desktop && snapshot.desktopRelay===false?'可在电脑「已授权设备 → 项目权限」开启「允许发送到电脑原会话」。' :
+      '电脑上还开着这条对话？可直接发到原会话。') :
     delivery==='received'?'已收到上次消息，请在原会话查看最新进度。' :
     occupied ? control.note : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
     control?.note || (locked ? '可以写草稿，请等待本轮结束。' : '正在核对任务状态。'));
@@ -2640,6 +2652,7 @@ function acceptDesktopReceipt(d,pending,result) {
     return;
   }
   delete d.pending;
+  delete d.resumeIssue;
   d.relayQueued=result.delivery==='queued';
   if (d.text.trim()===text && !d.files.length) {
     d.text=''; d.waiting=false;
@@ -2848,6 +2861,9 @@ async function postTask(path,body) {
   const from = selected, d = draft();
   if (snapshot.readOnly || d.posting || mode !== 'chat') return;
   const stamp = screen;
+  const resuming=path==='send' && from && from===body.id && current?.source==='desktop' &&
+    current.control?.mode==='ready' && !running();
+  if (path==='send' || path==='queue') delete d.resumeIssue;
   if ((path === 'send' || path === 'queue') && !d.pending) {
     if (globalThis.crypto?.randomUUID) body.requestId = crypto.randomUUID();
     else if (scope) return toast('浏览器无法生成安全请求编号，请使用新版浏览器。');
@@ -2898,12 +2914,20 @@ async function postTask(path,body) {
       saveDrafts();
     }
     if (path === 'send' && d.pending) {
+      // Only a rejected pre-start request can offer an alternate send. A
+      // timeline error, an active turn or a missing receipt is not proof.
+      if (resuming && err.status===423 && drafts.get(from)===d && d.pending.body===body && body.text===d.text.trim()) {
+        if (/安全策略|工作区保护启动失败/.test(err.message)) d.resumeIssue='policy';
+        else if (/占用/.test(err.message)) d.resumeIssue='occupied';
+      }
       if (err.status === 409) d.pending.conflict = true;
       else if (err.status >= 400 && err.status < 500 && err.status !== 408) delete d.pending;
       else d.pending.status = 'pending';
       saveDrafts();
     }
-    if (path === 'send' && err.status === 409) {
+    if (resuming && d.resumeIssue) {
+      if (selected===from) toast(d.resumeIssue==='policy'?'工作区安全策略阻止了本次启动，草稿已保留。':'电脑仍占用原会话，草稿已保留。');
+    } else if (path === 'send' && err.status === 409) {
       if (from && from === selected && current?.revision === body.revision) current.revision = null;
       toast(err.message + ' 草稿已保留，正在更新对话，请核对后再发送。');
     } else notifyError(err);
@@ -3025,6 +3049,7 @@ function submitDraft(path) {
 }
 $('prompt').oninput = () => {
   draft().text = $('prompt').value;
+  if (!$('prompt').value.trim()) delete draft().resumeIssue;
   $('grow').dataset.text = $('prompt').value;
   saveDrafts();
   controls();

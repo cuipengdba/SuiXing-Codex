@@ -5,6 +5,25 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Compare by the Windows path rules on Windows. Only the selected working
+// directory may be writable, even if the desktop thread had additional roots.
+function workspaceProblem(root,out){
+  const same=p=>typeof p==='string'&&path.isAbsolute(p)&&path.relative(root,p)==='';
+  const policy=out?.sandbox;
+  if(!same(out?.cwd)||!same(out?.thread?.cwd))return '返回的工作目录与当前项目不一致';
+  if(out.approvalPolicy!=='untrusted'||out.approvalsReviewer!=='user')return '审批方式与手机工作区不一致';
+  if(policy?.type!=='workspaceWrite')return '未获得限定项目的写入权限';
+  if(policy.networkAccess!==false)return '无法确认工作区网络限制';
+  if(!Array.isArray(policy.writableRoots)||!policy.writableRoots.every(same))return '可写范围未限定在当前项目';
+  if(out.runtimeWorkspaceRoots!==undefined&&(!Array.isArray(out.runtimeWorkspaceRoots)||
+    out.runtimeWorkspaceRoots.length!==1||!same(out.runtimeWorkspaceRoots[0])))return '会话的工作区范围与当前项目不一致';
+  return '';
+}
+function preflight(message){
+  // Only static, non-sensitive diagnostics may be shown on a phone.
+  throw Object.assign(new Error(message),{httpStatus:409});
+}
+
 function identity(account){
   const email=account?.email?.trim().toLowerCase();
   return email?createHash('sha256').update(JSON.stringify([account.type,email,account.workspaceName||''])).digest('hex'):'';
@@ -56,7 +75,7 @@ export class Bridge extends EventEmitter{
           if(v.error)cb.reject(Object.assign(new Error(v.error.message),{rpcCode:v.error.code}));else cb.resolve(v.result);
         }
       });
-      await this.call('initialize',{clientInfo:{name:'suixing_codex',title:'随行Codex',version:'4.2.1'},capabilities:{experimentalApi:this.queueApi===true}});
+      await this.call('initialize',{clientInfo:{name:'suixing_codex',title:'随行Codex',version:'4.2.2'},capabilities:{experimentalApi:this.queueApi===true||this.workspaceApi===true}});
       this.write({method:'initialized'});
       const a=await this.call('account/read',{refreshToken:false});
       this.ready=!!a.account&&a.account.type!=='apiKey';
@@ -104,15 +123,16 @@ export class Bridge extends EventEmitter{
     return params;
   }
   async begin(thread,model){
-    const out=await this.call(thread?'thread/resume':'thread/start',Bridge.threadParams(this.root,thread,model));
-    if(!out.thread?.id||(thread&&out.thread.id!==thread)||out.thread.status?.type==='active'||
-      (out.thread.cwd&&path.relative(out.thread.cwd,this.root)!=='')||
-      out.sandbox?.type!=='workspaceWrite'||out.sandbox.networkAccess||
-      (out.sandbox.writableRoots||[]).some(x=>path.resolve(x).toLowerCase()!==this.root.toLowerCase())||
-      out.approvalPolicy!=='untrusted'||out.approvalsReviewer!=='user'||
-      path.resolve(out.cwd).toLowerCase()!==this.root.toLowerCase()){
-      throw new Error('安全策略不符合工作区要求，已阻止启动。');
-    }
+    const params=Bridge.threadParams(this.root,thread,model);
+    // Request a narrower workspace in the original resume call. No retry
+    // with broader permissions, second writer, implicit fork or queued turn.
+    if(thread&&this.workspaceApi)params.runtimeWorkspaceRoots=[this.root];
+    const out=await this.call(thread?'thread/resume':'thread/start',params);
+    if(typeof out?.thread?.id!=='string'||!out.thread.id||(thread&&out.thread.id!==thread))
+      preflight('返回的对话编号不一致，已停止发送。请刷新原会话。');
+    if(out.thread.status?.type==='active')preflight('电脑端仍在处理这条对话。请等本轮结束后刷新再发送。');
+    const problem=workspaceProblem(this.root,out);
+    if(problem)preflight('工作区安全策略检查未通过。'+problem+'，本次没有发送。');
     return out.thread.id;
   }
   async fork(thread,lastTurnId){
@@ -120,15 +140,11 @@ export class Bridge extends EventEmitter{
     if(typeof thread!=='string'||!thread||typeof lastTurnId!=='string'||!lastTurnId||!this.ready||!this.accountKey)throw Error('无法核对来源对话。');
     const accountKey=this.accountKey;
     const out=await this.call('thread/fork',{...Bridge.threadParams(this.root,thread),lastTurnId,ephemeral:false});
-    const child=out?.thread,policy=out?.sandbox;
-    const same=x=>typeof x==='string'&&path.isAbsolute(x)&&path.relative(this.root,x)==='';
+    const child=out?.thread;
     if(!this.ready||this.accountKey!==accountKey||!child||child.forkedFromId!==thread||
        typeof child.id!=='string'||!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(child.id)||
        child.id.toLowerCase()===thread.toLowerCase()||child.ephemeral!==false||child.parentThreadId||
-       !['idle','notLoaded'].includes(child.status?.type)||!same(child.cwd)||!same(out.cwd)||
-       out.approvalPolicy!=='untrusted'||out.approvalsReviewer!=='user'||
-       policy?.type!=='workspaceWrite'||policy.networkAccess!==false||
-       !Array.isArray(policy.writableRoots)||!policy.writableRoots.every(same))
+       !['idle','notLoaded'].includes(child.status?.type)||workspaceProblem(this.root,out))
       throw Error('无法核对分支来源或安全策略。');
     return child.id;
   }

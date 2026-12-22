@@ -4,6 +4,7 @@ import {mockPage,settle} from './mobile-page.mjs';
 
 const endpoint='/api/desktop-relay';
 const writes=p=>p.requests.filter(r=>r.body);
+const policyError='安全策略不符合工作区要求，已阻止启动。';
 function phone(opts={}) {
   const p=mockPage({search:'?thread=a',...opts});
   p.state.desktopRelay=true;
@@ -143,6 +144,7 @@ test('after an explicit busy response and desktop receipt, continue directly wit
   p.send();await settle();
   assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled);
   assert.equal(p.ui.prompt.value,'第一次');
+  assert.match(p.ui.desktopHint.textContent,/点「发送到电脑原会话」/);
   await p.ui.desktopRelaySend.onclick();await settle();
   assert(p.ui.continueBranch.hidden);
   assert.equal(p.ui.controlBadge.textContent,'桌面已收到');
@@ -157,6 +159,96 @@ test('after an explicit busy response and desktop receipt, continue directly wit
   assert.equal(new Set(writes(p).map(r=>r.body.requestId)).size,3);
   assert.equal(p.run('selected'),'a');
   assert.equal(p.ui.prompt.value,'');
+});
+
+test('desktop preflight refusal explains the PC grant, preserves the draft and never auto-sends',async()=>{
+  for (const error of [policyError,'电脑仍占用原会话，本次没有发送。']) {
+    const p=phone({route:({path,result,thread})=>{
+      if (path==='/api/send') {
+        thread.status='error';
+        thread.messages=[{role:'error',text:error}];
+        thread.revision='blocked';
+        return result({error},423);
+      }
+    }});
+    p.state.desktopRelay=false;
+    delete p.thread.control.writerBusy;
+    await settle();p.type('核对上一轮');p.send();await settle();
+    assert.equal(p.ui.prompt.value,'核对上一轮');
+    assert.equal(p.ui.prompt.readOnly,false);
+    assert.equal(p.ui.controlBadge.textContent,error===policyError?'工作区限制':'原对话占用');
+    assert.match(p.ui.toast.textContent,/草稿已保留/);
+    const hint=p.ui.desktopHint.textContent;
+    for (const label of ['先复制草稿','已授权设备 → 项目权限','允许发送到电脑原会话','刷新手机']) assert(hint.includes(label),label);
+    assert(p.ui.desktopRelaySend.hidden && p.ui.receipt.hidden && p.ui.continueBranch.hidden);
+    await p.ui.desktopRelaySend.onclick();await p.run('refresh()');
+    assert.equal(p.ui.desktopHint.textContent,hint);
+    assert.deepEqual(writes(p).map(r=>r.path),['/api/send']);
+    const q=phone({storage:p.storage});
+    q.state.desktopRelay=false;
+    delete q.thread.control.writerBusy;
+    await settle();
+    assert.equal(q.ui.prompt.value,'核对上一轮');
+    assert.equal(q.ui.desktopHint.textContent,hint);
+    assert.equal(writes(q).length,0);
+  }
+});
+
+test('policy rejection offers the exact authorized desktop action only when available',async()=>{
+  const p=phone({route:({path,result,body,thread})=>{
+    if (path==='/api/send') {
+      thread.control.desktopDelivery='received';
+      thread.revision='after-block';
+      return result({error:policyError},423);
+    }
+    if (path===endpoint) return result({id:'a',requestId:body.requestId,status:'accepted',delivery:'received'});
+  }});
+  delete p.thread.control.writerBusy;
+  await settle();p.type('请继续检查');p.send();await settle();
+  assert.equal(p.ui.controlBadge.textContent,'工作区限制');
+  assert.match(p.ui.desktopHint.textContent,/点「发送到电脑原会话」/);
+  assert(!p.ui.desktopRelaySend.hidden && !p.ui.desktopRelaySend.disabled);
+  p.run('draft().files.push({name:"file.txt",path:"file.txt"});controls()');
+  assert(p.ui.desktopRelaySend.hidden);
+  assert.match(p.ui.desktopHint.textContent,/移除附件/);
+  p.run('draft().files=[];controls()');
+  p.browser.confirm=()=>false;
+  await p.ui.desktopRelaySend.onclick();
+  assert.equal(p.ui.prompt.value,'请继续检查');
+  assert.deepEqual(writes(p).map(r=>r.path),['/api/send']);
+  p.browser.confirm=()=>true;
+  await p.ui.desktopRelaySend.onclick();await settle();
+  assert.deepEqual(writes(p).map(r=>r.path),['/api/send',endpoint]);
+  assert.equal(writes(p)[1].body.revision,'after-block');
+  assert.equal(p.ui.controlBadge.textContent,'桌面已收到');
+  assert.equal(p.ui.prompt.value,'');
+});
+
+test('history errors, uncertain receipts and a running task do not trigger a preflight refusal hint',async()=>{
+  for (const situation of ['history','uncertain','running','accepted']) {
+    const p=phone({route:({path,result,body,thread})=>{
+      if (path==='/api/send') {
+        thread.messages=[{role:'error',text:policyError}];
+        if (situation==='accepted') return result({id:body.id,requestId:body.requestId});
+        return result({error:policyError},situation==='running'?423:503);
+      }
+      if (path.startsWith('/api/receipt?')) return result({status:'unknown',requestId:new URLSearchParams(path.split('?')[1]).get('requestId')});
+    }});
+    p.state.desktopRelay=false;
+    delete p.thread.control.writerBusy;
+    if (situation==='running') {
+      p.thread.status='running';p.thread.control.mode='local';
+    }
+    if (situation==='history') p.thread.messages=[{role:'error',text:policyError}];
+    await settle();p.type('留在原稿');
+    if (situation!=='history') {p.send();await settle();}
+    assert.doesNotMatch(p.ui.desktopHint.textContent,/允许发送到电脑原会话|点「发送到电脑原会话」/);
+    assert.notEqual(p.ui.controlBadge.textContent,'工作区限制');
+    assert.equal(p.run('draft().resumeIssue'),undefined);
+    assert.equal(writes(p).length,situation==='history'?0:1);
+    if (situation==='uncertain') assert(p.ui.send.disabled && !p.ui.receipt.hidden);
+    if (situation==='accepted') assert.equal(p.ui.prompt.value,'');
+  }
 });
 
 test('uncertain delivery preserves the draft across reload and queries only the original desktop receipt',async()=>{

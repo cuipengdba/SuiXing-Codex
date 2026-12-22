@@ -277,7 +277,7 @@ function drawRequests(list) {
       const actions = make('div', 'actions');
       const decide = allow => allow?chooseAccess(p,true):post('decision',{id:p.id,allow:false},'已拒绝连接');
       actions.append(button('拒绝','outline',()=>decide(false)),button('数字一致，选择项目','solid',()=>decide(true)));
-      block.append(make('h2','', '核对 '+describe(p.device)+' 上的数字'),make('p','small','只有本人正在配对，且两端数字相同时才允许。'),
+      block.append(make('h2','', '核对 '+describe(p.device)+' 上的数字'),make('p','small','请先核对两端数字。若想在电脑保持对话打开时继续发送，请在下一步查看原会话授权。'),
         make('div','digits',String(p.check).padStart(4,'0')),make('p','hint expires'),actions);
       block.querySelector('.expires').setAttribute('aria-live','off');
       return block;
