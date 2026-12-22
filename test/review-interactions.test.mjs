@@ -77,3 +77,24 @@ test('只读时没有选行操作，过期或已撤销的改动不能加入草�
   assert(!ui.review.open);
   assert(!p.requests.some(r=>r.body));
 });
+
+test('collect comments and append in order without sending or approving',async()=>{
+  const p=page(source);await settle();const u=p.ui;p.type('已有内容');
+  u.changedFiles.children[0].onclick();await settle();
+  for(const [line,note] of [['--- example','查原件'],['+now','查新行']]){
+    u.diffBody.children.find(n=>n.textContent===line).onclick();u.diffComment.value=note;u.holdComment.onclick();
+  }
+  u.showBatch.onclick();assert.equal(u.batchRows.childElementCount,2);
+  u.applyBatch.onclick();
+  assert.match(u.prompt.value,/已有内容[\s\S]*第 8 行[\s\S]*查原件[\s\S]*第 21 行[\s\S]*查新行/);
+  assert(!p.requests.some(r=>r.body));assert(!u.batchPanel.open);
+});
+test('stale reviews cannot be added after the change disappears',async()=>{
+  const p=page(source);await settle();const u=p.ui;
+  u.changedFiles.children[0].onclick();await settle();
+  u.diffBody.children.find(n=>n.textContent==='+now').onclick();u.diffComment.value='查新行';u.holdComment.onclick();
+  u.review.close();u.hubBatch.onclick();assert(u.batchPanel.open);
+  p.thread.changes=[];await p.run('refresh()');u.applyBatch.onclick();
+  assert.equal(u.prompt.value,'');assert(u.applyBatch.disabled);
+  u.batchRows.children[0].children[2].onclick();assert(!u.batchPanel.open);
+});

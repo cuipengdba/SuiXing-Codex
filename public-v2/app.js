@@ -117,7 +117,7 @@ function discardDrafts() {
   $('pinnedOnly').setAttribute('aria-pressed','false');
   for (const id of ['queueRows','enqueueDraft','filterRoot']) $(id).replaceChildren();
   scope = ''; saveWarning = false; drafts.clear();
-  seenResults.clear(); clearInbox(); savedProjects.clear(); clearProjects();
+  resetReviewBatch();seenResults.clear(); clearInbox(); savedProjects.clear(); clearProjects();
   projectModels.clear(); clearModelTarget();
   clearChatTabs();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
@@ -898,7 +898,7 @@ function controls() {
   renderHub();
   refreshChatTabs();
   renderProjects();
-  renderInbox();syncTrace();
+  renderInbox();syncTrace();renderReviewBatch();
   $('welcomeProjects').disabled = noProjects || first;
   renderSlash();
   $('expandPrompt').disabled = !editableDraft();
@@ -1593,6 +1593,76 @@ $('dropComment').onclick = () => {
   clearComment();
   for (const line of $('diffBody').children) if (line.tagName === 'BUTTON') line.setAttribute('aria-pressed','false');
 };
+// Keep the actual notes in this page only, keyed by conversation and diff identity.
+const reviewNotes=new Map();
+let batchKey='';
+function resetReviewBatch(){
+  reviewNotes.clear();batchKey='';
+  $('batchRows').replaceChildren();write('batchHint','');
+  if($('batchPanel').open)$('batchPanel').close();
+  visible('hubBatch',false);visible('showBatch',false);
+}
+function reviewBatch(){return reviewNotes.get(selected)||[];}
+function batchValid(row){
+  return !!current&&current.rootId===row.rootId&&rootById(row.rootId)&&validReview(row)&&
+    (!row.approval||!current.approval.expires||current.approval.expires>Date.now()+serverDelta);
+}
+function renderReviewBatch(){
+  for(const id of reviewNotes.keys())if(!byThread(id)&&selected!==id)reviewNotes.delete(id);
+  const notes=reviewBatch(), enabled=!snapshot.readOnly&&!!current&&notes.length>0;
+  visible('hubBatch',enabled);visible('showBatch',enabled);
+  write('showBatch','查看意见 · '+notes.length);
+  write('batchCount',String(notes.length));
+  if(!$('batchPanel').open)return;
+  if(!enabled){$('batchPanel').close();return;}
+  const rows=notes.map(n=>[n,batchValid(n)]);
+  const invalid=rows.some(([,valid])=>!valid);
+  const key=JSON.stringify(rows);
+  $('applyBatch').disabled=invalid||!online||!editableDraft()||isReadOnly(current);
+  write('batchHint',invalid?'有意见对应的改动已过期，请移除后重新审阅。':'仅暂存在此页面，刷新前请加入草稿。不会自动发送或批准操作。');
+  if(key===batchKey)return;
+  batchKey=key;
+  $('batchRows').replaceChildren(...rows.map(([row,valid])=>{
+    const card=make('section'),del=make('button','','移除');
+    card.append(make('strong','',(valid?'':'已过期 · ')+row.path+' · '+row.label),make('p','',row.note),del);
+    del.onclick=()=>{
+      if(!$('batchPanel').open||batchKey!==key||notes!==reviewBatch()||!notes.includes(row))return;
+      notes.splice(notes.indexOf(row),1);
+      if(!notes.length)reviewNotes.delete(selected);
+      renderReviewBatch();
+    };
+    return card;
+  }));
+}
+$('holdComment').onclick=()=>{
+  const r=review,note=$('diffComment').value.trim();
+  if(!r?.comment||!mayComment(r))return toast('请重新核对改动。');
+  if(!note||note.length>2000)return toast('请填写 1 至 2000 字符的意见。');
+  const notes=reviewBatch(),label=r.comment.label;
+  if(notes.some(n=>n.label===label&&n.id===r.id&&n.note===note))return toast('这条意见已暂存。');
+  if(notes.length>=24||(!notes.length&&reviewNotes.size>=12))return toast('请先把已有的意见加入草稿。');
+  notes.push({thread:selected,rootId:current.rootId,id:r.id,approval:r.approval,path:r.path,label,note});
+  reviewNotes.set(selected,notes);
+  $('dropComment').onclick();renderReviewBatch();
+};
+function openBatch(){
+  if(!current||!reviewBatch().length||snapshot.readOnly)return;
+  clearHub();show('batchPanel');renderReviewBatch();
+}
+$('hubBatch').onclick=$('showBatch').onclick=openBatch;
+$('batchPanel').addEventListener('close',()=>{if(!$('batchPanel').open){
+  batchKey='';$('batchRows').replaceChildren();write('batchHint','');
+}});
+$('applyBatch').onclick=()=>{
+  const notes=reviewBatch();
+  if(!$('batchPanel').open||!notes.length||!editableDraft()||isReadOnly(current)||!online||!notes.every(batchValid))return renderReviewBatch();
+  if($('review').open&&$('diffComment').value.trim())return toast('请先暂存或取消未完成的意见。');
+  const text=notes.map((n,i)=>(i+1)+'. 审阅「'+n.path+'」'+n.label+'\n'+n.note).join('\n\n');
+  if($('prompt').value.length+text.length+1>16000)return toast('加入后超过 16000 字符，请先缩短意见或草稿。');
+  $('batchPanel').close();if($('review').open)$('review').close();
+  appendPrompt(text);reviewNotes.delete(selected);renderReviewBatch();
+  toast('审阅意见已加入草稿，请核对后发送。');
+};
 $('addComment').onclick = () => {
   const r = review, note = $('diffComment').value.trim();
   if (!r?.comment || !mayComment(r)) return toast('改动或权限已变化，请重新核对。');
@@ -2053,7 +2123,7 @@ async function refresh() {
       clearRecipes(revoked);
       for (const id of revoked) {projectModels.delete(id); savedProjects.delete(id);}
       for (const [id] of seenResults) if (revoked.has(byThread(id)?.rootId)) seenResults.delete(id);
-      clearInbox();clearProjects();
+      resetReviewBatch();clearInbox();clearProjects();
       clearModelTarget();
       for (const [id,d] of drafts) if (revoked.has(d.rootId)) { cancelTransfers(d); drafts.delete(id); }
       for (const [id,m] of aliases) if (revoked.has(m.rootId)) aliases.delete(id);

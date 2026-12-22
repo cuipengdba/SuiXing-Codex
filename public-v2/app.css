@@ -584,3 +584,10 @@ select:disabled{opacity:.66}
 #traceRows>div{display:flex;align-items:center;gap:12px;min-height:40px;margin-left:8px;border-left:2px solid var(--line);font-size:15px}
 #traceRows>div:before{content:"";margin-left:-6px;display:block;width:10px;height:10px;background:var(--accent);border-radius:100%}
 #traceRows time{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+
+#diffNote>div{flex-wrap:wrap}
+#showBatch,#hubBatch{color:var(--accent);min-height:42px;width:100%;font-weight:600;font-size:14px}
+#showBatch{background:var(--mint);border-radius:10px}
+#batchRows section{padding:13px;background:var(--soft);border-radius:12px;margin:12px 0;overflow-wrap:anywhere;font-size:14px}
+#batchRows p{white-space:pre-wrap;margin-top:8px;line-height:1.6}
+#batchRows button{display:block;margin-left:auto;min-height:38px;color:var(--accent);padding:0 4px}

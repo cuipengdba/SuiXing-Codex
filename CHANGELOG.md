@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.5.0 · 批量代码审阅
+
+跨文件积累带行号的意见，逐条复核后一起交给 Codex。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.5.0)
+
 ## V3.4.0 · 按行阅读和引用代码
 
 从搜索结果跳到源文件，按行阅读并把选中片段引用到当前草稿。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.4.0)

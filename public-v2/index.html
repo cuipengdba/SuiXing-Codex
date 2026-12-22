@@ -300,9 +300,10 @@
       <p id="diffHint" class="tip" role="status"></p>
       <div id="diffBody" tabindex="0" aria-label="文件改动"></div>
       <div id="diffNote" hidden>
-        <div><label id="diffTarget" for="diffComment">审阅意见</label><button id="dropComment">取消</button><button id="addComment">加入草稿</button></div>
+        <div><label id="diffTarget" for="diffComment">审阅意见</label><button id="dropComment">取消</button><button id="holdComment">暂存</button><button id="addComment">加入草稿</button></div>
         <textarea id="diffComment" rows="2" maxlength="2000" placeholder="写下审阅意见，不会自动发送" spellcheck="false"></textarea>
       </div>
+      <button id="showBatch" hidden>查看意见</button>
       <div id="diffPages">
         <button id="prevDiff">上一段</button><span id="diffPage"></span><button id="nextDiff">下一段</button>
       </div>
@@ -436,6 +437,7 @@
       </div>
       <button id="hubFork" hidden><svg class="icon"><use href="#forkIcon"/></svg><span id="forkLabel">创建对话分支</span></button>
       <p id="forkHint" class="tip" role="status" hidden></p>
+      <button id="hubBatch" class="hubRow" hidden><svg class="icon"><use href="#edit"/></svg>审阅意见<span id="batchCount"></span></button>
       <button id="hubTimeline" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>任务时间线<span id="traceCount"></span></button>
       <button id="hubInbox" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>待办收件箱<span id="hubUnread"></span></button>
       <button id="hubTabs" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>会话标签<span id="tabCount"></span></button>
@@ -467,6 +469,14 @@
       <div class="projectHeader"><h3>最近对话</h3><button id="projectAll">查看全部</button></div>
       <div id="projectThreads"></div>
       <p id="projectHelp" class="tip"></p>
+    </div>
+  </dialog>
+  <dialog id="batchPanel" class="sheet" aria-label="审阅意见">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2>审阅意见</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip" id="batchHint"></p>
+      <div id="batchRows"></div>
+      <button class="primary" id="applyBatch">一起加入草稿</button>
     </div>
   </dialog>
   <dialog id="traceSheet" class="sheet" aria-label="任务时间线">
