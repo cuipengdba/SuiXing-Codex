@@ -8,15 +8,18 @@
     throw Error(label);
   };
   addEventListener('error',e=>console.error('ANDROID_TEST_FAIL script '+e.message));
-  await wait(()=>!id('prompt').disabled&&id('prompt').offsetWidth,'composer');
+  await wait(()=>!id('prompt').readOnly&&!id('prompt').disabled&&id('prompt').offsetWidth&&!id('settings').disabled,'composer');
   if(!sessionStorage.getItem('sx-emulator')){
     id('prompt').value='测试恢复';
     id('prompt').dispatchEvent(new Event('input',{bubbles:true}));
     sessionStorage.setItem('sx-emulator','1');
     await wait(()=>!id('send').disabled,'enable send');
-    console.log('Composer enabled, reloading');
+    const cache=JSON.parse(sessionStorage.getItem('sx.drafts.v2'));
+    if(!cache?.entries.some(d=>d.rootId==='default'&&d.text===id('prompt').value))throw Error('draft not persisted');
+    console.log('Composer editable, draft stored under correct project, reloading');
     location.reload();return;
   }
+  console.log('Reload state: characters='+id('prompt').value.length+' ready='+!id('send').disabled);
   await wait(()=>id('prompt').value==='测试恢复'&&!id('send').disabled,'restore');
   if(document.documentElement.scrollWidth>innerWidth+1)throw Error('overflow');
   console.log('Draft restored. Width '+innerWidth);
