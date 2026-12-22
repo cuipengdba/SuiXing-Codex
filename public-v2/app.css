@@ -93,6 +93,20 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 #progress,#receipt{display:flex;gap:8px;align-items:center;line-height:1.5;font-size:13px}
 #progress{color:var(--muted);border-top:1px solid var(--line);margin-top:8px;padding:4px 0}
 #progress>span,#receiptText{flex:1;overflow-wrap:anywhere}
+#findToggle{display:flex;align-items:center;gap:3px;flex:none;min-height:40px;color:var(--accent)}
+#findToggle svg{width:16px;height:16px}
+#findBar{width:min(100%,790px);flex:none;margin:0 auto;padding:5px 12px;border-bottom:1px solid var(--line)}
+.findRow{display:flex;align-items:center;color:var(--accent);font-size:14px}
+#findText{flex:1;font-size:16px;border-radius:12px;background:var(--soft);padding:9px 10px}
+#findNext svg{transform:rotate(180deg)}
+#findQuestions,#findClear{flex:none;padding:4px 9px;min-height:36px;border-radius:10px}
+#findQuestions[aria-pressed=true]{background:var(--mint);font-weight:650}
+#findCount{flex:1;margin-left:9px;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+#findBar:not([hidden])~footer #compose:has(#dictation[hidden]){display:none}
+.message[data-found=true]{outline:2px solid var(--accent);outline-offset:5px;scroll-margin-top:14px}
+.message[data-found=true]:not(.user){border-radius:8px}
+.message mark{background:#ffe18c;color:#283033;border-radius:3px}
+@media(max-width:360px){.findRow .iconBtn{width:39px}}
 #syncNow,#receipt button{display:flex;align-items:center;gap:5px;flex:none;min-height:36px;color:var(--accent)}
 #syncNow{font-variant-numeric:tabular-nums}
 #syncNow svg{width:14px;height:14px}

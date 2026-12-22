@@ -21,6 +21,7 @@ function icon(name) {
 let mode = 'boot', screen = 0, timer, toastTimer, retries = 0;
 let snapshot = {}, current = null, selected = null, first = true, online = false;
 let ticket = 0, posting = false, lastNav = '', contentKey = '';
+let findState = null;
 const drafts = new Map();
 const aliases = new Map();
 let onlyPinned = false, editingId = null, filterKey = '', queueKey = '';
@@ -282,6 +283,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange',interruptSpeech);
 window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
+  closeFind();
   waitingAnswer = heldMic = null; autoRead = false;
   clearReview();
   voice?.reset();
@@ -594,6 +596,7 @@ function switchTo(id) {
   refresh();
 }
 function clearThread() {
+  closeFind();
   clearReview();
   contentKey = ''; olderTicket++; olderCursor = null; historyId = historyPage = null;
   for (const id of ['older','messages','files','attachments']) $(id).replaceChildren();
@@ -825,9 +828,122 @@ $('enqueue').onclick = () => {
 function nearBottom() {
   return scrollPane.scrollHeight - scrollPane.scrollTop - scrollPane.clientHeight < 90;
 }
-function end() { scrollPane.scrollTop = scrollPane.scrollHeight; visible('bottom',false); }
+function end() { if (findState) return; scrollPane.scrollTop = scrollPane.scrollHeight; visible('bottom',false); }
 scrollPane.onscroll = () => visible('bottom',!!selected && !nearBottom());
-$('bottom').onclick = end;
+$('bottom').onclick = () => { closeFind(); end(); };
+// Scan only already-loaded message rows. No search text is stored or sent to the host.
+function clearFindHit() {
+  const hit = findState?.hits[findState.index];
+  if (hit) delete hit.dataset.found;
+  const mark = findState?.mark;
+  if (mark) {
+    const parent = mark.parentNode;
+    mark.replaceWith(mark.textContent);
+    parent?.normalize();
+    findState.mark = null;
+  }
+}
+function closeFind() {
+  clearFindHit();
+  findState = null;
+  $('findText').value = '';
+  $('findText').blur();
+  $('findQuestions').setAttribute('aria-pressed','false');
+  $('findToggle').setAttribute('aria-expanded','false');
+  visible('findBar',false);
+  visible('findClear',false);
+  write('findCount','');
+}
+function markFindHit(row,query) {
+  if (!query || !document.createTreeWalker) return;
+  const body = row.querySelector('.text');
+  if (!body) return;
+  const walker = document.createTreeWalker(body,NodeFilter.SHOW_TEXT);
+  const literal = new RegExp(query.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&'),'iu');
+  for (let part = walker.nextNode(); part; part = walker.nextNode()) {
+    if (part.parentElement.closest('.codeToolbar')) continue;
+    const match = literal.exec(part.data);
+    if (!match) continue;
+    const word = part.splitText(match.index);
+    word.splitText(match[0].length);
+    const mark = make('mark','',word.data);
+    word.replaceWith(mark);
+    return mark;
+  }
+}
+function focusFindHit() {
+  const hit = findState?.hits[findState.index];
+  if (!hit) return;
+  const target = findState.mark || hit;
+  target.scrollIntoView?.({block:findState.mark ? 'center' : 'start',inline:'nearest'});
+}
+function showFindHit(scroll) {
+  const f = findState;
+  const hit = f.hits[f.index];
+  $('findPrev').disabled = $('findNext').disabled = !hit;
+  visible('findClear',!!$('findText').value || f.mine);
+  write('findCount',hit ? (f.index+1)+' / '+f.hits.length+' 条' :
+    f.query || f.mine ? '没有匹配的消息' : '可直接跳转到提问');
+  if (!hit) return;
+  hit.dataset.found = 'true';
+  f.mark = markFindHit(hit,f.query);
+  if (scroll) requestAnimationFrame(focusFindHit);
+}
+function updateFind(preserve = false) {
+  const f = findState;
+  if (!f) return;
+  const last = f.hits[f.index];
+  f.query = $('findText').value.trim().slice(0,120);
+  const term = f.query.toLowerCase();
+  const hits = term || f.mine ? [...$('older').children,...$('messages').children].filter(row =>
+    (row.classList.contains('user') || (!f.mine && row.classList.contains('assistant'))) &&
+    (row.sourceText || '').toLowerCase().includes(term)) : [];
+  const previous = preserve ? hits.indexOf(last) : -1;
+  clearFindHit();
+  f.hits = hits;
+  f.index = previous >= 0 ? previous : hits.length-1;
+  showFindHit(!preserve || previous < 0);
+}
+function stepFind(delta) {
+  const f = findState;
+  if (!f?.hits.length) return;
+  clearFindHit();
+  f.index = (f.index + delta + f.hits.length) % f.hits.length;
+  showFindHit(true);
+}
+function openFind() {
+  if (!selected || !current || mode !== 'chat') return;
+  if (!findState) findState = {hits:[],index:-1,mine:false};
+  visible('findBar',true);
+  $('findToggle').setAttribute('aria-expanded','true');
+  updateFind();
+  $('findText').focus?.({preventScroll:true});
+}
+$('findToggle').onclick = openFind;
+$('findClose').onclick = closeFind;
+$('findText').oninput = () => updateFind();
+$('findText').onkeydown = e => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+  if (e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
+};
+$('findPrev').onclick = () => stepFind(-1);
+$('findNext').onclick = () => stepFind(1);
+$('findQuestions').onclick = () => {
+  if (!findState) return;
+  findState.mine = !findState.mine;
+  $('findQuestions').setAttribute('aria-pressed',String(findState.mine));
+  $('findText').blur();
+  updateFind();
+};
+$('findClear').onclick = () => {
+  if (!findState) return;
+  $('findText').value = '';
+  findState.mine = false;
+  $('findQuestions').setAttribute('aria-pressed','false');
+  updateFind();
+};
+
 // Treat model output as inert text. Only the tags and attributes below are generated.
 function codeSample(language,source) {
   const sample = make('div','codeSample');
@@ -1062,7 +1178,9 @@ function renderChanges(t) {
 }
 function renderThread(t) {
   const key = JSON.stringify(t);
-  const pinned = !contentKey || nearBottom() || (t.approval && current?.approval?.id !== t.approval.id);
+  const newApproval = t.approval && current?.approval?.id !== t.approval.id;
+  if (findState && (newApproval || current?.rootId !== t.rootId || current?.dir !== t.dir)) closeFind();
+  const pinned = !contentKey || nearBottom() || newApproval;
   current = t;
   if (key === contentKey) return;
   contentKey = key;
@@ -1070,19 +1188,24 @@ function renderThread(t) {
   const items = t.messages || [];
   visible('loading',!items.length && !t.approval && !busy(t.status));
   write('loading','这条对话还没有消息');
-  if (historyId !== selected || historyPage !== t.olderCursor) {
+  let changed = historyId !== selected || historyPage !== t.olderCursor;
+  if (changed) {
     olderTicket++;
     historyId = selected; historyPage = t.olderCursor; olderCursor = t.olderCursor;
     $('older').replaceChildren();
     $('earlier').disabled = false; write('earlier','查看更早的消息');
     visible('earlier',!!olderCursor);
   }
+  if (rows.childElementCount !== items.length) changed = true;
   while (rows.childElementCount > items.length) rows.lastChild.remove();
   items.forEach((m,i) => {
     const old = rows.children[i];
     if (!old) rows.append(piece(m));
-    else if (old.sourceText !== m.text || !old.classList.contains(m.role)) old.replaceWith(piece(m));
+    else if (old.sourceText !== m.text || !old.classList.contains(m.role)) {
+      changed = true; old.replaceWith(piece(m));
+    }
   });
+  if (changed) updateFind(true);
   if (readingButton && !readingButton.isConnected) voice.stop();
   if (waitingAnswer && waitingAnswer.id === selected && !busy(t.status) && !t.desktopBusy) {
     const sent = waitingAnswer;
@@ -1127,6 +1250,7 @@ $('earlier').onclick = async () => {
     olderCursor = result.olderCursor;
     visible('earlier',!!olderCursor);
     scrollPane.scrollTop += scrollPane.scrollHeight - before;
+    updateFind(true);
   } catch(err) { if (request === olderTicket) notifyError(err); }
   finally {
     if (request === olderTicket) { $('earlier').disabled = false; write('earlier','查看更早的消息'); }
@@ -1193,6 +1317,7 @@ async function refresh() {
     const revoked = new Set(snapshot.roots?.filter(old =>
       !s.roots.some(r => r.id === old.id && r.path === old.path && (!old.desktop || r.desktop))).map(r => r.id));
     if (revoked.size) {
+      closeFind();
       voice?.reset(); waitingAnswer = null;
       clearTimeout(toastTimer); visible('toast',false);
       closeDialogs(); fileTicket++; listTicket++; olderTicket++; lastNav = filterKey = queueKey = '';
@@ -1310,6 +1435,7 @@ async function postTask(path,body) {
       if (from !== s.id) { drafts.delete(from); drafts.set(s.id,d); }
       saveDrafts();
       if (selected !== from) return;
+      closeFind();
       selected = s.id;
       waitingAnswer = autoRead && !document.hidden ? {id:s.id,text:body.text} : null;
       saveDrafts();
@@ -1677,7 +1803,8 @@ if (window.visualViewport && phone) {
     if (viewport.scale !== 1) return;
     const pinned = nearBottom();
     document.documentElement.style.setProperty('--chat-height',Math.round(viewport.height)+'px');
-    if (mode === 'chat' && pinned && selected) requestAnimationFrame(end);
+    if (findState) requestAnimationFrame(focusFindHit);
+    else if (mode === 'chat' && pinned && selected) requestAnimationFrame(end);
   };
   viewport.addEventListener('resize',sync);
   window.addEventListener('pageshow',sync);

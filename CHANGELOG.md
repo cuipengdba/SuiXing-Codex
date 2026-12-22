@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.2.0 · 对话内查找
+
+在当前已载入的对话里按关键字定位问答，快速跳到之前的提问。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.2.0)
+
 ## V1.1.0 · 代码阅读与复制
 
 识别回答中的代码围栏和语言，逐块复制。保留整条回答的原文复制和朗读。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.1.0)
