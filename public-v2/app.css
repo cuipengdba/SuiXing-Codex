@@ -193,10 +193,17 @@ dialog.sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,520px);m
 .sheetBody>button:not(.primary){min-height:54px;width:100%;border-bottom:1px solid var(--line)}
 .sheetTitle>svg,.sheetBody>button svg{color:var(--accent)}
 .tip{color:var(--muted);font-size:13px;line-height:1.65;margin:12px 0 2px}
-#preferences label{display:block;font-size:14px;font-weight:600;margin:16px 0 9px}
+#preferences label,#voicePreferences label{display:block;font-size:14px;font-weight:600;margin:16px 0 9px}
 select{display:block;width:100%;font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);height:48px;padding:0 10px;border-radius:12px;text-overflow:ellipsis}
 select:disabled{opacity:.66}
-#preferences .primary{margin-top:18px}
+#preferences .primary,#voicePreferences .primary{margin-top:18px}
+.drawerTools{display:flex;align-items:center;gap:4px}
+#logout,#voiceSettings{display:flex;align-items:center;gap:8px;min-height:46px;flex:1;padding:0 6px;justify-content:center;color:#506565;font-size:14px}
+#voiceSettings .icon,#logout .icon{width:19px}
+#voicePreferences #autoRead{display:flex;justify-content:space-between;border:0;margin-top:12px}
+#autoRead span{display:flex;align-items:center;flex:none;width:47px;height:28px;background:#9daead;border-radius:20px;padding:3px}
+#autoRead span:before{content:"";width:22px;height:22px;background:white;border-radius:50%}
+#autoRead[aria-checked=true] span{background:var(--accent);justify-content:flex-end}
 #browser .sheetBody{display:flex;flex-direction:column;height:min(82dvh,710px,calc(var(--chat-height,100dvh) - env(safe-area-inset-top) - 14px))}
 #root{flex:none}
 #location,.entry,.entryBtn{display:flex;align-items:center;gap:10px}
@@ -235,7 +242,10 @@ select:disabled{opacity:.66}
 #settings,#project{overflow:hidden}
 #timeline,.message,.assistant,.text{min-width:0}
 .entryLine{display:flex;align-items:flex-end;gap:3px}
-#dictate{width:42px;height:42px;color:var(--accent);margin-bottom:4px}
+#dictate{width:44px;height:44px;color:var(--accent);margin-bottom:4px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#dictate.holding{background:var(--accent);color:white}
+#dictate.discarding{background:#b94834}
+#readPosition{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #dictate:active{background:var(--soft)}
 #voiceHelp p{line-height:1.65}
 #voiceHelp #micReason{margin-top:12px;font-size:15px}

@@ -102,6 +102,7 @@ async function api(path, body) {
   } finally { clearTimeout(timeout); }
 }
 let micConfirmed = false, readingButton = null;
+let heldMic = null, autoRead = false, waitingAnswer = null;
 const voice = globalThis.CodexVoice?.create({
   env:window, changed:voiceChanged, notice:toast, help:reason => explainMic(reason),
   commit(target,text) {
@@ -124,8 +125,11 @@ function readLabel(button,active,paused) {
 function voiceChanged(state) {
   const pinned = nearBottom();
   visible('dictation',state.listening);
-  visible('dictate',!state.listening);
-  write('micState',state.stopping ? '正在整理…' : '正在听写…');
+  if (!state.listening) heldMic = null;
+  $('dictate').classList.toggle('holding',!!heldMic);
+  $('dictate').classList.toggle('discarding',!!heldMic?.cancel);
+  visible('dictate',!state.listening || heldMic);
+  write('micState',state.stopping ? '正在整理…' : heldMic ? (heldMic.cancel ? '松开取消' : '松开写入') : '正在听写…');
   $('finishMic').disabled = state.stopping;
   write('speechPreview',state.transcript);
   $('speechPreview').scrollTop = $('speechPreview').scrollHeight;
@@ -138,6 +142,7 @@ function voiceChanged(state) {
     $('toggleReader').setAttribute('aria-label',state.paused ? '继续朗读' : '暂停朗读');
     $('toggleReader').replaceChildren(icon(state.paused ? 'playVoice' : 'pauseVoice'));
     $('readRate').value = String(state.rate);
+    $('readPosition').title = state.interrupted ? '音频已中断，点继续将从本句恢复' : '当前句数 / 总句数';
   }
   controls();
   if (pinned && selected) requestAnimationFrame(end);
@@ -148,14 +153,43 @@ function explainMic(reason = '') {
   write('voiceTitle',reason ? '使用键盘听写' : '中文语音输入');
   write('micReason',reason || '语音可能由浏览器或系统的在线服务处理。随行Codex 服务不接收或保存音频。听写文字只追加到当前草稿，请核对后手动发送。');
   visible('acceptMic',!reason);
+  visible('holdGuide',!reason);
   show('voiceHelp');
 }
 function beginMic() {
   if (mode !== 'chat' || $('prompt').readOnly || !voice?.supported) return;
+  waitingAnswer = null;
   $('prompt').blur();
   voice.listen({screen,id:selected,draft:draft(),original:$('prompt').value});
 }
-$('dictate').onclick = () => {
+// Use the pointer sequence only after explicit mic consent. A short tap
+// keeps dictation open. A long press commits to the draft on release.
+$('dictate').onpointerdown = e => {
+  if (e.button !== 0 || !micConfirmed || heldMic || !voice?.supported || $('prompt').readOnly) return;
+  heldMic = {id:e.pointerId,at:e.timeStamp,y:e.clientY,cancel:false};
+  try { $('dictate').setPointerCapture(e.pointerId); } catch {}
+  beginMic();
+  if (!voice.state().listening) heldMic = null;
+};
+$('dictate').onpointermove = e => {
+  if (heldMic && heldMic.id === e.pointerId) {
+    const cancel = e.clientY < heldMic.y - 52;
+    if (cancel !== heldMic.cancel) { heldMic.cancel = cancel; voiceChanged(voice.state()); }
+  }
+};
+function releaseMic(e) {
+  if (!heldMic || heldMic.id !== e.pointerId) return;
+  const hold = heldMic;
+  heldMic = null;
+  if (hold.cancel || e.type === 'pointercancel') voice.cancel();
+  else if (e.timeStamp - hold.at >= 320) voice.complete();
+  else voiceChanged(voice.state());
+}
+window.addEventListener('pointerup',releaseMic);
+window.addEventListener('pointercancel',releaseMic);
+$('dictate').oncontextmenu = e => e.preventDefault();
+$('dictate').onclick = e => {
+  if (micConfirmed && e?.detail && window.PointerEvent) return;
   if (!voice?.supported) return explainMic('当前页面无法使用浏览器语音识别。');
   if (!micConfirmed) return explainMic();
   beginMic();
@@ -171,11 +205,60 @@ $('toggleReader').onclick = () => voice?.toggle();
 $('stopReader').onclick = () => voice?.stop();
 $('readRate').onchange = () => {
   voice?.changeRate(Number($('readRate').value));
+  saveSpeechOptions();
   toast('新语速从下一句开始生效。');
 };
-window.addEventListener('pagehide',() => voice?.reset());
+function saveSpeechOptions() {
+  if (!voice) return;
+  const {rate,voiceURI} = voice.state();
+  try { localStorage.setItem('sx.speech',JSON.stringify({rate,voiceURI})); } catch {}
+}
+function loadSpeechOptions() {
+  try {
+    const prefs = JSON.parse(localStorage.getItem('sx.speech'));
+    if (prefs) { voice?.chooseVoice(prefs.voiceURI); voice?.changeRate(prefs.rate); }
+  } catch {}
+}
+function showVoices(selectedURI) {
+  const list = voice?.voices() || [];
+  $('narrator').replaceChildren(new Option('系统默认 · 优先本机中文',''),
+    ...list.map(v => new Option(v.name + (v.localService ? ' · 本机' : ' · 可能联网'),v.voiceURI)));
+  $('narrator').value = list.some(v => v.voiceURI === selectedURI) ? selectedURI : '';
+}
+window.speechSynthesis?.addEventListener?.('voiceschanged',() => {
+  if ($('voiceOptions').open) showVoices($('narrator').value || voice?.state().voiceURI);
+});
+$('voiceSettings').onclick = () => {
+  $('drawer').close();
+  showVoices(voice?.state().voiceURI);
+  $('pace').value = String(voice?.state().rate || 1);
+  $('autoRead').setAttribute('aria-checked',String(autoRead));
+  show('voiceOptions');
+};
+$('autoRead').onclick = () => {
+  const enabled = $('autoRead').getAttribute('aria-checked') === 'true';
+  $('autoRead').setAttribute('aria-checked',String(!enabled));
+};
+$('voicePreferences').onsubmit = event => {
+  event.preventDefault();
+  voice?.chooseVoice($('narrator').value);
+  voice?.changeRate(Number($('pace').value));
+  autoRead = $('autoRead').getAttribute('aria-checked') === 'true';
+  if (!autoRead) waitingAnswer = null;
+  saveSpeechOptions();
+  $('voiceOptions').close(); toast('已保存语音设置。');
+};
+function interruptSpeech() {
+  waitingAnswer = null;
+  if (heldMic?.cancel) voice?.cancel();
+  heldMic = null;
+  voice?.interrupt();
+}
+navigator.mediaDevices?.addEventListener?.('devicechange',interruptSpeech);
+window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
+  waitingAnswer = heldMic = null; autoRead = false;
   voice?.reset();
   micConfirmed = false;
   clearTimeout(timer);
@@ -193,6 +276,7 @@ function authorizeView(next, msg = '', check = '') {
   $('pair').disabled = next !== 'login';
   write('pair',next === 'boot' ? '正在检查连接…' : '连接电脑');
   if (next === 'chat') {
+    loadSpeechOptions();
     first = true; clearThread(); controls();
     refresh();
   } else if (next === 'waiting') {
@@ -416,6 +500,7 @@ function setDraft(value) {
   $('grow').dataset.text = value;
 }
 function switchTo(id) {
+  waitingAnswer = heldMic = null;
   voice?.reset();
   closeDialogs();
   selected = id; current = null; first = false;
@@ -497,8 +582,8 @@ function controls() {
   $('stop').disabled = d.posting || !online || !current;
   $('deny').disabled = $('allow').disabled = d.posting || !online;
   $('prompt').readOnly = listening || first || frozen || (!!selected && !current);
-  $('dictate').disabled = $('prompt').readOnly;
-  visible('dictate',!listening);
+  $('dictate').disabled = $('prompt').readOnly && !heldMic;
+  visible('dictate',!listening || heldMic);
   for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = listening || first || frozen;
   $('prompt').placeholder = locked ? '可先写好下一条消息…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
@@ -580,7 +665,8 @@ function piece(item) {
     const read = make('button','copy voiceRead');
     read.title = '用浏览器或系统语音朗读';
     readLabel(read,false,false);
-    read.onclick = () => voice.read(read,item.text);
+    read.onclick = () => { waitingAnswer = null; voice.read(read,item.text); };
+    node.reader = read;
     node.append(read);
   }
   if (role === 'assistant' && navigator.clipboard && item.text) {
@@ -618,6 +704,19 @@ function renderThread(t) {
     else if (old.sourceText !== m.text || !old.classList.contains(m.role)) old.replaceWith(piece(m));
   });
   if (readingButton && !readingButton.isConnected) voice.stop();
+  if (waitingAnswer && waitingAnswer.id === selected && !busy(t.status) && !t.desktopBusy) {
+    const sent = waitingAnswer;
+    waitingAnswer = null;
+    const lastUser = items.findLastIndex(m => m.role === 'user');
+    const answer = items.findLastIndex(m => m.role === 'assistant' && m.text);
+    const button = rows.children[answer]?.reader;
+    const text = items[lastUser]?.text;
+    if (autoRead && !document.hidden && t.status === 'idle' && lastUser >= 0 && answer > lastUser &&
+        (text === sent.text || text?.startsWith(sent.text + '\n\n随附的项目文件（相对于当前目录）\n')) &&
+        button && !voice.state().listening && !readingButton) {
+      voice.read(button,items[answer].text);
+    }
+  }
   const files = (t.files || []).map(f => {
     const a = make('a','file');
     a.download = f.name;
@@ -782,6 +881,7 @@ async function postTask(path,body) {
       saveDrafts();
       if (selected !== from) return;
       selected = s.id;
+      waitingAnswer = autoRead && !document.hidden ? {id:s.id,text:body.text} : null;
       saveDrafts();
       setDraft(''); renderAttachments();
       visible('welcome',false); visible('timeline',true); visible('loading',false);
@@ -834,7 +934,9 @@ $('prompt').onkeydown = e => {
   }
 };
 $('stop').onclick = () => {
-  if (current && confirm('停止当前任务？已完成的操作会保留。')) postTask('stop',{id:selected});
+  if (current && confirm('停止当前任务？已完成的操作会保留。')) {
+    waitingAnswer = null; postTask('stop',{id:selected});
+  }
 };
 for (const id of ['deny','allow']) $(id).onclick = () => {
   if (current?.approval) postTask('approve',{id:selected,approvalId:current.approval.id,allow:id === 'allow'});
@@ -1053,7 +1155,7 @@ $('useDir').onclick = () => {
 };
 
 document.addEventListener('visibilitychange',() => {
-  if (document.hidden) { voice?.reset(); return; }
+  if (document.hidden) { interruptSpeech(); return; }
   if (posting) return;
   if (mode === 'chat') refresh();
   if (mode === 'waiting') { clearTimeout(timer); checkSession(); }

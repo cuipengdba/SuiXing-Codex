@@ -53,11 +53,17 @@
   function create({env,changed,commit,help,notice}) {
     const Recognition = env.SpeechRecognition || env.webkitSpeechRecognition;
     const synth = env.speechSynthesis;
-    let input = null, player = null, rate = 1;
+    let input = null, player = null, rate = 1, voiceURI = '';
+    function voices() {
+      try {
+        return (synth?.getVoices?.() || []).filter(v => /^(?:zh|cmn|yue)(?:[-_]|$)/i.test(v.lang))
+          .sort((a,b) => Number(!!b.localService) - Number(!!a.localService));
+      } catch { return []; }
+    }
     function state() {
       return {
         listening:!!input, stopping:!!input?.stopping, transcript:input?.text || '',
-        source:player?.source || null, paused:!!player?.paused, rate,
+        source:player?.source || null, paused:!!player?.paused, interrupted:!!player?.interrupted, rate,voiceURI,
         index:player ? player.index + 1 : 0, total:player?.chunks.length || 0
       };
     }
@@ -132,6 +138,16 @@
       try { synth.cancel(); } catch {}
       update();
     }
+    // Cancel queued audio on backgrounding or output changes. A manual resume
+    // starts the interrupted sentence over, without losing the rest of the answer.
+    function interrupt() {
+      if (input) finish(input,true,true);
+      if (!player || player.interrupted) return;
+      player.paused = player.interrupted = true;
+      player.utterance = null;
+      try { synth.cancel(); } catch {}
+      update();
+    }
     function playPart(run) {
       if (run !== player || run.paused) return;
       if (run.index >= run.chunks.length) {
@@ -142,8 +158,11 @@
         run.utterance = utterance;
         utterance.lang = 'zh-CN';
         utterance.rate = rate;
-        const local = synth.getVoices?.().find(v => v.localService && /^zh[-_]CN\b/i.test(v.lang));
-        if (local) utterance.voice = local;
+        const list = voices();
+        const choice = (voiceURI && list.find(v => v.voiceURI === voiceURI)) ||
+          list.find(v => v.localService && /^zh[-_]CN\b/i.test(v.lang)) ||
+          list.find(v => v.localService);
+        if (choice) { utterance.voice = choice; utterance.lang = choice.lang; }
         utterance.onend = () => {
           if (run !== player || run.utterance !== utterance) return;
           run.utterance = null;
@@ -151,8 +170,11 @@
           if (run.index === run.chunks.length) { player = null; update(); }
           else playPart(run);
         };
-        utterance.onerror = () => {
+        utterance.onerror = event => {
           if (run !== player || run.utterance !== utterance) return;
+          if (['interrupted','canceled','audio-busy','audio-hardware'].includes(event?.error)) {
+            interrupt(); notice('音频已中断，点继续可从本句恢复。'); return;
+          }
           stop(); notice('朗读中断，请检查设备上的中文语音设置。');
         };
         update();
@@ -169,7 +191,7 @@
       try {
         if (run.paused) synth.pause();
         else if (run.utterance) synth.resume();
-        else playPart(run);
+        else { run.interrupted = false; playPart(run); }
         update();
       } catch { stop(); notice('当前设备无法暂停或继续朗读。'); }
     }
@@ -188,9 +210,12 @@
       rate = value;
       update();
     }
+    function chooseVoice(value) {
+      voiceURI = typeof value === 'string' ? value : '';
+    }
     return {
       supported:!!Recognition && env.isSecureContext !== false,
-      state,listen,complete,cancel,read,toggle,stop,changeRate,
+      state,listen,complete,cancel,read,toggle,stop,changeRate,voices,chooseVoice,interrupt,
       reset() { cancel(); stop(); }
     };
   }

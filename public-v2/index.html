@@ -156,7 +156,7 @@
         </div>
         <div class="entryLine">
           <div id="grow"><textarea id="prompt" rows="1" aria-label="任务内容" placeholder="给电脑发消息…" enterkeyhint="enter"></textarea></div>
-          <button type="button" id="dictate" class="iconBtn" aria-label="语音输入" title="语音输入" hidden><svg class="icon"><use href="#mic"/></svg></button>
+          <button type="button" id="dictate" class="iconBtn" aria-label="语音输入，轻点听写或按住说话" title="轻点听写或按住说话" hidden><svg class="icon"><use href="#mic"/></svg></button>
         </div>
         <div class="tools">
           <button type="button" class="iconBtn" id="add" aria-label="添加附件" aria-controls="picker"><svg class="icon"><use href="#plus"/></svg></button>
@@ -172,9 +172,24 @@
     <div class="sheetBody">
       <div class="sheetTitle"><svg class="icon"><use href="#mic"/></svg><h2 id="voiceTitle">中文语音输入</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
       <p id="micReason"></p>
+      <p class="tip" id="holdGuide">同意后立即开始听写。下次可轻点听写，或按住麦克风说话，松手写入草稿，上滑取消。</p>
       <p class="tip">也可以点输入框，再点 iPhone 键盘上的麦克风。找不到时，请到「设置 → 通用 → 键盘」开启「启用听写」。</p>
       <button class="primary" id="acceptMic">同意并开始听写</button>
     </div>
+  </dialog>
+  <dialog id="voiceOptions" class="sheet" aria-labelledby="optionsTitle">
+    <form id="voicePreferences" class="sheetBody">
+      <div class="sheetTitle"><svg class="icon"><use href="#speaker"/></svg><h2 id="optionsTitle">语音设置</h2><button type="button" class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <label for="narrator">中文声音</label><select id="narrator"></select>
+      <label for="pace">朗读语速</label><select id="pace">
+        <option value="0.8">0.8 倍</option><option value="1" selected>正常</option>
+        <option value="1.2">1.2 倍</option><option value="1.5">1.5 倍</option><option value="2">2 倍</option>
+      </select>
+      <button type="button" id="autoRead" role="switch" aria-checked="false">自动朗读新回答<span></span></button>
+      <p class="tip">仅朗读在本页发送后收到的完整回答。离开页面或检测到音频设备变化时暂停，请手动继续。浏览器可能需要你先点一次「朗读」。</p>
+      <p class="tip">声音和语速会保存在当前浏览器。自动朗读仅在本标签页有效。部分语音服务需要联网，敏感内容请用文字。</p>
+      <button type="submit" class="primary">保存设置</button>
+    </form>
   </dialog>
   <dialog id="drawer" aria-label="对话列表">
     <div class="drawerBody">
@@ -191,7 +206,8 @@
         <button id="moreThreads" class="more" hidden>加载更多对话</button>
       </nav>
       <div class="device"><svg class="icon"><use href="#pc"/></svg><div><strong id="host"></strong><p id="folderPath"></p></div></div>
-      <button id="logout"><svg class="icon"><use href="#exit"/></svg>退出登录</button>
+      <div class="drawerTools"><button id="voiceSettings"><svg class="icon"><use href="#speaker"/></svg>语音设置</button>
+      <button id="logout"><svg class="icon"><use href="#exit"/></svg>退出登录</button></div>
     </div>
   </dialog>
   <dialog id="models" class="sheet" aria-labelledby="modelTitle">

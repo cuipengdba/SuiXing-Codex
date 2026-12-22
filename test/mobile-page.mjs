@@ -19,6 +19,8 @@ class Element {
     };
   }
   get childElementCount() { return this.children.length; }
+  get isConnected() { return true; }
+  getAttribute(key) { return this[key]; }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }
   addEventListener(name,callback) { this['on'+name] = callback; }
@@ -31,7 +33,7 @@ export function fakeStorage() {
   const store = new Map();
   return {getItem:key=>store.get(key) ?? null,setItem:(key,v)=>store.set(key,v),removeItem:key=>store.delete(key)};
 }
-export function mockPage({storage = fakeStorage(),search='',scope='test-scope',route,windowProps={},confirm=true}={}) {
+export function mockPage({storage = fakeStorage(),local = fakeStorage(),search='',scope='test-scope',route,windowProps={},confirm=true}={}) {
   const ui = Object.fromEntries(Array.from(asset('index.html').matchAll(/<(\w+)\b[^<>]*\bid="([^"]+)"/g),
     m => [m[2],new Element(m[1])]));
   const dialogs = Object.values(ui).filter(el => el.tag === 'dialog');
@@ -60,7 +62,8 @@ export function mockPage({storage = fakeStorage(),search='',scope='test-scope',r
     document,location:{hash:'',search},navigator:{userAgent:'iPhone'},
     window:{addEventListener(name,fn){this['on'+name]=fn;},setTimeout() {},clearTimeout() {},...windowProps},
     requestAnimationFrame:callback => callback(),setTimeout() {},clearTimeout() {},confirm:()=>confirm,
-    sessionStorage:storage,URLSearchParams,AbortController,File,fetch,crypto:webcrypto
+    sessionStorage:storage,localStorage:local,URLSearchParams,AbortController,File,fetch,crypto:webcrypto,
+    Option:class {constructor(text,value) {this.text=text;this.value=value;}}
   };
   const context = vm.createContext(browser);
   const run = src => vm.runInContext(src,context);
