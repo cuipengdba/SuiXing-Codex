@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.8.0 · 截图标注反馈
+
+从手机选一张截图，在图上指出要改的位置并附说明。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.8.0)
+
 ## V3.7.0 · 双会话结果对比
 
 选两条会话对照最新回答和文件改动，回到合适的会话继续。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.7.0)

@@ -213,6 +213,17 @@ footer{flex:none;width:min(100%,802px);margin:0 auto;padding:8px 14px calc(14px 
 #expandPrompt .icon,.reuseQuestion .icon{width:17px;height:17px}
 .reuseQuestion{float:right;display:grid;place-items:center;width:32px;height:30px;margin:0 -6px 0 6px;color:var(--accent)}
 .message.user{display:flow-root}
+#markImage small{color:var(--muted);font-size:12px;margin-left:auto}
+#markSheet .sheetBody{padding-top:4px}
+#markSheet .sheetTitle{margin:0}
+#markSheet .sheetTitle button,#markTools button{color:var(--accent);font-weight:600;min-height:44px;padding-inline:8px}
+#markGuide{font-size:14px;color:var(--muted);margin-bottom:10px}
+#markStage{display:grid;place-items:center;background:var(--soft);border:1px solid var(--line);border-radius:12px;overflow:hidden;grid-template-columns:minmax(0,1fr)}
+#markCanvas{display:block;max-width:100%;height:auto;max-height:clamp(158px,calc(var(--chat-height,100dvh) - 335px),520px);background:white;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair}
+#markTools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;margin:8px 0}
+#markChoice{height:44px;min-width:0}
+#markMemo{display:block;width:100%;resize:none;border-radius:12px;border:1px solid var(--line);padding:8px 11px;font:inherit;font-size:16px;line-height:1.4}
+#markWhere{margin:8px 0;overflow-wrap:anywhere}
 #draftEditor .sheetBody{display:flex;flex-direction:column;min-height:310px;height:min(86dvh,760px,calc(var(--chat-height,100dvh) - 20px))}
 #draftEditor #editorText{flex:1;min-height:104px;border-radius:14px;background:var(--soft);border:1px solid var(--line);padding:12px 14px;resize:none;font-size:16px;line-height:1.65}
 .editorBar{display:flex;align-items:center;gap:10px;color:var(--accent);font-size:14px}

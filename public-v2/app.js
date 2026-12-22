@@ -594,6 +594,7 @@ let opening = '', olderTicket = 0, olderCursor, fileTicket = 0, browseRoot = '',
 let historyId = null, historyPage = null;
 
 function closeDialogs() {
+  clearMarks();
   clearBoard();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
 }
@@ -887,6 +888,7 @@ function controls() {
   $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.question ? '点上方提问卡片作答…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
   $('add').disabled = !available || !root || frozen || hasUploads || d.files?.length >= 8;
+  syncMarks();
   updateMention();
   $('project').disabled = !online || noProjects || frozen || (!!selected && !current) || hasUploads;
   $('settings').disabled = !available || noProjects || isRunning || frozen;
@@ -2933,6 +2935,139 @@ function renderAttachments() {
 function cancelTransfers(d) {
   for (const file of d?.files || []) file.controller?.abort();
 }
+
+// Keep unconfirmed screenshots in memory, bound to the draft that opened
+// the chooser. Only the flattened canvas is eligible for transfer.
+let marking=null;
+function markAllowed(){
+  const d=drafts.get(selected);
+  return !!globalThis.SxTransfer?.screenshot && d && !isReadOnly(threadState()) && editableDraft() &&
+    d.files.length<8 && !d.files.some(f=>f.uploading||f.error);
+}
+function currentMark(m){
+  return !!m && m===marking && m.screen===screen && m.scope===scope && m.thread===selected &&
+    m.d===drafts.get(selected) && m.root===m.d.rootId && m.dir===m.d.dir &&
+    rootById(m.root)?.path===m.path && markAllowed() && (m.choosing?$('picker').open:$('markSheet').open);
+}
+function clearMarks(){
+  const m=marking;
+  marking=null;
+  if(!m)return;
+  m.abort.abort();
+  m.stop?.();
+  if(m.base)m.base.width=m.base.height=1;
+  const canvas=$('markCanvas');
+  canvas.width=canvas.height=1;
+  $('markChoice').replaceChildren();
+  $('markMemo').value=$('markInput').value='';
+  write('markGuide','');write('markWhere','');
+  visible('markStage',false);
+  if($('markSheet').open)$('markSheet').close();
+}
+function syncMarks(){
+  const m=marking;
+  $('markImage').disabled=!online || snapshot.ready===false || !markAllowed();
+  if(!m)return;
+  if(!currentMark(m))return clearMarks();
+  if(m.choosing)return;
+  const locked=m.busy || !m.marks.length || m.dragging;
+  for(const id of ['markChoice','markUndo','markClear','markMemo'])$(id).disabled=!!locked;
+  $('markApply').disabled=!!locked || !online || snapshot.ready===false;
+  write('markGuide',!m.base?'正在读取图片…':m.busy?'正在生成标注副本…':
+    !online||snapshot.ready===false?'连接恢复后可上传。':m.marks.length>=8?'已标注 8 处，可撤销后重新标注。':'轻点添加编号，拖动画框。最多标注 8 处。');
+}
+function displayMarks(m){
+  SxTransfer.paintMarks($('markCanvas'),m.base,m.marks);
+  $('markChoice').replaceChildren(...m.marks.map((item,i)=>new Option('标注 '+(i+1)+(item.width?' · 方框':' · 点'),String(i))));
+  if(!m.marks.length)$('markChoice').append(new Option('尚未标注',''));
+  $('markChoice').value=m.marks.length?String(m.marks.length-1):'';
+  $('markMemo').value=m.marks.at(-1)?.memo || '';
+  syncMarks();
+}
+$('markImage').onclick=()=>{
+  if(!$('picker').open || $('markImage').disabled || !markAllowed())return;
+  clearMarks();
+  const d=draft(),root=rootById(d.rootId);
+  marking={scope,screen,thread:selected,d,root:d.rootId,path:root.path,dir:d.dir,
+    marks:[],choosing:true,abort:new AbortController()};
+  $('markInput').value='';
+  $('markInput').click();
+};
+$('markInput').oncancel=()=>{if(marking?.choosing)clearMarks();};
+$('picker').addEventListener('close',()=>{if(!$('picker').open&&marking?.choosing)clearMarks();});
+$('markInput').onchange=async()=>{
+  const file=$('markInput').files[0],m=marking;
+  $('markInput').value='';
+  if(!m?.choosing)return;
+  if(!file || !currentMark(m))return clearMarks();
+  m.choosing=false;
+  $('picker').close();show('markSheet');
+  const where=[m.path || rootById(m.root).name,m.dir,'手机上传'].filter(Boolean).join(' / ');
+  write('markWhere','标注副本将保存到 '+where+'。请先核对隐私，移除附件不会删除电脑文件。');
+  syncMarks();
+  try{
+    const base=await SxTransfer.screenshot(file,m.abort.signal);
+    if(!currentMark(m)){if(base)base.width=base.height=1;return;}
+    const canvas=$('markCanvas');
+    m.base=base;
+    canvas.width=base.width;canvas.height=base.height;
+    visible('markStage',true);displayMarks(m);
+    m.stop=SxTransfer.drawMarks(canvas,m,()=>currentMark(m),()=>displayMarks(m),syncMarks);
+  }catch(err){
+    if(!currentMark(m))return;
+    clearMarks();
+    toast(/^请|^截图/.test(err.message)?err.message:'无法读取图片，请换一张较小的截图。');
+  }
+};
+$('markChoice').onchange=()=>{
+  if(currentMark(marking))$('markMemo').value=marking.marks[$('markChoice').value]?.memo || '';
+};
+$('markMemo').oninput=()=>{
+  const m=marking;
+  if(!currentMark(m)||m.busy)return;
+  const item=m.marks[$('markChoice').value];
+  if(item)item.memo=$('markMemo').value.slice(0,300);
+};
+function removeMarks(all){
+  const m=marking;
+  if(!currentMark(m)||m.busy||m.dragging||!m.marks.length)return;
+  if(all)m.marks.length=0;
+  else m.marks.pop();
+  displayMarks(m);
+}
+$('markUndo').onclick=()=>removeMarks(false);
+$('markClear').onclick=()=>removeMarks(true);
+$('cancelMarks').onclick=clearMarks;
+$('markSheet').addEventListener('close',()=>{if(!$('markSheet').open&&!marking?.choosing)clearMarks();});
+window.addEventListener('pagehide',clearMarks);
+$('markApply').onclick=async()=>{
+  const m=marking;
+  if(!currentMark(m)||m.choosing||m.busy||m.dragging||!m.marks.length||$('markApply').disabled)return;
+  const fileName='标注-'+Date.now()+'.png';
+  const notes=m.marks.map((p,i)=>(i+1)+'. '+(p.memo.trim()||'请查看此处')).join('\n');
+  const old=m.d.text;
+  const next=old+(old&&!old.endsWith('\n')?'\n':'')+'截图标注（'+fileName+'）\n'+notes;
+  if(next.length>16000)return toast('合并后超过 16000 字符，请先缩短说明。');
+  m.busy=true;syncMarks();
+  let blob;
+  try{blob=await new Promise(resolve=>$('markCanvas').toBlob(resolve,'image/png'));}catch{}
+  if(!currentMark(m))return;
+  m.busy=false;syncMarks();
+  if(!blob?.size||blob.type!=='image/png')return toast('生成副本失败，请换一张较小的图片。');
+  if($('markApply').disabled||m.d.text!==old||$('prompt').value!==old)return toast('连接或草稿已变更，请核对后重试。');
+  const item={name:fileName,file:new File([blob],fileName,{type:'image/png'})};
+  clearMarks();
+  m.d.files.push(item);
+  m.d.text=next;setDraft(next);
+  await transferBatch(m.d,[item]);
+  if(!item.path&&!m.d.files.includes(item)&&drafts.get(m.thread)===m.d&&m.d.text===next){
+    // The server rejected the attachment and it cannot be retried.
+    m.d.text=old;
+    if(m.thread===selected)setDraft(old);
+    saveDrafts();controls();
+  }
+};
+
 async function retryUpload(d,item) {
   if (drafts.get(selected) !== d || !item.error || !item.file || d.posting || d.pending || uploading(d)) return;
   if (!online || !rootById(d.rootId) || isReadOnly(current)) return toast('请等连接恢复、任务可操作后再重试。');

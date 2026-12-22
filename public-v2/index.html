@@ -417,6 +417,26 @@
       </div>
     </form>
   </dialog>
+  <dialog id="markSheet" class="sheet" aria-labelledby="markTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle">
+        <h2 id="markTitle">标注截图</h2>
+        <button id="cancelMarks" type="button">取消</button>
+      </div>
+      <p id="markGuide" aria-live="polite"></p>
+      <div id="markStage" hidden>
+        <canvas id="markCanvas" width="1" height="1" aria-label="截图预览" aria-describedby="markGuide"></canvas>
+      </div>
+      <div id="markTools">
+        <select id="markChoice" aria-label="选择标注"></select>
+        <button id="markUndo" type="button" aria-label="撤销最后一个标注">撤销</button>
+        <button id="markClear" type="button">清空</button>
+      </div>
+      <textarea id="markMemo" rows="2" maxlength="300" placeholder="添加标注后，可在这里补充说明" aria-label="当前标注的说明"></textarea>
+      <p id="markWhere" class="tip"></p>
+      <button class="primary" type="button" id="markApply" disabled>确认上传并加入草稿</button>
+    </div>
+  </dialog>
   <dialog id="voiceOptions" class="sheet" aria-labelledby="optionsTitle">
     <form id="voicePreferences" class="sheetBody">
       <div class="sheetTitle"><svg class="icon"><use href="#speaker"/></svg><h2 id="optionsTitle">语音设置</h2><button type="button" class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
@@ -579,6 +599,8 @@
       <button id="slashOpen"><svg class="icon"><use href="#listVoice"/></svg>快捷命令</button>
       <button id="useRecipe"><svg class="icon"><use href="#edit"/></svg>常用指令</button>
       <button id="upload"><svg class="icon"><use href="#mobile"/></svg>选择照片或文件</button>
+      <button id="markImage"><svg class="icon" viewBox="0 0 24 24"><path d="M20 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6"/><path d="m10 11 8-8 3 3-8 8-4 1z"/></svg>标注截图<small>PNG / JPG / WebP · 12 MB</small></button>
+      <input hidden type="file" accept="image/png,image/jpeg,image/webp" id="markInput">
       <button id="cameraBtn"><svg class="icon"><use href="#camera"/></svg>拍照</button>
       <button id="mentionFromPicker"><svg class="icon"><use href="#document"/></svg>引用电脑文件</button>
       <button id="browse"><svg class="icon"><use href="#pc"/></svg>浏览电脑文件</button>
