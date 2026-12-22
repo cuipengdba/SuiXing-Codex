@@ -20,13 +20,15 @@
 | 平台 | 覆盖范围 | 尚未确认 |
 | --- | --- | --- |
 | Windows 11 x64 | 本机安装、升级、读取授权目录、模型与已保存会话 | 企业组策略、特殊重定向环境 |
-| GitHub Windows 托管环境 | [Node 22 / 24 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml) 与 [MSI 安装、升级、回退和卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50970074530) | 后者验证 V0.2 → V0.7 → V0.2 的安装链。其他版本按单独运行记录判断 |
+| GitHub Windows 托管环境 | [V1.0 Node 22 / 24 测试](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971239419)通过。[V0.2 → V1.0 → V0.2](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971824156) 和 [V0.2 → V0.7 → V0.2](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50970074530) 均完成真实 MSI 安装、升级、手动回退及卸载 | 临时环境仅使用合成数据，无个人登录 |
 | Windows 10 x64 | 设计目标，需本机 Codex 可正常运行 | 未逐个系统版本实测。暂不提供 ARM64、macOS 或 Linux 安装包 |
 | Codex 桌面版与 CLI | 本机 Windows 桌面版 26.1215.5372.0 的 App Server，兼容 CLI 作为备选 | 依赖接口返回的历史与事件。仅 API Key 登录不可用，不能接管独立桌面进程 |
 | 移动浏览器模拟 | Edge 触摸窄屏和 WebKit 手机尺寸验证草稿、断连、审批、传输、队列、撤权。模拟语音对象验证听写和朗读状态 | 浏览器模拟不能验证手机硬件。使用模拟数据和回执 |
-| Android 系统模拟器 | [Android 15 系统镜像与 WebView 用例](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/android.yml) | Android WebView 与 Chrome 应用的权限界面和文件选择行为可能不同 |
+| Android 系统模拟器 | [Android 15 · WebView 124.0.6367.219 通过](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971375539)。验证草稿刷新恢复、模型选项、队列入口、提醒默认关闭、发送响应中断后的回执、文件预览与 SHA-256 | 使用合成服务，WebView 与 Chrome 的系统权限界面和文件选择行为可能不同 |
 | iPhone Safari 与主屏幕 | WebKit 窄屏模拟 | 未在实体 iPhone 运行本轮完整回归 |
 | Android 实体机 | 有浏览器与模拟器测试脚本 | 未在实体 Android 手机运行本轮完整回归 |
+
+Android 模拟器请使用主分支的测试脚本。它会等待输入框可编辑并检查草稿归属，再刷新页面。V1.0 标签中的旧脚本可能在项目加载前写入只读输入框。从发布标签到本次模拟器通过，仅更改了测试等待逻辑，安装包中的手机页面和运行代码相同。
 
 安装异常时的自动事务回滚尚未通过中断注入测试。已验证的是按文档手动卸载当前版本并重新安装先前版本的流程。
 

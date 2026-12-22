@@ -17,7 +17,7 @@ Check receipts after a disconnect, keep drafts in the same tab, use push-to-talk
 
 [Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.9.0)
 
-Full physical iOS and Android regression is pending. Real microphone interruptions, headset changes, HEIC capture and network handoffs still need device checks.
+The [Android 15 emulator WebView test](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971375539) and [Windows installer lifecycle test](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971824156) passed. Full physical iOS and Android regression is pending. Real microphone interruptions, headset changes, HEIC capture and network handoffs still need device checks.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 

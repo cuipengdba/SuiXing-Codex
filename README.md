@@ -20,7 +20,7 @@
 
 **[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V0.9.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v0.9.0)
 
-本轮尚未完成 iPhone Safari、主屏幕模式与 Android 实体机回归。麦克风与耳机中断、真实 HEIC 文件、后台通知和移动网络切换仍需真机确认。
+[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971375539) 和 [Windows 安装、升级与手动回退](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971824156) 均已通过。本轮尚未完成 iPhone Safari、主屏幕模式与 Android 实体机回归。麦克风与耳机中断、真实 HEIC 文件、后台通知和移动网络切换仍需真机确认。
 
 [项目授权与配对](docs/QUICKSTART.md) · [语音与隐私](SECURITY.md) · [版本记录](CHANGELOG.md)
 
