@@ -26,11 +26,13 @@ zip -qj "$out/app.apk" "$out/dex/classes.dex"
 "$tools/zipalign" -f 4 "$out/app.apk" "$out/aligned.apk"
 keytool -genkeypair -alias fixture -keyalg RSA -dname "CN=Ephemeral Emulator Fixture" -validity 1 -keystore "$out/test.p12" -storepass ephemeral -keypass ephemeral
 "$tools/apksigner" sign --ks "$out/test.p12" --ks-pass pass:ephemeral "$out/aligned.apk"
-timeout 180 adb wait-for-device
+kill -0 "$emulator"
+timeout 90 adb wait-for-device
 for attempt in $(seq 1 120); do
   if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1' ]; then break; fi
   sleep 2
 done
+test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1'
 adb shell getprop ro.build.version.sdk
 adb shell input keyevent 82
 adb reverse tcp:38247 tcp:38247

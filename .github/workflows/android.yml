@@ -21,6 +21,12 @@ jobs:
           test -c /dev/kvm
           sudo chown "$(id -u):$(id -g)" /dev/kvm
           sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/sdk.log" || { tail -c 2000 "$RUNNER_TEMP/sdk.log"; exit 1; }
-          echo no | avdmanager create avd -n sxPhone -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/sx-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | avdmanager create avd --force -n sxPhone -p "$ANDROID_AVD_HOME/sxPhone.avd" -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          test -s "$ANDROID_AVD_HOME/sxPhone.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/sxPhone.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/sxPhone.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx sxPhone
       - name: Exercise the mobile UI inside an Android 15 WebView
         run: bash test/android/run.sh
