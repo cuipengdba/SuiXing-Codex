@@ -22,6 +22,10 @@ let mode = 'boot', screen = 0, timer, toastTimer, retries = 0;
 let snapshot = {}, current = null, selected = null, first = true, online = false;
 let ticket = 0, posting = false, lastNav = '', contentKey = '';
 const drafts = new Map();
+const aliases = new Map();
+let onlyPinned = false, editingId = null, filterKey = '', queueKey = '';
+const byThread = id => snapshot.threads?.find(t => t.id === id);
+const titleOf = t => aliases.get(t?.id)?.name || t?.title || '未命名对话';
 // A tab can recover its own draft after reload. Never persist history, tokens,
 // audio or unconfirmed local uploads. Re-pairing changes the server scope.
 const draftKey = 'sx.drafts.v2';
@@ -34,6 +38,10 @@ const allowedResponses = () => {
 };
 function discardDrafts() {
   for (const d of drafts.values()) cancelTransfers(d);
+  aliases.clear(); onlyPinned = false; editingId = null; filterKey = queueKey = '';
+  $('nickname').value = '';
+  $('pinnedOnly').setAttribute('aria-pressed','false');
+  for (const id of ['queueRows','enqueueDraft','filterRoot']) $(id).replaceChildren();
   scope = ''; saveWarning = false; drafts.clear();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
 }
@@ -48,7 +56,7 @@ function saveDrafts() {
     entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,waiting:d.waiting,skipped});
   }
   try {
-    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected}));
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,marks:[...aliases.values()]}));
     saveWarning = false;
   } catch {
     // A stale persisted draft must not come back as an unsent instruction.
@@ -63,6 +71,12 @@ function restoreDrafts(s) {
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  if (Array.isArray(cache.marks)) for (const mark of cache.marks) {
+    const t = byThread(mark?.id);
+    if (t && t.rootId === mark.rootId && rootById(t.rootId) && typeof mark.name === 'string') {
+      aliases.set(t.id,{id:t.id,rootId:t.rootId,name:mark.name.slice(0,60),pin:mark.pin === true});
+    }
+  }
   for (const d of cache.entries) {
     if (!d || typeof d.text !== 'string' || !Array.isArray(d.files) || d.files.length > 8 ||
         !d.files.every(f => typeof f?.name === 'string' && typeof f.path === 'string') ||
@@ -421,19 +435,60 @@ function notifyError(err) {
   else toast(err.message);
 }
 
+function pinLabel(pin) {
+  $('togglePin').setAttribute('aria-pressed',String(pin));
+  write('togglePin',pin ? '★ 已收藏并置顶' : '☆ 收藏并置顶');
+}
+function editThread(id) {
+  const t = byThread(id);
+  if (!t || !rootById(t.rootId)) return;
+  editingId = id;
+  $('nickname').value = aliases.get(id)?.name || '';
+  pinLabel(!!aliases.get(id)?.pin);
+  show('threadMeta');
+}
+$('togglePin').onclick = () => pinLabel($('togglePin').getAttribute('aria-pressed') !== 'true');
+$('threadEdit').onsubmit = e => {
+  e.preventDefault();
+  const t = byThread(editingId);
+  $('threadMeta').close();
+  if (!t || !rootById(t.rootId)) return;
+  const name = $('nickname').value.trim().slice(0,60), pin = $('togglePin').getAttribute('aria-pressed') === 'true';
+  $('nickname').value = ''; editingId = null;
+  if (!name && !pin) aliases.delete(t.id);
+  else aliases.set(t.id,{id:t.id,rootId:t.rootId,name,pin});
+  lastNav = '';
+  saveDrafts(); controls(); renderNav();
+};
+$('pinnedOnly').onclick = () => {
+  onlyPinned = !onlyPinned;
+  $('pinnedOnly').setAttribute('aria-pressed',String(onlyPinned));
+  $('threadPane').scrollTop = 0; renderNav();
+};
+$('filterRoot').onchange = () => { $('threadPane').scrollTop = 0; renderNav(); };
 function renderNav() {
   if (!$('drawer').open) return;
+  const roots = snapshot.roots || [], rootKey = JSON.stringify(roots);
+  if (filterKey !== rootKey) {
+    filterKey = rootKey;
+    const existing = $('filterRoot').value;
+    $('filterRoot').replaceChildren(new Option('全部项目',''),...roots.map(r => new Option(r.name || r.path,r.id)));
+    $('filterRoot').value = rootById(existing) ? existing : '';
+  }
+  const project = $('filterRoot').value;
   const search = $('query').value.trim().toLowerCase();
-  const list = desktopTab ? desktopThreads : (snapshot.threads || []);
-  const key = JSON.stringify([desktopTab,selected,search,list,loadingList,listError,desktopCursor,opening]);
+  const list = [...(desktopTab ? desktopThreads : (snapshot.threads || []))];
+  list.sort((a,b) => Number(!!aliases.get(b.id)?.pin) - Number(!!aliases.get(a.id)?.pin));
+  const key = JSON.stringify([desktopTab,selected,search,project,onlyPinned,list,loadingList,listError,desktopCursor,opening]);
   if (key === lastNav) return;
   lastNav = key;
   const buttons = [];
   for (const t of list) {
-    const name = t.title || '未命名对话';
+    if (!rootById(t.rootId) || (project && project !== t.rootId) || (onlyPinned && !aliases.get(t.id)?.pin)) continue;
+    const name = titleOf(t);
     const desktop = desktopTab || t.source === 'desktop';
     const dir = t.workspace || t.dir || rootById(t.rootId)?.name || '';
-    if (search && !(name + ' ' + dir).toLowerCase().includes(search)) continue;
+    if (search && ![name,t.title,dir,rootById(t.rootId)?.name].join(' ').toLowerCase().includes(search)) continue;
     const button = make('button','thread');
     button.classList.toggle('chosen',selected === t.id);
     button.classList.toggle('busy',busy(t.status));
@@ -446,12 +501,20 @@ function renderNav() {
     button.append(icon(desktop ? 'pc':'mobile'),label,make('small','',time));
     button.disabled = !!opening;
     button.onclick = () => desktopTab ? openDesktop(t.id) : switchTo(t.id);
-    buttons.push(button);
+    if (byThread(t.id)) {
+      const row = make('div','threadRow'), pin = aliases.get(t.id)?.pin;
+      const edit = make('button',pin ? 'editThread pinned':'editThread');
+      edit.append(pin ? '★' : icon('edit'));
+      edit.setAttribute('aria-label','改名或收藏 ' + name);
+      edit.onclick = () => editThread(t.id);
+      row.append(button,edit); buttons.push(row);
+    } else buttons.push(button);
   }
   $('threads').replaceChildren(...buttons);
   const more = desktopTab && !!desktopCursor;
   const granted = snapshot.roots?.some(r => r.desktop);
-  const empty = search ? (more ? '已加载的对话里没有匹配项' : '没找到匹配的对话')
+  const empty = onlyPinned ? '未找到收藏。可在最近对话右侧点编辑图标收藏。' :
+    search || project ? (more ? '已加载的对话里没有匹配项' : '没找到匹配的对话')
     : desktopTab ? (granted ? '还没有可接续的电脑对话' : '请先在电脑管理页授权桌面对话所在的目录。') : '还没有对话';
   const info = listError || (buttons.length ? '' : loadingList ? '正在读取电脑对话…' : empty);
   visible('threadInfo',!!info);
@@ -481,6 +544,7 @@ async function loadDesktop(more = false) {
 }
 function tab(desktop) {
   desktopTab = desktop; listTicket++; listError = ''; loadingList = false; opening = '';
+  onlyPinned = false; $('pinnedOnly').setAttribute('aria-pressed','false');
   $('query').value = ''; $('threadPane').scrollTop = 0;
   $('desktop').setAttribute('aria-pressed',String(desktop));
   $('recent').setAttribute('aria-pressed',String(!desktop));
@@ -557,14 +621,14 @@ function controls() {
     hasUploads ? '正在上传…' : '电脑在线';
   write('connection',(selected && thread ? (desktop ? '电脑对话 · ' : '手机对话 · ') : '') + status);
   $('connection').className = !ready || locked ? 'wait':'online';
-  write('title',thread?.title || '随行Codex');
+  write('title',thread ? titleOf(thread) : '随行Codex');
   write('host',snapshot.name || '我的电脑');
   const path = thread?.workspace || (root ? [root.path,d.dir].filter(Boolean).join('\\') : snapshot.workspace);
   write('folderPath',path || '手机工作区');
   write('workspace',root ? '工作目录 · ' + (leaf(d.dir) || root.name) : '在这里发送任务，随时查看进度');
   const notice = snapshot.notice || (online && !ready ? '请在电脑上检查 Codex 的登录状态。' :
     ready && !root && (!selected || current) ? '工作目录不可用，请在电脑端授权，或新建对话选择其他目录。' :
-    limit ? '最多同时运行 ' + snapshot.limit + ' 个任务，请等其中一个完成。' : '');
+    limit ? '已有 ' + snapshot.limit + ' 个任务，请点顶部「队列」安排稍后发送。' : thread?.conflict || '');
   visible('notice',!!notice); write('notice',notice);
   $('history').classList.toggle('active',!!tasks.length);
   $('history').classList.toggle('pending',tasks.some(t => t.status === 'approval'));
@@ -620,6 +684,7 @@ function controls() {
   const label = (model?.name || d.model || '模型 · 自动') + (d.effort ? ' · ' + effortLabel(d.effort) : '');
   write('modelName',label);
   $('settings').title = isRunning ? '任务结束后可切换模型' : label;
+  renderQueue();
 }
 $('reload').onclick = $('syncNow').onclick = $('checkReceipt').onclick = refresh;
 $('retrySend').onclick = () => {
@@ -639,6 +704,74 @@ $('returnTask').onclick = () => {
   else openDrawer(false);
 };
 
+const queueLabel = {waiting:'等待中',paused:'已暂停',running:'交付中',sent:'已发送',failed:'交付失败'};
+const changingQueue = new Set();
+function queueReason() {
+  const d = drafts.get(selected);
+  if (!Array.isArray(snapshot.queue) || !online || !snapshot.ready) return '请先连接到电脑。';
+  if (!d || !d.text.trim()) return '在输入框写好任务后，可在这里加入队列。';
+  if (!rootById(d.rootId)) return '当前项目不可用。';
+  if (d.posting || d.pending || voice?.state().listening || d.files.some(f => !f.path)) return '请先完成当前的输入或传输。';
+  if (selected && (!current?.revision || running() || isReadOnly(current) || !current.control?.canSend)) return '请等待这一轮结束，再排队接续。';
+  return '';
+}
+async function changeQueue(row,action) {
+  if (changingQueue.has(row.id) || !online) return;
+  if (action === 'remove' && !confirm(row.status === 'sent' ? '移除队列记录？已发送的任务会继续运行。' : '从队列移除此项？')) return;
+  const stamp = screen;
+  changingQueue.add(row.id); renderQueue();
+  try {
+    await api('queue-control',{id:row.id,action});
+  } catch (err) {
+    if (screen === stamp) notifyError(err);
+  } finally {
+    changingQueue.delete(row.id);
+    if (screen === stamp) await refresh();
+  }
+}
+function renderQueue() {
+  const list = snapshot.queue;
+  visible('queueToggle',Array.isArray(list));
+  if (!Array.isArray(list)) return;
+  const count = list.filter(r => ['waiting','paused','running'].includes(r.status)).length;
+  write('queueCount',count ? String(count) : '');
+  if (!$('queueSheet').open) return;
+  const reason = queueReason(), d = drafts.get(selected);
+  $('enqueue').disabled = !!reason;
+  const target = selected ? titleOf(current) : '新对话';
+  write('enqueueDraft',reason || target + ' · ' + (leaf(d.dir) || rootById(d.rootId).name) + ' · ' + d.text);
+  const key = JSON.stringify([list,online,[...changingQueue]]);
+  if (queueKey === key) return;
+  queueKey = key;
+  const rows = [];
+  for (const row of list) {
+    const root = rootById(row.rootId);
+    if (!root) continue;
+    const node = make('section','queueRow');
+    node.append(make('strong','',row.title),make('p','',[queueLabel[row.status],root.name,row.dir].filter(Boolean).join(' · ')));
+    if (row.error || row.conflict) node.append(make('p','qWarning',row.error || row.conflict));
+    const actions = make('div','qActions');
+    const item = (label,fn) => {
+      const button = make('button','',label);
+      button.disabled = changingQueue.has(row.id) || !online;
+      button.onclick = fn;
+      actions.append(button);
+    };
+    if (row.threadId && byThread(row.threadId)) item('查看对话',() => switchTo(row.threadId));
+    if (row.status === 'waiting') item('暂停',() => changeQueue(row,'pause'));
+    if (row.status === 'paused') item('继续排队',() => changeQueue(row,'resume'));
+    if (row.status !== 'running') item('移除',() => changeQueue(row,'remove'));
+    node.append(actions); rows.push(node);
+  }
+  $('queueRows').replaceChildren(...(rows.length ? rows : [make('p','empty','队列中还没有任务')]));
+}
+$('queueToggle').onclick = () => { queueKey = ''; show('queueSheet'); renderQueue(); };
+$('queueSheet').addEventListener('close',() => {
+  queueKey = ''; $('queueRows').replaceChildren(); write('enqueueDraft','');
+});
+$('enqueue').onclick = () => {
+  if (!queueReason()) submitDraft('queue');
+};
 function nearBottom() {
   return scrollPane.scrollHeight - scrollPane.scrollTop - scrollPane.clientHeight < 90;
 }
@@ -899,6 +1032,15 @@ async function reconcile(req) {
   const from = selected, d = drafts.get(from), pending = d?.pending;
   if (!pending || d.posting || d.checking) return;
   const {requestId} = pending.body;
+  if (pending.queue) {
+    const row = snapshot.queue?.find(r => r.requestId === requestId);
+    if (row) {
+      delete d.pending; d.text = ''; d.files = []; d.waiting = false;
+      setDraft(''); renderAttachments(); toast('已在队列中找到本次提交，请查看队列。');
+    } else pending.status = 'unknown';
+    saveDrafts();
+    return;
+  }
   d.checking = true;
   try {
     let result;
@@ -938,13 +1080,20 @@ async function refresh() {
       checkSession();
       return;
     }
-    if (snapshot.roots?.some(old => !s.roots.some(r => r.id === old.id && r.path === old.path))) {
+    if (snapshot.roots?.some(old => !s.roots.some(r => r.id === old.id && r.path === old.path && (!old.desktop || r.desktop)))) {
       closeDialogs(); fileTicket++; $('entries').replaceChildren();
+      desktopThreads = []; listTicket++; lastNav = ''; $('threads').replaceChildren();
     }
     snapshot = s;
     if (Number.isFinite(s.serverTime)) serverDelta = s.serverTime - Date.now();
     online = true;
     if (s.ready === false) return;
+    for (const [id,mark] of aliases) {
+      if (byThread(id)?.rootId !== mark.rootId || !rootById(mark.rootId)) {
+        aliases.delete(id); lastNav = ''; saveDrafts();
+        if (editingId === id) { editingId = null; $('nickname').value = ''; $('threadMeta').close(); }
+      }
+    }
     if (first) {
       const last = restoreDrafts(s);
       const requested = new URLSearchParams(location.search).get('thread');
@@ -996,7 +1145,8 @@ async function refresh() {
     if (ticket === req && mode === 'chat') {
       controls();
       const delay = retries ? Math.min(retries * 2600,12000) :
-        (running() || isReadOnly(current) || active().length || drafts.get(selected)?.pending || !snapshot.ready) ? 1800 : 7000;
+        (running() || isReadOnly(current) || active().length || drafts.get(selected)?.pending || !snapshot.ready ||
+          snapshot.queue?.some(row => ['waiting','running'].includes(row.status))) ? 1800 : 7000;
       timer = setTimeout(refresh,document.hidden ? 25000 : delay);
     }
   }
@@ -1005,11 +1155,11 @@ async function postTask(path,body) {
   const from = selected, d = draft();
   if (d.posting || mode !== 'chat') return;
   const stamp = screen;
-  if (path === 'send' && !d.pending) {
+  if ((path === 'send' || path === 'queue') && !d.pending) {
     if (globalThis.crypto?.randomUUID) body.requestId = crypto.randomUUID();
     else if (scope) return toast('浏览器无法生成安全请求编号，请使用新版浏览器。');
     if (body.requestId) {
-      d.pending = {body,status:'pending',time:Date.now()};
+      d.pending = {body,status:'pending',time:Date.now(),queue:path === 'queue'};
       saveDrafts();
     }
   }
@@ -1019,6 +1169,12 @@ async function postTask(path,body) {
     if (stamp !== screen || drafts.get(from) !== d) return;
     if (path === 'approve') toast(body.allow ? '已允许本次操作。' : '已拒绝本次操作。');
     if (path === 'stop') toast('已请求停止，已完成的修改将保留。');
+    if (path === 'queue') {
+      if (!s.id) throw Error('尚未收到队列编号，请先核对队列。');
+      delete d.pending; d.files = []; d.text = ''; d.waiting = false;
+      if (selected === from) { setDraft(''); renderAttachments(); }
+      saveDrafts(); toast('已加入队列，满足条件时自动发送。');
+    }
     if (path === 'send') {
       if (!s.id || (from && from !== s.id) || (body.requestId && s.requestId !== body.requestId)) {
         throw new Error('回执不完整，请先确认任务状态。');
@@ -1041,6 +1197,11 @@ async function postTask(path,body) {
     }
   } catch(err) {
     if (stamp !== screen) return;
+    if (path === 'queue' && d.pending) {
+      if (err.status >= 400 && err.status < 500 && err.status !== 408) delete d.pending;
+      else d.pending.status = 'unknown';
+      saveDrafts();
+    }
     if (path === 'send' && d.pending) {
       if (err.status === 409) d.pending.conflict = true;
       else if (err.status >= 400 && err.status < 500 && err.status !== 408) delete d.pending;
@@ -1058,6 +1219,9 @@ async function postTask(path,body) {
 $('compose').onsubmit = event => {
   event.preventDefault();
   if ($('send').disabled) return;
+  submitDraft('send');
+};
+function submitDraft(path) {
   const text = $('prompt').value.trim(), d = draft();
   if (!text) return;
   if (phone) $('prompt').blur();
@@ -1068,8 +1232,8 @@ $('compose').onsubmit = event => {
     body.revision = current.revision;
   }
   if (!running()) Object.assign(body,{model:d.model,effort:d.effort});
-  postTask('send',body);
-};
+  postTask(path,body);
+}
 $('prompt').oninput = () => {
   draft().text = $('prompt').value;
   $('grow').dataset.text = $('prompt').value;

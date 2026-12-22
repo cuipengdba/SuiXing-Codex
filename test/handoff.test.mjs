@@ -7,6 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import {Jobs} from '../jobs-v2.mjs';
+import {TaskQueue} from '../queue.mjs';
 import {Workspaces} from '../workspaces.mjs';
 
 const fails=n=>e=>e.httpStatus===n;
@@ -195,4 +196,30 @@ test('unsafe paths and oversized proposals cannot be approved',async t=>{
   assert.throws(()=>jobs.approve(id,detail.approval.id,true,'phone'),fails(409));
   jobs.approve(id,detail.approval.id,false,'phone');
   assert.equal(decisions.at(-1).decision,'decline');
+});
+
+test('queued dispatch never steers an existing task and only starts when still free',async t=>{
+  const {jobs,id,start,events}=await sample(t);
+  const value=text=>({id,text,revision:jobs.find(id).revision,requestId:randomUUID()});
+  await assert.rejects(jobs.send(value('被占用'), 'phone',()=>true,
+    {queued:true,canStart:()=>false}),fails(409));
+  assert.equal(events.length,0);
+  await start();
+  await assert.rejects(jobs.send(value('禁止追加'),'phone',()=>true,
+    {queued:true,canStart:()=>true}),fails(409));
+  assert.deepEqual(events,['turn/start']);
+});
+
+test('queued delivery and later direct retry share the durable receipt',async t=>{
+  const {jobs,id,events}=await sample(t);
+  const queue=new TaskQueue(jobs);
+  const v={id,text:'排队执行',requestId:randomUUID(),revision:jobs.find(id).revision};
+  queue.add(v,'phone',()=>true);
+  await queue.tick();
+  await settled();
+  const [row]=queue.list('phone');
+  assert.equal(row.status,'sent');
+  assert.equal(row.threadId,id);
+  assert.equal((await jobs.send(v,'phone')).replayed,true);
+  assert.deepEqual(events,['turn/start']);
 });

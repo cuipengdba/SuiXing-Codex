@@ -50,7 +50,7 @@ function download(res,file,authorized){
   pipeline(stream,guard,res,err=>{if(err)res.destroy()});
 }
 export function listener(services,pc){
-  const {jobs,bridge,pairs,tunnel,secret,shutdown,spaces}=services;
+  const {jobs,queue,bridge,pairs,tunnel,secret,shutdown,spaces}=services;
   // The admin and the mobile listeners share a revocation counter.
   if(!generation.has(spaces))generation.set(spaces,{version:0,closing:false});
   const access=generation.get(spaces);
@@ -119,6 +119,7 @@ export function listener(services,pc){
           else if(key==='/admin/root-share')root=spaces.share(v.id,v.desktop);
           else spaces.remove(v.id);
           access.version++;
+          queue?.clear();
           jobs.invalidate();
           return json({ok:true,root});
         }
@@ -145,7 +146,7 @@ export function listener(services,pc){
     }
     if(write&&key==='/api/logout'){
       if(!pc){if(d)pairs.remove(d.id);setPhone('',0)}
-      else res.setHeader('Set-Cookie',pcCookie+'=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+      else {queue?.revoke('desktop');res.setHeader('Set-Cookie',pcCookie+'=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')}
       return json();
     }
     if(!d||d.pending)fault('请先在电脑上完成配对。',401);
@@ -163,7 +164,7 @@ export function listener(services,pc){
         case '/api/state':{
           const draftScope=bridge.ready?createHmac('sha256',secret)
             .update(JSON.stringify([d.id,bridge.accountKey||''])).digest('hex'):null;
-          return json({...basic(),computer:pc,...jobs.state(),draftScope,serverTime:Date.now()});
+          return json({...basic(),computer:pc,...jobs.state(),draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]});
         }
         case '/api/receipt':return finish(jobs.receipt(query.get('requestId'),d.id));
         case '/api/thread':return finish(jobs.get(id,d.id));
@@ -184,6 +185,8 @@ export function listener(services,pc){
       check();
       switch(key){
         case '/api/open':return finish(jobs.open(v.id));
+        case '/api/queue':return json(queue.add(v,d.id,authorized));
+        case '/api/queue-control':return json(queue.control(v.id,d.id,v.action));
         case '/api/send':return finish(jobs.send(v,d.id,authorized));
         case '/api/approve':jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();
         case '/api/stop':jobs.stop(v.id,d.id);return json();

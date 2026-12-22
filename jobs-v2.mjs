@@ -6,6 +6,7 @@ import {Catalog} from './catalog.mjs';
 import {fault} from './jobs.mjs';
 import {Task} from './task.mjs';
 import {Receipts} from './receipts.mjs';
+import {conflicts} from './queue.mjs';
 import {Review} from './review.mjs';
 const now=()=>Date.now();
 const plain=t=>({id:t.id,title:t.title,updatedAt:t.updatedAt,status:t.status,source:t.source,rootId:t.rootId,dir:t.dir,model:t.model,effort:t.effort,workspace:t.workspace,desktopBusy:!!t.desktopBusy});
@@ -75,11 +76,15 @@ export class Jobs {
     if(!this.visible(t))fault('找不到对话，或电脑已取消该项目的授权。',404);
     return t;
   }
+  describe(t){
+    const job=this.active.get(t.id);
+    return {...summary(t),conflict:job?conflicts(this.active,t.workspace,job.attachmentPaths,job):''};
+  }
   state(){
     const threads=this.threads.filter(t=>this.visible(t));
     const activeIds=threads.filter(t=>this.active.has(t.id)).map(t=>t.id);
     return {roots:this.spaces.list(),models:this.catalog.models,activeIds,activeId:activeIds[0]||null,limit:this.limit,
-      threads:threads.map(summary).sort(newest)};
+      threads:threads.map(t=>this.describe(t)).sort(newest)};
   }
   admin(){
     const tasks=[...this.active.values()].filter(j=>this.visible(j.t)).map(j=>plain(j.t));
@@ -201,7 +206,7 @@ export class Jobs {
     t.revision??=randomUUID();
     const control=this.control(t,owner);
     const a=control.canApprove?this.active.get(id)?.queue[0]:undefined;
-    return {...summary(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
+    return {...this.describe(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
       changes:control.mode==='other'?[]:t.review?.list()||[],
       approval:a&&{id:a.id,label:a.label,detail:a.detail,cwd:a.cwd,risk:a.risk,kind:a.kind,
@@ -260,13 +265,14 @@ export class Jobs {
       return this.visible(t)&&canAccess(t);
     });
   }
-  async send(v,owner,stillAuthorized=()=>true){
+  async send(v,owner,stillAuthorized=()=>true,options={}){
+    if(options.queued&&(!v.requestId||v.id&&!v.revision))fault('排队需要有效的发送编号和对话版本。',409);
     if(v.requestId===undefined)return this.dispatch(v,owner,stillAuthorized);
     if(!stillAuthorized())fault('配对已失效。',401);
     const account=this.bridge.accountKey;
     const current=()=>stillAuthorized()&&account===this.bridge.accountKey;
     const visible=id=>current()&&this.visible(this.threads.find(row=>row.id===id));
-    return this.receipts.send(v,owner,account,visible,reserve=>this.dispatch(v,owner,current,reserve));
+    return this.receipts.send(v,owner,account,visible,reserve=>this.dispatch(v,owner,current,reserve,options));
   }
   controller(id,owner){
     const job=this.active.get(id);
@@ -274,7 +280,7 @@ export class Jobs {
     if(owner!==undefined&&owner!=='desktop'&&owner!==job.owner)fault('只能由发起任务的设备或本机电脑操作。',403);
     return job;
   }
-  async dispatch(v,owner,stillAuthorized,reserve){
+  async dispatch(v,owner,stillAuthorized,reserve,options={}){
     if(typeof v.text!=='string'||!v.text.trim()||v.text.length>16000)fault('请输入 1 至 16000 个字符。');
     if(!this.bridge.ready||this.failedSave)fault('电脑暂时未就绪，请稍后再试。',503);
     if(!stillAuthorized())fault('配对已失效。',401);
@@ -286,7 +292,13 @@ export class Jobs {
     if(v.id&&v.revision!==undefined&&(!revision||v.revision!==revision))fault('对话已有更新，请刷新查看后再发送。',409);
     const live=this.active.get(t.id);
     if(live){
-      return this.controller(t.id,owner).steer(this.input(t,text,v.attachments||[]),reserve);
+      if(options.queued)fault('任务已开始，已阻止排队内容作为追加指令发送。',409);
+      const controlled=this.controller(t.id,owner);
+      const input=this.input(t,text,v.attachments||[]);
+      const extra=(v.attachments||[]).map(rel=>this.spaces.file(t.rootId,rel).full);
+      const result=await controlled.steer(input,reserve);
+      controlled.attachmentPaths=[...new Set([...controlled.attachmentPaths,...extra])];
+      return result;
     }
     const expected={id:t.lastId,key:t.headKey,generation:this.catalog.generation};
     if(t.remote){
@@ -305,7 +317,9 @@ export class Jobs {
     if(effort&&!definition?.efforts.includes(effort))fault('当前模型不支持该推理强度。');
     const input=this.input(t,text,v.attachments||[]);
     const cwd=this.spaces.cwd(t.rootId,t.dir);
+    if(options.queued&&!options.canStart?.())fault('其他任务刚占用了相同文件或目录，请检查后重新提交。',409);
     const job=new Task(this,t,owner,this.create(cwd),expected,stillAuthorized);
+    job.attachmentPaths=(v.attachments||[]).map(rel=>this.spaces.file(t.rootId,rel).full);
     reserve?.(t.id);
     const prev={...t,messages:[...t.messages]};
     Object.assign(t,{model,effort,status:'running',desktopBusy:false,lastError:null,errorHead:null,revision:randomUUID(),liveStep:null});

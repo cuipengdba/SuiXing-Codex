@@ -197,6 +197,29 @@ dialog::backdrop{background:#0c292f4d}
 .thread.chosen svg,.thread.busy small{color:var(--accent)}
 .thread small{margin-left:auto;font-size:12px;white-space:nowrap;color:var(--muted)}
 .thread.pending small{color:#9d5b1f}
+.filterTools,.threadRow,.qActions{display:flex;align-items:center;gap:5px}
+.filterTools{flex:none;margin-bottom:5px}
+#filterRoot{min-width:0;flex:1;height:38px;border-radius:10px;font-size:14px}
+#pinnedOnly,.editThread,#queueToggle,.qActions button,#togglePin{color:var(--accent);font-size:14px;font-weight:550;min-height:40px;padding:5px 8px;border-radius:10px}
+#pinnedOnly[aria-pressed=true],#togglePin[aria-pressed=true],#queueToggle{background:var(--mint)}
+#queueToggle{font-size:13px;flex:none;min-height:36px}
+#queueCount:not(:empty){margin-left:4px;font-weight:700}
+.threadRow .thread{flex:1;min-width:0}
+.editThread{flex:none;padding:4px;width:36px;display:grid;place-items:center;color:var(--muted)}
+.editThread .icon{width:17px;height:17px}
+.editThread.pinned{color:var(--accent);font-size:20px}
+#threadEdit label{display:block;margin:12px 0 8px;font-size:14px}
+#nickname{width:100%;background:var(--soft);min-height:46px;padding:9px 12px;border-radius:12px}
+#threadEdit #togglePin{min-height:42px;border:0;margin-top:8px;padding:0 10px}
+#threadEdit .primary{margin-top:15px}
+#enqueuePanel{margin:12px 0;padding:12px;border-radius:14px;background:var(--soft)}
+#enqueueDraft{font-size:14px;line-height:1.6;max-height:6.4em;overflow:auto;overflow-wrap:anywhere;margin-bottom:8px}
+.queueRow{padding:12px 2px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.queueRow strong{font-size:15px;font-weight:600}
+.queueRow p{font-size:13px;color:var(--muted);line-height:1.6;margin-top:4px}
+.queueRow .qWarning{color:#8e4a13}
+.qActions{justify-content:flex-end;flex-wrap:wrap}
+.qActions button:last-child{color:#934230}
 .rowLabel{display:flex;flex-direction:column;gap:3px;min-width:0}
 .rowLabel strong{font-size:15px;font-weight:500}
 .rowLabel span{font-size:12px;color:var(--muted)}

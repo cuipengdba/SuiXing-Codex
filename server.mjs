@@ -7,6 +7,7 @@ import {Workspaces} from './workspaces.mjs';
 import {Pairing} from './pairing.mjs';
 import {Tunnel} from './network.mjs';
 import {listener} from './http-v2.mjs';
+import {TaskQueue} from './queue.mjs';
 
 const store=path.join(process.env.LOCALAPPDATA,'SuixingCodexCommunity-v01');
 const info=path.join(store,'host.json');
@@ -29,7 +30,8 @@ const ticket=path.join(store,'open-'+instance+'.key');
 const spaces=new Workspaces(root,store);
 const bridge=new Bridge(root);
 const jobs=new Jobs(spaces,path.join(store,'threads-v2.json'),bridge);
-const pairs=new Pairing(id=>jobs.revoke(id));
+const queue=new TaskQueue(jobs);
+const pairs=new Pairing(id=>{queue.revoke(id);jobs.revoke(id)});
 const tunnel=new Tunnel(store,0,()=>pairs.reset());
 bridge.on('accountChanged',()=>tunnel.stop('Codex 账号已变化，请检查工作区后重新开启手机访问。'));
 let previousAccount;
@@ -38,12 +40,12 @@ bridge.on('connected',()=>{
   previousAccount=bridge.accountKey;
 });
 const bundled=path.relative(process.execPath,path.join(import.meta.dirname,'tools','node.exe'))==='';
-const services={jobs,bridge,pairs,tunnel,secret,shutdown,adminHost:'',spaces,ticket,instance,bundled};
+const services={jobs,queue,bridge,pairs,tunnel,secret,shutdown,adminHost:'',spaces,ticket,instance,bundled};
 const admin=listener(services,true),phone=listener(services,false);
 let closing=false;
 function shutdown(exitCode=0){
   if(closing)return;closing=true;
-  try{tunnel.stop();jobs.close();bridge.close();phone.close();admin.close()}catch{}
+  try{queue.clear();tunnel.stop();jobs.close();bridge.close();phone.close();admin.close()}catch{}
   try{if(JSON.parse(fs.readFileSync(info,'utf8')).instance===instance)fs.unlinkSync(info)}catch{}
   try{fs.unlinkSync(ticket)}catch{}
   setTimeout(()=>process.exit(exitCode),500);
@@ -62,6 +64,7 @@ fs.writeFileSync(tmp,JSON.stringify({pid:process.pid,port,instance}),{flag:'wx',
 fs.renameSync(tmp,info);
 setInterval(()=>{
   pairs.clean();jobs.tick();
+  if(!closing)queue.tick().catch(()=>console.warn('排队检查暂时失败。'));
   try{if(Date.now()-fs.lstatSync(ticket).mtimeMs>60000)fs.unlinkSync(ticket)}catch{}
 },5000).unref();
 bridge.connect();

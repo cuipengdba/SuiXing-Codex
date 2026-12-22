@@ -99,6 +99,7 @@
     <header>
       <button class="iconBtn" id="history" aria-label="查看对话" aria-controls="drawer"><svg class="icon"><use href="#bars"/></svg></button>
       <div class="middle"><strong id="title">随行Codex</strong><span id="connection" role="status">连接中</span></div>
+      <button id="queueToggle" aria-controls="queueSheet" hidden>队列<span id="queueCount"></span></button>
       <button class="iconBtn" id="new" aria-label="新对话"><svg class="icon"><use href="#edit"/></svg></button>
     </header>
     <div id="notice" hidden></div>
@@ -177,6 +178,27 @@
       </form>
     </footer>
   </main>
+  <dialog id="queueSheet" class="sheet" aria-labelledby="queueHeading">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="queueHeading">任务队列</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip">空出名额且目录无冲突时自动发送。解除配对或电脑端停止服务，会清空尚未开始的任务。</p>
+      <div id="enqueuePanel">
+        <p id="enqueueDraft"></p>
+        <button class="primary" id="enqueue">将当前草稿加入队列</button>
+      </div>
+      <div id="queueRows"></div>
+    </div>
+  </dialog>
+  <dialog id="threadMeta" class="sheet" aria-labelledby="threadMetaTitle">
+    <form id="threadEdit" class="sheetBody">
+      <div class="sheetTitle"><h2 id="threadMetaTitle">整理对话</h2><button type="button" class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <label for="nickname">本机显示名称</label>
+      <input id="nickname" type="text" maxlength="60" autocomplete="off" placeholder="留空恢复原名">
+      <button id="togglePin" type="button" aria-pressed="false">收藏并置顶</button>
+      <p class="tip">名称和收藏仅保存在此设备当前标签页，不会改动电脑对话的原名。解除配对时清除。</p>
+      <button class="primary" type="submit">保存</button>
+    </form>
+  </dialog>
   <dialog id="review" class="sheet" aria-labelledby="reviewTitle">
     <div class="sheetBody">
       <div class="sheetTitle"><svg class="icon"><use href="#document"/></svg><h2 id="reviewTitle">审阅文件改动</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
@@ -225,6 +247,7 @@
         <button id="desktop">电脑对话</button>
       </div>
       <div class="search"><svg class="icon"><use href="#search"/></svg><input id="query" type="search" placeholder="搜索对话或目录" autocomplete="off" aria-label="搜索对话或目录"><button class="iconBtn" id="refreshList" aria-label="刷新对话"><svg class="icon"><use href="#refresh"/></svg></button></div>
+      <div class="filterTools"><select id="filterRoot" aria-label="按项目筛选"></select><button id="pinnedOnly" aria-pressed="false">只看收藏</button></div>
       <nav id="threadPane" aria-label="历史对话">
         <div id="threadInfo" role="status" hidden></div>
         <div id="threads"></div>
