@@ -483,6 +483,7 @@ let opening = '', olderTicket = 0, olderCursor, fileTicket = 0, browseRoot = '',
 let historyId = null, historyPage = null;
 
 function closeDialogs() {
+  clearBoard();
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
 }
 function show(id) {
@@ -763,6 +764,7 @@ function controls() {
   write('modelName',label);
   $('settings').title = isRunning ? '任务结束后可切换模型' : label;
   renderQueue();
+  renderBoard();
 }
 $('reload').onclick = $('syncNow').onclick = $('checkReceipt').onclick = refresh;
 $('retrySend').onclick = () => {
@@ -828,6 +830,116 @@ function observeCompletion(before,after) {
   toast(message);
 }
 const queueLabel = {waiting:'等待中',paused:'已暂停',running:'交付中',sent:'已发送',failed:'交付失败'};
+const boardGroups = [['all','全部'],['approval','待确认'],['running','执行中'],['waiting','待交付'],['failed','失败']];
+let board = null;
+function clearBoard() {
+  board = null;
+  for (const id of ['boardFilters','boardRoot','boardRows']) $(id).replaceChildren();
+  $('boardRoot').value = '';
+  write('boardHint','');
+}
+function openBoard() {
+  if (mode !== 'chat' || !snapshot.roots?.length) return;
+  if ($('taskBoard').open) return renderBoard();
+  if ($('queueSheet').open) $('queueSheet').close();
+  clearBoard();
+  const view = board = {filter:'all',revision:0,filters:[]};
+  for (const [group,label] of boardGroups) {
+    const button = make('button'), count = make('strong');
+    button.dataset.group = group;
+    button.append(count,label);
+    button.onclick = () => {
+      if (view !== board) return;
+      view.filter = group;
+      $('boardRows').scrollTop = 0;
+      renderBoard();
+    };
+    view.filters.push({group,button,count});
+    $('boardFilters').append(button);
+  }
+  show('taskBoard');
+  renderBoard();
+}
+function boardQueue(id) {
+  if (!board || !$('taskBoard').open || !Array.isArray(snapshot.queue)) return;
+  clearBoard(); $('taskBoard').close();
+  $('queueToggle').onclick();
+  if (!id) return;
+  const target = [...$('queueRows').children].find(el => el.dataset.queueId === id);
+  if (!target) return;
+  target.classList.add('queueTarget');
+  target.tabIndex = -1;
+  target.focus?.({preventScroll:true});
+  target.scrollIntoView?.({block:'center'});
+}
+function renderBoard() {
+  const view = board;
+  if (!view || !$('taskBoard').open || mode !== 'chat') return;
+  const roots = new Map(snapshot.roots.map(r => [r.id,r.name || leaf(r.path) || '项目']));
+  const rootKey = JSON.stringify([...roots]);
+  if (view.rootKey !== rootKey) {
+    const previous = $('boardRoot').value;
+    $('boardRoot').replaceChildren(new Option('全部项目',''),...[...roots].map(([id,name]) => new Option(name,id)));
+    $('boardRoot').value = roots.has(previous) ? previous : '';
+    view.rootKey = rootKey;
+  }
+  const project = $('boardRoot').value, tasks = [], activeIds = new Set(snapshot.activeIds);
+  const allowed = row => roots.has(row.rootId) && (!project || row.rootId === project);
+  for (const t of snapshot.threads || []) {
+    if (!allowed(t)) continue;
+    const group = t.status === 'approval' ? 'approval' : t.status === 'error' ? 'failed' :
+      t.status === 'running' || activeIds.has(t.id) || t.desktopBusy ? 'running' : '';
+    if (!group) continue;
+    const label = group === 'approval' ? '待确认' : group === 'failed' ? '执行失败' : t.desktopBusy ? '电脑忙碌' : '执行中';
+    const alias = aliases.get(t.id);
+    tasks.push({id:t.id,rootId:t.rootId,status:t.status,group,label,
+      title:(alias?.rootId === t.rootId && alias.name) || t.title || '未命名对话',detail:t.conflict || t.progress});
+  }
+  for (const row of snapshot.queue || []) {
+    if (!allowed(row) || !['waiting','paused','running','failed'].includes(row.status)) continue;
+    tasks.push({id:row.id,rootId:row.rootId,status:row.status,queue:true,
+      group:row.status === 'failed' ? 'failed' : 'waiting',label:queueLabel[row.status],
+      title:row.title,detail:row.error || row.conflict});
+  }
+  const ready = online && snapshot.ready !== false;
+  write('boardHint',!online ? '连接已断开，重连后可打开上次同步的任务。' :
+    !ready ? '电脑尚未就绪，等待恢复同步。' : '自动更新已载入的对话和本设备的队列。');
+  visible('boardQueue',!snapshot.readOnly && Array.isArray(snapshot.queue));
+  const key = JSON.stringify([rootKey,project,view.filter,ready,tasks]);
+  if (key === view.key) return;
+  view.key = key;
+  const revision = ++view.revision, rows = [];
+  for (const {group,button,count} of view.filters) {
+    const items = group === 'all' ? tasks : tasks.filter(t => t.group === group);
+    count.textContent = String(items.length);
+    button.setAttribute('aria-pressed',String(view.filter === group));
+    if (group === 'all' || (view.filter !== 'all' && view.filter !== group)) continue;
+    for (const task of items) {
+      const row = make('button','boardTask'), body = make('span','boardBody');
+      row.dataset.group = group;
+      row.disabled = !ready;
+      body.append(make('strong','',task.title),make('small','',roots.get(task.rootId) + (task.queue ? ' · 队列' : ' · 对话')));
+      if (task.detail) body.append(make('small','',task.detail));
+      row.append(make('span','boardBadge',task.label),body,icon('chevron'));
+      row.onclick = () => {
+        // Only navigate to an entry still present in this device's current view.
+        if (board !== view || view.revision !== revision || !$('taskBoard').open || !online ||
+            snapshot.ready === false || !rootById(task.rootId)) return;
+        const live = task.queue ? snapshot.queue?.find(q => q.id === task.id) : byThread(task.id);
+        if (live?.rootId !== task.rootId || live.status !== task.status) return renderBoard();
+        if (task.queue) boardQueue(task.id);
+        else switchTo(task.id);
+      };
+      rows.push(row);
+    }
+  }
+  $('boardRows').replaceChildren(...(rows.length ? rows : [make('p','empty',tasks.length ? '没有符合该状态的任务' : '暂无待处理或失败的任务')]));
+}
+$('openBoard').onclick = openBoard;
+$('boardQueue').onclick = () => boardQueue();
+$('boardRoot').onchange = () => { $('boardRows').scrollTop = 0; renderBoard(); };
+$('boardRefresh').onclick = refresh;
+$('taskBoard').addEventListener('close',() => { if (!$('taskBoard').open) clearBoard(); });
 const changingQueue = new Set();
 function queueReason() {
   const d = drafts.get(selected);
@@ -856,7 +968,7 @@ function renderQueue() {
   const list = snapshot.queue;
   visible('queueToggle',Array.isArray(list) && !!snapshot.roots?.length);
   if (!Array.isArray(list)) return;
-  const count = list.filter(r => ['waiting','paused','running'].includes(r.status)).length;
+  const count = list.filter(r => rootById(r.rootId) && ['waiting','paused','running'].includes(r.status)).length;
   write('queueCount',count ? String(count) : '');
   if (!$('queueSheet').open) return;
   const reason = queueReason(), d = drafts.get(selected);
@@ -871,6 +983,7 @@ function renderQueue() {
     const root = rootById(row.rootId);
     if (!root) continue;
     const node = make('section','queueRow');
+    node.dataset.queueId = row.id;
     node.append(make('strong','',row.title),make('p','',[queueLabel[row.status],root.name,row.dir].filter(Boolean).join(' · ')));
     if (row.error || row.conflict) node.append(make('p','qWarning',row.error || row.conflict));
     const actions = make('div','qActions');
@@ -890,6 +1003,7 @@ function renderQueue() {
 }
 $('queueToggle').onclick = () => { queueKey = ''; show('queueSheet'); renderQueue(); };
 $('queueSheet').addEventListener('close',() => {
+  if ($('queueSheet').open) return;
   queueKey = ''; $('queueRows').replaceChildren(); write('enqueueDraft','');
 });
 $('enqueue').onclick = () => {

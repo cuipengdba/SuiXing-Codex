@@ -235,6 +235,38 @@ dialog::backdrop{background:#0c292f4d}
 #pinnedOnly[aria-pressed=true],#togglePin[aria-pressed=true],#queueToggle{background:var(--mint)}
 #queueToggle{font-size:13px;flex:none;min-height:36px}
 #queueCount:not(:empty){margin-left:4px;font-weight:700}
+#openBoard,#boardQueue{display:flex;align-items:center;font-size:14px;min-height:40px;padding:0 9px;border-radius:12px;color:var(--accent);background:var(--soft)}
+#openBoard .icon{width:16px;height:16px}
+#queueSheet .sheetTitle .iconBtn,#taskBoard .sheetTitle .iconBtn{margin-left:0}
+#taskBoard .sheetBody{display:flex;flex-direction:column;height:min(82dvh,730px,calc(var(--chat-height,100dvh) - 14px))}
+.boardTools{display:flex;align-items:center;gap:8px;flex:none;margin:4px 0 12px}
+#boardRoot{flex:1;min-width:0;height:44px}
+#boardRefresh{background:var(--soft);color:var(--accent)}
+#boardFilters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#boardFilters button{border-radius:12px;padding:8px 0;font-size:13px;background:var(--soft);color:var(--muted)}
+#boardFilters strong{font-size:19px;line-height:1.2;display:block;font-variant-numeric:tabular-nums;color:var(--ink);margin-bottom:3px}
+#boardFilters [aria-pressed=true]{background:var(--mint);color:var(--accent);box-shadow:inset 0 0 0 1px currentColor}
+#boardFilters [aria-pressed=true] strong{color:inherit}
+#boardHint{color:var(--muted);font-size:13px;line-height:1.5;margin:10px 0}
+#boardRows{overflow:auto;overscroll-behavior:contain;min-height:0;border-top:1px solid var(--line)}
+.boardTask{display:flex;align-items:center;width:100%;gap:9px;min-height:68px;border-bottom:1px solid var(--line);text-align:left;padding:12px 0}
+.boardTask .icon{width:16px;height:16px;color:var(--muted)}
+.boardTask .boardBadge{font-size:12px;align-self:flex-start;line-height:1.65;padding:2px 6px;border-radius:8px;background:var(--soft);color:var(--muted);flex:none}
+.boardTask[data-group=approval] .boardBadge{background:#fff2dc;color:#875110}
+.boardTask[data-group=running] .boardBadge{background:var(--mint);color:var(--accent)}
+.boardTask[data-group=failed] .boardBadge{background:#ffede9;color:#973d2c}
+.boardBody{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.boardBody strong,.boardBody small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.boardBody strong{font-size:15px;font-weight:600}
+.boardBody small{font-size:13px;color:var(--muted);margin-top:2px}
+.queueRow.queueTarget{background:var(--mint);border-radius:12px;padding-inline:10px;outline:0}
+@media(max-height:440px){
+  #taskBoard .sheetBody{height:calc(var(--chat-height,100dvh) - 14px);padding-block:6px}
+  .boardTools{margin:0 0 5px}
+  #boardFilters button{padding:6px 0}
+  #boardFilters strong{display:inline;margin-right:3px;font-size:14px}
+  #boardHint{margin:5px 0}
+}
 #notifyRow{display:flex;align-items:center;justify-content:space-between;margin-top:10px;font-size:15px}
 #notifyTasks{flex:none;padding:0 14px;border-radius:12px;background:var(--soft);color:var(--accent);font-size:14px;min-height:40px}
 #notifyTasks[aria-checked=true]{background:var(--mint)}

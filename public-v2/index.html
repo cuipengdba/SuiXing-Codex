@@ -201,7 +201,11 @@
   </main>
   <dialog id="queueSheet" class="sheet" aria-labelledby="queueHeading">
     <div class="sheetBody">
-      <div class="sheetTitle"><h2 id="queueHeading">任务队列</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div class="sheetTitle">
+        <h2 id="queueHeading">任务队列</h2>
+        <button id="openBoard" aria-controls="taskBoard" aria-haspopup="dialog">任务总览<svg class="icon"><use href="#chevron"/></svg></button>
+        <button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button>
+      </div>
       <p class="tip">空出名额且目录无冲突时自动发送。解除配对或电脑端停止服务，会清空尚未开始的任务。</p>
       <div id="notifyRow"><span>任务结束提醒</span><button id="notifyTasks" role="switch" aria-checked="false">开启</button></div>
       <p id="notifyHint" class="tip">仅在此页面运行且在线时检查任务，不包含项目名、对话或任务内容。</p>
@@ -210,6 +214,22 @@
         <button class="primary" id="enqueue">将当前草稿加入队列</button>
       </div>
       <div id="queueRows"></div>
+    </div>
+  </dialog>
+  <dialog id="taskBoard" class="sheet" aria-labelledby="boardHeading">
+    <div class="sheetBody">
+      <div class="sheetTitle">
+        <h2 id="boardHeading">任务总览</h2>
+        <button id="boardQueue" aria-controls="queueSheet">返回队列</button>
+        <button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button>
+      </div>
+      <div class="boardTools">
+        <select id="boardRoot" aria-label="按项目筛选任务"></select>
+        <button id="boardRefresh" class="iconBtn" aria-label="刷新任务总览"><svg class="icon"><use href="#refresh"/></svg></button>
+      </div>
+      <div id="boardFilters" role="group" aria-label="按状态筛选任务"></div>
+      <p id="boardHint" role="status"></p>
+      <div id="boardRows"></div>
     </div>
   </dialog>
   <dialog id="threadMeta" class="sheet" aria-labelledby="threadMetaTitle">
