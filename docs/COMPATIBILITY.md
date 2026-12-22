@@ -36,7 +36,16 @@
 
 [完整操作指南](MOBILE.md) · [十版路线图](../ROADMAP.md)
 
-## V2.0 测试记录
+## V3.0 测试记录
+
+[iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983277167)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983283149)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983566127) 和 [V2.0 → V3.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50984555341) 均已通过。
+
+- Windows 下通过 192 项 Node 测试和 4 项构建测试。安装包校验了 236 个文件，公开下载的 3 个发布文件与本地构建逐一核对。已用隔离资料解包验证 V2.0 至 V2.9 及 V2.0 → V2.9 → V3.0，另在独立 Windows 环境完成真实 MSI 的 V2.0 → V3.0 → V2.0 测试。
+- 手机模拟器使用[与 V3.0 发行包一致的页面和测试代码](https://github.com/cuipengdba/SuiXing-Codex/compare/83074b1...v3.0.0)。新增验证覆盖快捷命令、长文本、计划与追问、附件引用、按行审阅、默认模型、分支入口、标签固定、项目筛选与任务切换。Android 15 使用 WebView 124。
+- 分支创建及历史读回在本机 Codex 和模拟模型的隔离环境中验证。系统模拟器只检查分支入口。没有通过真实用户账户发起模型请求。
+- 未实测实体手机、iOS 17.7.1、主屏幕模式、蓝牙和麦克风中断、蜂窝网络切换。
+
+## V2.0 历史测试记录
 
 [iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976802404)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976807708)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50977551525) 和 [V1.0 → V2.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50978097109) 均已通过。
 

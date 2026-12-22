@@ -17,7 +17,7 @@ Open a project workspace with recent conversations, desktop history, tasks and m
 
 [Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.9.0)
 
-V2.0 passed [Safari on iPhone 14 Pro simulators (iOS 17.5 and 18.5)](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976802404), [Android 15 emulator WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976807708), [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50977551525) and [installation, upgrade, manual rollback and uninstall](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50978097109). Mobile tests used synthetic data. Home Screen mode, audio interruptions and network changes still need physical device checks.
+V3.0 passed [Safari on iPhone 14 Pro simulators (iOS 17.5 and 18.5)](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983277167), [Android 15 emulator WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983283149), [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50983566127) and [V2.0 to V3.0 installation, upgrade, manual rollback and uninstall](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50984555341). Mobile tests used synthetic data. We have yet to test on physical devices or iOS 17.7.1.
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 
