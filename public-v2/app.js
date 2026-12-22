@@ -105,6 +105,7 @@ const allowedResponses = () => {
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  clearMention();
   resetNotices();
   clearRecipes();
   for (const d of drafts.values()) cancelTransfers(d);
@@ -735,6 +736,7 @@ function clearThread() {
   closeSlash();
   clearQuestions();
   renderActivity();
+  clearMention();
   clearHub();
   clearHandoff();
   closeFind();
@@ -835,6 +837,7 @@ function controls() {
   $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.question ? '点上方提问卡片作答…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
   $('add').disabled = !available || !root || frozen || hasUploads || d.files?.length >= 8;
+  updateMention();
   $('project').disabled = !online || noProjects || frozen || (!!selected && !current) || hasUploads;
   $('settings').disabled = !available || noProjects || isRunning || frozen;
   write('projectName',(viewer ? '浏览文件 · ' : '') + (leaf(d.dir) || root?.name || '工作目录'));
@@ -2216,6 +2219,7 @@ function renderAttachments() {
       remove.onclick = () => {
         if (d.posting || d.pending) return;
         d.files = d.files.filter(f => f !== file);
+        if (file.path && d.text.includes('@') && d.text.includes(file.name)) toast('已移除附件。草稿中的文件名请按需手动删除。');
         saveDrafts();
         renderAttachments(); controls();
       };
@@ -2577,23 +2581,100 @@ for (const [btn,input] of [['upload','uploadInput'],['cameraBtn','cameraInput']]
     uploadFiles(files);
   };
 }
+// A trailing @ offers a local action. No user text is sent while typing. The
+// picker only reads the current directory and folders opened by the user.
+let mention = null, dismissMention = null;
+function mentionSuffix(text) {
+  const match = /(?:^|[\s（(，,。:：\u3400-\u9fff])@([^\s@/\\:"<>|?*]{0,160})$/u.exec(text);
+  if (!match) return null;
+  const query = match[1];
+  return {query,prefix:text.slice(0,-1-query.length)};
+}
+function canMention() {
+  return online && snapshot.ready !== false && editableDraft() && !isReadOnly(threadState()) &&
+    !uploading(draft());
+}
+function mentionValid(m) {
+  return m && mention === m && m.screen === screen && m.thread === selected && m.scope === scope &&
+    m.draft === drafts.get(selected) && m.rootId === m.draft.rootId && m.dir === m.draft.dir &&
+    m.text === m.draft.text && m.text === $('prompt').value && browseRoot === m.rootId &&
+    $('browser').open && canMention();
+}
+function updateMention() {
+  if (mention && !mentionValid(mention)) {
+    mention = null;
+    fileTicket++;
+    clearFileFilter();
+    if ($('browser').open) $('browser').close();
+  }
+  const text = $('prompt').value;
+  if (dismissMention !== text) dismissMention = null;
+  const suffix = canMention() && dismissMention == null && mentionSuffix(text);
+  visible('mentionOffer',!!suffix);
+  write('mentionTerm',suffix ? '@'+suffix.query : '');
+}
+function clearMention() {
+  mention = null; dismissMention = null;
+  visible('mentionOffer',false);write('mentionTerm','');
+}
+function openMention(fromSuffix) {
+  if (!canMention()) return;
+  const d = draft(), text = $('prompt').value;
+  const suffix = mentionSuffix(text);
+  if (d.text !== text || fromSuffix && !suffix) return;
+  const prefix = suffix ? suffix.prefix : text + (text && !/\s$/.test(text) ? ' ' : '');
+  showFileBrowser({screen,thread:selected,scope,draft:d,rootId:d.rootId,dir:d.dir,text,prefix,query:suffix?.query || ''});
+}
+function underMention(dir,base) {
+  return typeof dir === 'string' && (!base || dir === base || dir.startsWith(base + '/')) &&
+    (!dir || dir.split('/').every(s => s && !/^[. ]|[. ]$|[\\:<>"|?*\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(s)));
+}
+function mentionEntry(entry,dir) {
+  return typeof entry?.name === 'string' && !entry.name.includes('/') &&
+    entry.path === (dir ? dir + '/' : '') + entry.name && underMention(entry.path,dir) &&
+    (entry.isDir === true || Number.isSafeInteger(entry.size) && entry.size >= 0);
+}
+function insertMention(m,entry) {
+  if (!mentionValid(m) || entry.isDir || !underMention(browseDir,m.dir) || !mentionEntry(entry,browseDir)) return;
+  const d = m.draft, attached = d.files.some(f => f.path === entry.path);
+  if (!attached && d.files.length >= 8) return toast('每次最多添加 8 个附件。');
+  if (entry.size > 50 * 1024 * 1024) return toast('附件不能超过 50 MB。');
+  const relative = m.dir ? entry.path.slice(m.dir.length+1) : entry.path;
+  const text = m.prefix + '@' + (/\s/u.test(relative) ? JSON.stringify(relative) : relative) + ' ';
+  if (text.length > 16000) return toast('引用后超过 16000 字符，请缩短草稿。');
+  if (!attached) d.files.push({name:entry.name,path:entry.path});
+  mention = null;
+  $('browser').close();
+  setDraft(text); $('prompt').oninput();
+  renderAttachments();
+  $('prompt').focus?.();
+  $('prompt').setSelectionRange?.(text.length,text.length);
+}
+$('mentionPick').onclick = () => openMention(true);
+$('mentionFromPicker').onclick = () => openMention(false);
+$('mentionDismiss').onclick = () => {
+  dismissMention = $('prompt').value;
+  updateMention();
+  $('prompt').focus?.();
+};
 function updateBrowser() {
   const d = draft();
   const switching = browseRoot !== d.rootId;
   const outside = d.dir && browseDir !== d.dir && !browseDir.startsWith(d.dir + '/');
-  const locked = isReadOnly(current) || d.posting;
-  visible('useDir',!selected && !snapshot.readOnly);
-  write('doneFiles',d.files.length ? '完成 · 已选 ' + d.files.length : '完成');
-  write('folderHint',snapshot.readOnly ? '只读设备可点右侧箭头预览并下载文件。' : outside && !switching ? (selected ? '可下载文件。附件应位于本对话的工作目录内。' : '请先设为工作目录，再添加文件。') :
+  const locked = isReadOnly(current) || d.posting || d.pending;
+  visible('useDir',!mention && !selected && !snapshot.readOnly);
+  write('doneFiles',mention ? '取消引用' : d.files.length ? '完成 · 已选 ' + d.files.length : '完成');
+  write('folderHint',mention ? '点文件后将相对路径写入草稿并附加文件。只可浏览当前工作目录及下级目录。' :
+    snapshot.readOnly ? '只读设备可点右侧箭头预览并下载文件。' : outside && !switching ? (selected ? '可下载文件。附件应位于本对话的工作目录内。' : '请先设为工作目录，再添加文件。') :
     selected ? '当前对话已绑定目录。点文件附加，点右侧箭头预览并校验下载。' :
     switching ? '切换工作区后，先设为工作目录，再添加文件。' : '点文件添加附件，点右侧箭头预览并校验下载。');
   for (const row of $('entries').children) {
     if (!row.filePath) continue;
     const chosen = d.files.some(f => f.path === row.filePath);
-    row.pick.disabled = switching || locked || !!outside;
+    row.pick.disabled = !!(switching || locked || outside);
     row.pick.setAttribute('aria-pressed',String(chosen));
-    row.pick.querySelector('.iconBtn').classList.toggle('chosen',chosen);
-    row.pick.querySelector('.iconBtn').replaceChildren(icon(chosen ? 'check' : 'plus'));
+    row.badge.classList.toggle('chosen',chosen);
+    row.badge.replaceChildren(icon(chosen ? 'check' : 'plus'));
   }
 }
 // Only filter the pages the user has already opened. Never traverse subdirectories.
@@ -2634,6 +2715,9 @@ function displayFiles(reset=false) {
 }
 $('fileQuery').oninput = $('fileKind').onchange = $('fileOrder').onchange = () => displayFiles(true);
 function fileRow(entry) {
+  const ref = mention, directory = browseDir;
+  const valid = () => $('browser').open && directory === browseDir && loadedEntries.includes(entry) &&
+    (ref ? mentionValid(ref) : !mention);
   const row = make('div','entry'), button = make('button','entryBtn');
   const label = make('span','rowLabel');
   label.append(make('strong','',entry.name));
@@ -2641,14 +2725,17 @@ function fileRow(entry) {
   row.append(button);
   if (entry.isDir) {
     button.append(icon('chevron'));
-    button.onclick = () => goTo(entry.path);
+    button.onclick = () => { if (valid()) goTo(entry.path); };
   } else {
     label.append(make('span','',bytes(entry.size)));
     row.pick = button; row.filePath = entry.path;
-    button.append(make('span','iconBtn'));
+    row.badge = make('span','iconBtn');
+    button.append(row.badge);
     button.onclick = () => {
+      if (!valid() || button.disabled) return;
+      if (ref) return insertMention(ref,entry);
       const d = draft();
-      if (d.posting || isReadOnly(current) || d.rootId !== browseRoot) return;
+      if (d.posting || d.pending || isReadOnly(current) || d.rootId !== browseRoot) return;
       if (entry.size > 50 * 1024 * 1024) return toast('附件不能超过 50 MB。');
       const existing = d.files.find(f => f.path === entry.path);
       if (existing) d.files = d.files.filter(f => f !== existing);
@@ -2657,6 +2744,7 @@ function fileRow(entry) {
       saveDrafts();
       updateBrowser(); renderAttachments(); controls();
     };
+    if (ref) return row;
     const tooLarge = entry.size > 50 * 1024 * 1024;
     const a = make(tooLarge ? 'button' : 'a','iconBtn');
     if (tooLarge) a.onclick = () => toast('单个文件超过 50 MB，无法直接下载。');
@@ -2672,12 +2760,14 @@ function fileRow(entry) {
   return row;
 }
 async function goTo(dir,offset = 0) {
+  const ref = mention;
+  if (ref && (!mentionValid(ref) || !underMention(dir,ref.dir))) return;
   const request = ++fileTicket, stamp = screen;
   if (!offset) {
     browseDir = dir;
     clearFileFilter(); $('listing').scrollTop = 0;
     write('path',[rootById(browseRoot)?.path,dir].filter(Boolean).join('\\'));
-    $('up').disabled = !dir;
+    $('up').disabled = !dir || ref?.dir === dir;
   }
   fileOffset = offset;
   $('useDir').disabled = true;
@@ -2686,7 +2776,8 @@ async function goTo(dir,offset = 0) {
   try {
     const result = await api('browse?' + params({rootId:browseRoot,dir,offset}));
     if (stamp !== screen || request !== fileTicket) return;
-    loadedEntries.push(...result.entries);
+    if (ref && !mentionValid(ref)) return;
+    loadedEntries.push(...(ref ? result.entries.filter(entry => mentionEntry(entry,dir)) : result.entries));
     fileOffset = result.nextOffset;
     displayFiles();
     visible('fileInfo',!loadedEntries.length); write('fileInfo','这个目录是空的');
@@ -2699,27 +2790,31 @@ async function goTo(dir,offset = 0) {
     write('fileInfo',err.message); write('moreFiles','重试'); visible('moreFiles',true);
   }
 }
-function openBrowser() {
+function openBrowser() { showFileBrowser(null); }
+function showFileBrowser(ref) {
   $('picker').close();
   const d = draft(), roots = snapshot.roots || [];
   if (!roots.length) return toast('请先在电脑端授权工作目录。');
   browseRoot = rootById(d.rootId) ? d.rootId : roots[0].id;
   if (selected && d.rootId !== browseRoot) return toast('此目录的授权已失效，请在电脑端检查。');
-  $('root').replaceChildren(...roots.map(r => new Option(r.name || r.path,r.id)));
-  $('root').value = browseRoot; $('root').disabled = (!!selected && !snapshot.readOnly) || roots.length === 1;
+  write('browserHeading',ref ? '引用电脑文件' : '电脑文件');
+  $('root').replaceChildren(...roots.filter(r => !ref || r.id===browseRoot).map(r => new Option(r.name || r.path,r.id)));
+  $('root').value = browseRoot; $('root').disabled = !!ref || (!!selected && !snapshot.readOnly) || roots.length === 1;
   show('browser');
+  mention = ref;
   goTo(browseRoot === d.rootId ? d.dir : '');
+  if (ref?.query) $('fileQuery').value = ref.query;
 }
 $('browse').onclick = $('project').onclick = openBrowser;
 $('browser').addEventListener('close',() => {
-  if (!$('browser').open) { fileTicket++; clearFileFilter(); }
+  if (!$('browser').open) { mention = null; fileTicket++; clearFileFilter(); }
 });
-$('root').onchange = () => { browseRoot = $('root').value; goTo(''); };
+$('root').onchange = () => { if (!mention) { browseRoot = $('root').value; goTo(''); } };
 $('up').onclick = () => goTo(browseDir.split(/[\\/]/).filter(Boolean).slice(0,-1).join('/'));
 $('moreFiles').onclick = () => goTo(browseDir,fileOffset);
 $('useDir').onclick = () => {
   const d = draft();
-  if (snapshot.readOnly || selected || d.posting || uploading(d) || !rootById(browseRoot)) return;
+  if (mention || snapshot.readOnly || selected || d.posting || uploading(d) || !rootById(browseRoot)) return;
   const changing = browseRoot !== d.rootId || browseDir !== d.dir;
   if (changing && (d.text || d.files.length)) {
     if (!confirm('更换工作目录会清空未发送的文字和附件。确定更换吗？')) return;

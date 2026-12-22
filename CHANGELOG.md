@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.6.0 · 用 @ 引用文件
+
+在输入时查找工作目录中的电脑文件，添加到当前任务。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.6.0)
+
 ## V2.5.0 · 逐行代码审阅
 
 查看文件变更行号和增删统计，跳到改动位置，把带位置的意见写入草稿。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.5.0)

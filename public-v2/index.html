@@ -196,6 +196,10 @@
         <div id="slashList" role="listbox" aria-label="选择快捷命令"></div>
       </div>
       <form id="compose">
+        <div id="mentionOffer" hidden>
+          <button type="button" id="mentionPick" aria-controls="browser"><svg class="icon"><use href="#document"/></svg>引用电脑文件<span id="mentionTerm"></span></button>
+          <button type="button" id="mentionDismiss" class="iconBtn" aria-label="收起引用建议"><svg class="icon"><use href="#cross"/></svg></button>
+        </div>
         <div id="attachments" hidden></div>
         <div id="dictation" hidden>
           <div id="speechPreview"></div>
@@ -453,15 +457,16 @@
       <button id="useRecipe"><svg class="icon"><use href="#edit"/></svg>常用指令</button>
       <button id="upload"><svg class="icon"><use href="#mobile"/></svg>选择照片或文件</button>
       <button id="cameraBtn"><svg class="icon"><use href="#camera"/></svg>拍照</button>
+      <button id="mentionFromPicker"><svg class="icon"><use href="#document"/></svg>引用电脑文件</button>
       <button id="browse"><svg class="icon"><use href="#pc"/></svg>浏览电脑文件</button>
       <p class="tip">每次最多 8 个附件，每个文件不超过 50 MB。确认后才会上传，移除附件会保留电脑上的文件。</p>
       <input hidden type="file" multiple id="uploadInput">
       <input hidden type="file" accept="image/*" capture="environment" id="cameraInput">
     </div>
   </dialog>
-  <dialog id="browser" class="sheet" aria-label="电脑文件">
+  <dialog id="browser" class="sheet" aria-labelledby="browserHeading">
     <div class="sheetBody">
-      <div class="sheetTitle"><svg class="icon"><use href="#folder"/></svg><h2>电脑文件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div class="sheetTitle"><svg class="icon"><use href="#folder"/></svg><h2 id="browserHeading">电脑文件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
       <select id="root" aria-label="选择电脑工作区"></select>
       <div id="location"><button id="up" class="iconBtn" aria-label="上一级"><svg class="icon"><use href="#arrow"/></svg></button><span id="path"></span></div>
       <div class="fileFilters">

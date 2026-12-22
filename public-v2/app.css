@@ -227,6 +227,9 @@ footer{flex:none;width:min(100%,802px);margin:0 auto;padding:8px 14px calc(14px 
 #settings{color:#175f58;margin-left:auto;font-weight:600;flex:0 1 auto}
 #project svg{width:18px;height:18px}
 #settings svg{width:15px;height:15px;transform:rotate(90deg)}
+#mentionOffer{display:flex;align-items:center;gap:8px;background:var(--mint);color:var(--accent);border-radius:15px;margin-bottom:4px;padding-left:12px}
+#mentionPick{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;flex:1;white-space:nowrap}
+#mentionTerm{flex:1;overflow:hidden;text-overflow:ellipsis;text-align:right;font-weight:600}
 #attachments{display:flex;gap:7px;overflow:auto;padding:2px 0 3px}
 .chip{display:flex;align-items:center;gap:7px;flex:none;max-width:78%;font-size:13px;line-height:1.5;padding:0 7px 0 11px;height:36px;border-radius:11px;background:var(--soft)}
 .chip svg{width:16px;height:16px;color:var(--accent)}
