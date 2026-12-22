@@ -44,6 +44,51 @@ function transport(t,read){
   });
 }
 
+test('temporary DNS delay keeps the same address and devices until a fresh HTTPS proof succeeds',async t=>{
+  let drops=0,mode='waiting',cached;
+  const tunnel=new Tunnel('',0,()=>drops++);
+  const origin='https://demo.example.org';
+  Object.assign(tunnel,{url:origin,networkMode:'cloudflare',state:'online',quick:{host:new URL(origin).host}});
+  t.after(()=>tunnel.stop());
+  transport(t,(req,reply)=>{
+    const proof=tunnel.probeReply(req);
+    assert.ok(proof?.proof);
+    assert.equal(tunnel.probeReply({...req,headers:{...req.headers,host:'other.test'}}),null);
+    if(mode==='waiting')reply({},530);
+    else if(mode==='stale')reply(cached);
+    else reply(proof);
+    cached=proof;
+  });
+  for(mode of ['waiting','stale','ready','waiting','ready']){
+    assert.equal(await tunnel.checkQuick(),mode==='ready');
+    assert.equal(!!tunnel.verifiedAt,mode==='ready');
+    assert.equal(tunnel.publicUrl,origin);
+    assert.equal(drops,0);
+    assert.equal(tunnel.quick.probe,null);
+    assert.ok(tunnel.quick.timer);
+  }
+  tunnel.stop();
+  assert.equal(drops,1);
+  assert.equal(tunnel.verifiedAt,null);
+  assert.equal(tunnel.quick,null);
+});
+
+test('stopping a temporary route cancels the probe and cannot verify a replacement URL',async t=>{
+  const tunnel=new Tunnel('',0,()=>{});
+  Object.assign(tunnel,{url:'https://old.test',networkMode:'cloudflare',state:'online',quick:{host:'old.test'}});
+  t.after(()=>tunnel.stop());
+  transport(t,(req,reply,signal)=>{
+    const proof=tunnel.probeReply(req);
+    tunnel.stop();
+    assert.ok(signal.aborted);
+    Object.assign(tunnel,{url:'https://new.test',state:'online',quick:{host:'new.test'}});
+    reply(proof);
+  });
+  assert.equal(await tunnel.checkQuick(),false);
+  assert.equal(tunnel.verifiedAt,null);
+  assert.equal(tunnel.quick.timer,undefined);
+});
+
 test('only a fresh phone proof unlocks pairing; failure revokes devices and a manual retry starts fresh',async t=>{
   let revocations=0,previous,mode='ok';
   const tunnel=new Tunnel('',0,()=>revocations++);

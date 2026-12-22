@@ -56,6 +56,16 @@ function verifyRoute(url,proof,controller){
   });
 }
 
+async function probePhone(origin,s){
+  s.probe='/api/connection-check/'+randomBytes(24).toString('hex');
+  s.proof=randomBytes(32).toString('hex');
+  s.controller=new AbortController();
+  const started=Date.now();
+  const ok=await verifyRoute(origin+s.probe,s.proof,s.controller);
+  s.probe=s.proof=s.controller=null;
+  return ok&&Date.now()-started<=deadline;
+}
+
 export class Tunnel{
   constructor(store,port,drop){
     this.store=store;this.port=port;this.drop=drop;this.state='local';this.networkNote='仅本机可用。';
@@ -72,6 +82,8 @@ export class Tunnel{
     const p=this.p;this.p=null;p?.kill();
     const s=this.session;this.session=null;
     clearTimeout(s?.timer);s?.controller?.abort();
+    const quick=this.quick;this.quick=null;
+    clearTimeout(quick?.timer);quick?.controller?.abort();
     clearTimeout(this.timeout);this.url=null;this.installQr=null;this.verifiedAt=null;
     if(!note){this.networkMode='local';this.privateOrigin=null}
     this.state=note?'offline':'local';
@@ -87,24 +99,34 @@ export class Tunnel{
     return this.checkPrivate();
   }
   probeReply(req){
-    const s=this.session;
+    const s=this.session||this.quick;
     if(!s?.probe||req.method!=='GET'||req.url!==s.probe||req.headers.host!==s.host||
       req.headers['x-panel']!=='1'||req.headers['x-forwarded-proto']!=='https')return null;
     return {proof:s.proof};
+  }
+  // The connector can register minutes before the hostname resolves. Only
+  // report verification after a fresh HTTPS round trip to this phone server.
+  // A PC-side DNS failure must not revoke access for a working phone.
+  async checkQuick(){
+    const s=this.quick;
+    if(!s||s.controller)return false;
+    clearTimeout(s.timer);
+    const ok=await probePhone(this.url,s);
+    if(this.quick!==s)return false;
+    this.verifiedAt=ok?Date.now():null;
+    this.networkNote=ok?'电脑已通过临时网址访问本机配对服务。重启后网址会变。':
+      '电脑暂时无法验证临时网址。新网址可能需要几分钟生效，程序会自动重试。请保留当前网址。';
+    s.timer=setTimeout(()=>this.checkQuick(),ok?120000:20000);s.timer.unref();
+    return ok;
   }
   async checkPrivate(){
     this.expire();
     const s=this.session;
     if(!s||s.controller)return false;
     clearTimeout(s.timer);
-    s.probe='/api/connection-check/'+randomBytes(24).toString('hex');
-    s.proof=randomBytes(32).toString('hex');
-    s.controller=new AbortController();
-    const started=Date.now();
-    const ok=await verifyRoute(this.privateOrigin+s.probe,s.proof,s.controller);
+    const ok=await probePhone(this.privateOrigin,s);
     if(this.session!==s)return false;
-    s.probe=s.proof=s.controller=null;
-    if(!ok||Date.now()-started>deadline){
+    if(!ok){
       this.stop(s.activate?'固定网址未通过验证，已暂停访问，稍后自动重试。':'未验证私有 HTTPS 连接，手机授权已撤销。请核对证书、手机端口及反代请求头后重新连接。');
       return false;
     }
@@ -147,7 +169,9 @@ export class Tunnel{
         if(this.network!=='online')console.warn(info);
       }
       if(url&&registered&&this.network!=='online'){
-        this.url=url;this.state='online';this.networkNote='电脑和手机都需要联网。临时网址重启后会变。';clearTimeout(this.timeout);
+        this.url=url;this.state='online';this.networkNote='临时网址已分配，正在验证能否打开手机配对页。';clearTimeout(this.timeout);
+        this.quick={host:new URL(url).host};
+        this.quick.timer=setTimeout(()=>this.checkQuick(),3000);this.quick.timer.unref();
         QRCode.toBuffer(url+'/',{margin:4,width:250,color:{dark:'#103438',light:'#ffffff'}}).then(png=>{
           if(this.p!==p||this.publicUrl!==url)return;
           this.installQr='data:image/png;base64,'+png.toString('base64');

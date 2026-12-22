@@ -18,6 +18,7 @@ let version = 0;
 let requestKey, deviceKey, rootKey, taskKey, modelKey;
 let endpoint = '';
 let pairDeadline = 0;
+let pairOrigin = '';
 let projects = [], batchRunning = false, batchFinished = false;
 
 async function call(method, payload) {
@@ -545,6 +546,9 @@ function rootError(message) {
   put('rootError',message);
   show('rootError',true);
 }
+function pendingQuickCheck(data) {
+  return data.networkMode==='cloudflare' && data.network==='online' && data.verifiedAt===null;
+}
 function pairOptions(data) {
   const fixed=data.fixed?.configured;
   const paused=fixed && !data.fixed.enabled && !!data.fixed.origin;
@@ -553,7 +557,10 @@ function pairOptions(data) {
   show('generate',!!endpoint);
   show('pairStart',!!canStart);
   put('pairAction',paused?'恢复手机访问':fixed?'查看固定网址设置':'开启临时访问并配对');
-  if(endpoint){
+  if(endpoint&&pendingQuickCheck(data)){
+    put('pairIntro','正在验证临时网址。请保留当前页面，无需重新开启。');
+    put('codeHint',pairDeadline?'验证通过后自动出码。手机能访问时也可手动生成。':'可稍后再试，或手动生成配对码，用手机验证。');
+  }else if(endpoint){
     put('pairIntro','用手机相机扫码，核对两端数字后在电脑上允许连接。');
     put('codeHint','每个配对码仅可使用一次，5 分钟内有效。');
   }else if(fixed){
@@ -576,7 +583,10 @@ function finishPairStart() {
      d.pending?.length||d.link||!['connecting','online'].includes(d.network)){
     pairDeadline=0;return;
   }
+  if(pairOrigin&&pairOrigin!==endpoint){pairDeadline=0;return}
   if(d.network==='connecting')return;
+  pairOrigin=endpoint;
+  if(pendingQuickCheck(d))return;
   pairDeadline=0;
   if(endpoint&&!busy)return post('code',{expectedOrigin:endpoint});
 }
@@ -652,6 +662,8 @@ function render(data) {
   if (data.tasks?.length) byId('hostStatus').setAttribute('href','#liveTasks');
   else byId('hostStatus').removeAttribute('href');
   const state = fixed&&!data.fixed.enabled?['已暂停','']:
+    pendingQuickCheck(data)?['待验证','wait']:
+    data.networkMode==='cloudflare'&&data.network==='online'&&data.verifiedAt?['入口已验证','good']:
     {online:['已连接','good'], connecting:['正在连接','wait'], offline:['暂不可用','wait'],local:['仅本机','']}[data.network] || ['未知',''];
   statusBadge('network',...state);
   endpoint = data.network==='online' && (!fixed || data.fixed.enabled && data.persistent) ? shortUrl(data.publicUrl) : '';
@@ -824,13 +836,14 @@ async function toggleNetwork(andPair) {
   const tunnelIntro = bundled ? '确认后，程序会启动内置的 Cloudflare 官方工具 cloudflared 并生成临时 HTTPS 网址。' :
     '请先在本机运行 scripts/setup-tunnel.ps1 下载并校验官方 cloudflared。确认后，程序会启动该工具并生成临时 HTTPS 网址。';
   const ok = enabled ? await confirmWith(andPair?'开启临时访问并生成配对码？':'允许通过公网访问手机配对页？',
-    tunnelIntro + '任何拿到网址的人都能打开配对页，请只允许自己的设备配对。\n\nWi-Fi 和移动网络下的配对、消息和文件都会经 Cloudflare 中转。重启服务或隧道后，临时网址会变化，需要重新配对并更新主屏幕图标。'+(andPair?'\n\n连接成功后会显示一次性配对码，仍需在电脑核对数字并授权。':''),andPair?'开启并生成配对码':'确认开启手机访问')
+    tunnelIntro + '任何拿到网址的人都能打开配对页，请只允许自己的设备配对。\n\nWi-Fi 和移动网络下的配对、消息和文件都会经 Cloudflare 中转。重启服务或隧道后，临时网址会变化，需要重新配对并更新主屏幕图标。'+(andPair?'\n\n请保持页面打开。15 分钟内验证通过会自动显示一次性配对码，仍需在电脑核对数字并授权。':''),andPair?'开启并生成配对码':'确认开启手机访问')
     : await confirmWith('关闭手机访问？','手机将断开连接，当前设备授权会失效。重新开启后需要重新配对。','关闭访问');
   if(!ok||!statusData||busy||stopped||statusData.fixed?.configured||
      enabled===['online','connecting'].includes(statusData.network))return;
   const started=await post('network',{enabled});
   if(started&&enabled&&andPair&&statusData){
-    pairDeadline=Date.now()+95000;
+    pairOrigin='';
+    pairDeadline=Date.now()+15*60000;
     pairOptions(statusData);
     await finishPairStart();
   }

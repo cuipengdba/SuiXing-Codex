@@ -386,6 +386,47 @@ test('临时入口直接在线时可以出码，旧尝试中断或有其他配�
   }
 });
 
+async function pendingTemporaryEntry(){
+  const view=adminNetwork();
+  view.run(`post=async(route,data)=>{
+    requests.push({route,data});
+    if(route==='network')render({...statusData,networkMode:'cloudflare',network:'connecting',verifiedAt:null});
+    return true;
+  }`);
+  await view.ui.pairStart.onclick();
+  view.run("render({...statusData,network:'online',publicUrl:'https://demo.example.org'});render(statusData)");
+  assert.deepEqual(view.requests.map(r=>r.route),['network']);
+  return view;
+}
+
+test('临时隧道已启动时等待入口验证，验证成功后只自动出码一次',async()=>{
+  const {ui,requests,run}=await pendingTemporaryEntry();
+  assert.equal(ui.network.textContent,'待验证');
+  assert.match(ui.codeHint.textContent,/自动/);
+  assert.equal(ui.generate.hidden,false);
+  assert.equal(ui.generate.disabled,false);
+  run('render({...statusData,verifiedAt:Date.now()});render(statusData)');
+  assert.equal(ui.network.textContent,'入口已验证');
+  assert.deepEqual(requests.map(r=>r.route),['network','code']);
+  assert.equal(requests[1].data.expectedOrigin,'https://demo.example.org');
+});
+
+test('等待验证期间临时网址变化，原来的自动出码请求不会转到新网址',async()=>{
+  const {requests,run}=await pendingTemporaryEntry();
+  run("render({...statusData,publicUrl:'https://other.example.org',verifiedAt:Date.now()});render(statusData)");
+  assert.deepEqual(requests.map(r=>r.route),['network']);
+  assert.equal(run('pairDeadline'),0);
+});
+
+test('临时入口待验证时可手动出码，稍后验证成功不会再自动出码',async()=>{
+  const {ui,requests,run}=await pendingTemporaryEntry();
+  await ui.generate.onclick();
+  assert.deepEqual(requests.map(r=>r.route),['network','code']);
+  assert.equal(requests[1].data.expectedOrigin,'https://demo.example.org');
+  run('render({...statusData,verifiedAt:Date.now()});render(statusData)');
+  assert.deepEqual(requests.map(r=>r.route),['network','code']);
+});
+
 test('固定入口暂停只恢复原网址，连接异常可查看设置，两种情况都不启动临时隧道',async()=>{
   const {ui,requests,run}=adminNetwork();
   run("render({...statusData,fixed:{configured:true,enabled:false,provider:'proxy',days:30,origin:'https://demo.example.org'}})");
