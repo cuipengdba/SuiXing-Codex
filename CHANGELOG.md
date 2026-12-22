@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.0.0 · 项目工作台
+
+按项目进入最近对话、桌面记录和任务，查看项目偏好并在指定项目新建对话。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.0.0)
+
 ## V2.9.0 · 多会话切换
 
 在最近打开的会话间切换，固定常用标签，查看未发送草稿和运行状态。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.9.0)

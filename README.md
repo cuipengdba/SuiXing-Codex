@@ -2,8 +2,8 @@
 
 **语言 / Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v2.9.0](https://img.shields.io/badge/Version-v2.9.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.9.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.9.0/SuiXing-Codex-2.9.0-win-x64.msi)
+[![Version v3.0.0](https://img.shields.io/badge/Version-v3.0.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.0.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.0.0/SuiXing-Codex-3.0.0-win-x64.msi)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%E5%86%85%E7%BD%AE-43853D?logo=node.js)](package.json)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
@@ -12,13 +12,13 @@
 
 手机用浏览器，电脑用你已经登录的 Codex。中文听写先写入可编辑的草稿，回答可以分段朗读。Windows 安装包自带 Node.js、网页依赖和 Cloudflare 隧道工具，**不重复安装 Codex**。
 
-[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.9.0/SuiXing-Codex-2.9.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.9.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
+[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.0.0/SuiXing-Codex-3.0.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.0.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
 
-**v2.9.0 · 多会话切换**
+**v3.0.0 · 项目工作台**
 
-在最近打开的会话间切换，固定常用标签，查看未发送草稿和运行状态。 [手机操作指南](docs/MOBILE.md)
+按项目进入最近对话、桌面记录和任务，查看项目偏好并在指定项目新建对话。 [手机操作指南](docs/MOBILE.md)
 
-**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V2.8.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.8.0)
+**[功能对照与测试记录](docs/COMPATIBILITY.md)** · [升级与回退](docs/QUICKSTART.md) · [V2.9.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.9.0)
 
 V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 17.5 和 18.5）](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976802404)、[Android 15 模拟器 WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976807708)、[Windows 自动化](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50977551525) 和 [V1.0 → V2.0 安装、升级、手动回退与卸载](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50978097109) 均已通过。手机测试使用合成数据，仍需真机确认主屏幕、语音中断和网络切换。
 
@@ -26,13 +26,21 @@ V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 1
 
 ![随行Codex 产品示意图。电脑与手机接续同一条对话，手机可语音输入和听取回答。](docs/assets/overview-zh.svg)
 
+## 在手机上继续一个项目
+
+| 选项目和原对话 | 输入 / 查找命令 | 放大编辑长指令 |
+| :---: | :---: | :---: |
+| ![按项目查看最近对话和任务](docs/assets/phone-v3-projects.png) | ![查找模型、文件与会话标签](docs/assets/phone-v3-commands.png) | ![检查清单与草稿编辑器](docs/assets/phone-v3-editor.png) |
+
+点「按项目继续」→ 选目录 →「电脑对话」，找到原来的工作。输入 `@` 选择文件，点标题可切换会话标签、创建分支。任务执行时能查看已上报的计划和上下文用量、回答追问。点改动行，把带行号的审阅意见加入草稿。
+
 ## 点顶部标题打开工作台
 
 | 手机工作台 | 交接与导出 | 深色模式 |
 | :---: | :---: | :---: |
 | ![工作台和草稿](docs/assets/phone-v2-hub.png) | ![最近一轮的交接摘要预览](docs/assets/phone-v2-export.png) | ![深色模式下的阅读与输入](docs/assets/phone-v2-dark.png) |
 
-找电脑上的对话、跨项目跟进任务、切回未发送的草稿，都可以从这里进入。对话内支持关键词查找、单独复制代码、引用和分段朗读。电脑可为每台设备选择只读权限，只读设备仍可复制和下载已授权内容。[查看十版操作指南](docs/MOBILE.md)
+找电脑上的对话、跨项目跟进任务、切回未发送的草稿，都可以从这里进入。对话内支持关键词查找、单独复制代码、引用和分段朗读。电脑可为每台设备选择只读权限，只读设备仍可复制和下载已授权内容。[查看手机操作指南](docs/MOBILE.md)
 
 ## 同一条对话，怎样在两端继续
 
@@ -53,7 +61,7 @@ V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 1
 
 | 方式 | 适合谁 | 从哪里开始 |
 | --- | --- | --- |
-| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.9.0/SuiXing-Codex-2.9.0-win-x64.msi) |
+| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.0.0/SuiXing-Codex-3.0.0-win-x64.msi) |
 | **手机浏览器** | 临时离开电脑，想继续原有工作 | 管理页开启手机访问，生成配对码，扫码核对 |
 | **iPhone 主屏幕** | 想像打开 App 一样使用 | 先添加主屏幕图标，再从图标输入 12 位配对码 |
 | **源码运行** | 想修改功能或参与开发 | [源码启动说明](docs/QUICKSTART.md) · [贡献指南](CONTRIBUTING.md) |
@@ -79,7 +87,7 @@ V2.0 已完成模拟器和安装测试。[iPhone 14 Pro 模拟器 Safari（iOS 1
 
 ## 快速开始
 
-1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.9.0/SuiXing-Codex-2.9.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
+1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v3.0.0/SuiXing-Codex-3.0.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，下载后请核对发布页校验值。
 2. 点击「从 Codex 批量添加」，勾选需要的目录。也可手动添加文件夹，按需开启「桌面对话」。
 3. 阅读中转说明，确认后点「开启手机访问」和「生成配对码」。手机扫码后核对两端的 4 位数字，再在电脑上选择项目并允许连接。
 4. 手机上点「继续电脑上的对话」。电脑需要保持开机、联网且不休眠。
