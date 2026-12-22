@@ -9,6 +9,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
         node: [22, 24]
     steps:
@@ -20,4 +21,10 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: npm.cmd ci --ignore-scripts --no-audit --no-fund
-      - run: npm.cmd test
+      - name: Run tests in the runner's dedicated temporary directory
+        # Windows may expose the account temp directory via an 8.3 alias.
+        # Tests need canonical paths. Keep the real path checks in production.
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+        run: npm.cmd test
