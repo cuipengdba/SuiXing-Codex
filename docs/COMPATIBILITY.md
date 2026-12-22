@@ -25,10 +25,13 @@
 | Codex 桌面版与 CLI | 本机 Windows 桌面版 26.1215.5372.0 的 App Server，兼容 CLI 作为备选 | 依赖接口返回的历史与事件。仅 API Key 登录不可用，不能接管独立桌面进程 |
 | 移动浏览器模拟 | Edge 触摸窄屏和 WebKit 手机尺寸验证草稿、断连、审批、传输、队列、撤权。模拟语音对象验证听写和朗读状态 | 浏览器模拟不能验证手机硬件。使用模拟数据和回执 |
 | Android 系统模拟器 | [Android 15 · WebView 124.0.6367.219 通过](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50971375539)。验证草稿刷新恢复、模型选项、队列入口、提醒默认关闭、发送响应中断后的回执、文件预览与 SHA-256 | 使用合成服务，WebView 与 Chrome 的系统权限界面和文件选择行为可能不同 |
-| iPhone Safari 与主屏幕 | WebKit 窄屏模拟 | 未在实体 iPhone 运行本轮完整回归 |
+| iPhone 14 Pro 系统模拟器 | Safari 在 [iOS 17.5](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50972727210/job/157361802507) 和 [iOS 18.5](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50972727210/job/157361802857) 均通过。验证配对界面、草稿恢复、模型和推理强度选择、队列预览、响应中断后的回执、收藏搜索、语速设置、文件预览与摘要校验、取消附件和窄屏布局 | 使用合成数据。未连接真实 Codex 服务，未调用麦克风、播放语音或使用系统文件选择器 |
+| iPhone 实体机与主屏幕 | 见下方真机清单 | 本轮未实测 iOS 17.7.1、实体 iPhone 或主屏幕模式 |
 | Android 实体机 | 有浏览器与模拟器测试脚本 | 未在实体 Android 手机运行本轮完整回归 |
 
-Android 模拟器请使用主分支的测试脚本。它会等待输入框可编辑并检查草稿归属，再刷新页面。V1.0 标签中的旧脚本可能在项目加载前写入只读输入框。从发布标签到本次模拟器通过，仅更改了测试等待逻辑，安装包中的手机页面和运行代码相同。
+两组 iPhone 模拟器测试均使用与 V1.0.0 发布版相同的手机页面。Safari 竖屏尺寸为 393 × 852 点，设备像素比为 3，网页可见区域为 393 × 659。测试时[苹果的模拟器目录](https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex)中，iOS 17 系列最高为 17.5。该结果仅供其他小版本参考。
+
+Android 模拟器请使用主分支的测试脚本。它会等待输入框可编辑并检查草稿归属，再刷新页面。V1.0 标签中的旧脚本可能在项目加载前写入只读输入框。此次修正仅调整了测试等待逻辑，安装包中的手机页面和运行代码相同。两个平台的复测步骤见[参与指南](../CONTRIBUTING.md)。
 
 安装异常时的自动事务回滚尚未通过中断注入测试。已验证的是按文档手动卸载当前版本并重新安装先前版本的流程。
 

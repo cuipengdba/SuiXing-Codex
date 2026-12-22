@@ -4,7 +4,9 @@
 
 在 GitHub Actions 中手动运行 [Android emulator](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/android.yml)。工作流从官方 SDK 加载 Android 15 镜像，生成一次性测试容器，在系统 WebView 中运行仓库内的手机页面。手机通过模拟器的回环转发访问合成数据，验证刷新恢复、模型选择、打开队列、通知默认关闭、发送响应丢失后的回执查询和下载校验。
 
-测试容器仅用于持续集成，不打包到正式应用。它不连接用户账户、真实 Codex 服务或外网隧道。测试页面见 [test/android](test/android)。硬件语音、蓝牙和实际网络切换需要按 [兼容性清单](docs/COMPATIBILITY.md) 在真机复测。
+在 GitHub Actions 中手动运行 [iPhone Simulator](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/ios.yml)，选择 `17.5`、`18.5` 或 `both`。工作流在 macOS 上用 Xcode 创建 iPhone 14 Pro 模拟器，在系统 Safari 打开手机页面。下载对应系统版本的测试附件，核对 `events.txt` 中的运行记录和 `safari.png` 中的最终界面。仅在看到 `IOS_TEST_PASS` 且任务成功时记为通过。
+
+[Android](test/android) 和 [iPhone](test/ios) 测试使用本地模拟服务，不打包到正式应用。两者均不连接用户账户、真实 Codex 服务或外网隧道。请单独记录浏览器和主屏幕模式的结果，按 [兼容性清单](docs/COMPATIBILITY.md) 在真机复测语音、蓝牙和实际网络切换。
 
 ## Windows 本机测试
 
