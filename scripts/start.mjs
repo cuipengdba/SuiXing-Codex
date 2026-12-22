@@ -18,7 +18,7 @@ const psOptions=['-NoLogo','-NonInteractive','-NoProfile','-Command'];
 function desktopBinary(){
   const envBin=process.env.SUIXING_CODEX_BIN;
   if(envBin && path.isAbsolute(envBin) && fs.existsSync(envBin))return envBin;
-  const command='[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); (Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation';
+  const command='$env:PSModulePath=Join-Path $PSHOME Modules; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); (Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation';
   const q=spawnSync(powershell,[...psOptions,command],{encoding:'utf8',windowsHide:true,timeout:12000});
   const pkg=q.stdout?.trim();
   if(pkg && path.isAbsolute(pkg)){
@@ -75,7 +75,7 @@ try{
   const ticket=path.join(store,'open-'+host.instance+'.key');
   if(fs.existsSync(ticket))fs.unlinkSync(ticket);
   fs.writeFileSync(ticket,key,{encoding:'ascii',mode:0o600,flag:'wx'});
-  const browser=spawnSync(powershell,[...psOptions,'Start-Process -FilePath $env:SUIXING_LOCAL_URL'],{
+  const browser=spawnSync(powershell,[...psOptions,'$env:PSModulePath=Join-Path $PSHOME Modules; Start-Process -FilePath $env:SUIXING_LOCAL_URL'],{
     windowsHide:true,timeout:15000,stdio:'ignore',env:{...process.env,SUIXING_LOCAL_URL:host.url+'/open#'+key}
   });
   if(browser.status!==0)throw Error('请设置默认浏览器并再次启动。');

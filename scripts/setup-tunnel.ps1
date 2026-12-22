@@ -1,5 +1,8 @@
 # Optional remote access. This command downloads the client but never opens a tunnel.
 $ErrorActionPreference = 'Stop'
+# npm can pass a PowerShell 7 module path into Windows PowerShell 5.1.
+# Load verification cmdlets from this PowerShell process's own system modules.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 $version = '2026.12.2'
 $sha256 = '6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264'
 $url = "https://github.com/cloudflare/cloudflared/releases/download/$version/cloudflared-windows-amd64.exe"
