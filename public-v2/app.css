@@ -514,3 +514,22 @@ select:disabled{opacity:.66}
 .chatTabItem small{margin-top:5px}
 #clearTabs{color:var(--accent)}
 @media(max-height:520px){#tabRail{display:none}}
+
+#hubProjects{color:var(--accent);min-height:44px;gap:9px;font-weight:600;margin:0 0 10px}
+#hubRootCount{margin-left:auto;font-size:13px;color:var(--muted);font-weight:400}
+#projectCard{background:var(--soft);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:4px 0 14px}
+#projectLocation{overflow-wrap:anywhere;color:var(--muted);font-size:13px}
+#projectStats,#projectActions,.projectLine,.projectHeader,#projectThreads button{display:flex;align-items:center;gap:8px}
+#projectStats{padding:15px 0;gap:0}
+#projectStats div{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px}
+#projectStats div+div{border-left:1px solid var(--line)}
+#projectStats strong{font-size:24px;font-variant-numeric:tabular-nums;color:var(--accent)}
+#projectStats span,#projectThreads small{font-size:12px;color:var(--muted)}
+.projectLine{font-size:14px;overflow-wrap:anywhere;line-height:1.4;border-top:1px solid var(--line);padding-top:11px}
+.projectLine svg,#projectActions svg,#projectThreads svg,#hubProjects .icon{height:18px;width:18px;color:var(--accent)}
+#projectActions button{flex:1;min-height:46px;margin:10px 0;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:13px;border:1px solid var(--line);font-size:15px}
+.projectHeader{justify-content:space-between}
+.projectHeader h3{font-size:15px;margin:10px 0}
+.projectHeader button{color:var(--accent);font-size:14px;min-height:42px}
+#projectThreads button{width:100%;min-height:48px;border-top:1px solid var(--line);text-align:left}
+#projectThreads strong{font-size:15px;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}

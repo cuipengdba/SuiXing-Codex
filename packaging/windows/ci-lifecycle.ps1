@@ -11,6 +11,7 @@ $oldVersion = '0.2.0'
 $version = $env:SX_VERSION
 $hash = $env:SX_SHA256
 $pinned = @{
+    '2.0.0' = '1450fea1a6b42f197c3e9b0e08cfb58fbc4bb63065c6a1756b3256c170bf5a3b'
     '1.0.0' = 'c20b354121e0f4354c742901152268fb09f7cd2255bcf8e7b7148d2211f2b733'
     '0.2.0' = '9f6a24fbe7649416caa178ed3fe23245f4e8b4610996592312253e58d7f6556a'
     '0.7.0' = '7e32ede65ecb14d99e7e3be16cdb597b7c2f09b6e645cd11b9b2c66f796f247a'
@@ -176,6 +177,7 @@ foreach ($item in @($install,$store) + $shortcuts) {
 }
 $null = New-Item -ItemType Directory -Path $work
 if ([version]$version -ge [version]'2.0.0') { $oldVersion = '1.0.0' }
+if ([version]$version -ge [version]'3.0.0') { $oldVersion = '2.0.0' }
 $old = Get-SxRelease $oldVersion $pinned[$oldVersion]
 $new = Get-SxRelease $version $hash
 $null = New-Item -ItemType Directory -Path $store

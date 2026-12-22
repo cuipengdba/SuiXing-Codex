@@ -85,6 +85,7 @@ let findState = null;
 const drafts = new Map();
 const aliases = new Map();
 const projectModels = new Map();
+const savedProjects = new Map();
 let openChats = [], tabSignature = '', lastViewed = null;
 let recipes = [];
 const presets = [
@@ -116,6 +117,7 @@ function discardDrafts() {
   $('pinnedOnly').setAttribute('aria-pressed','false');
   for (const id of ['queueRows','enqueueDraft','filterRoot']) $(id).replaceChildren();
   scope = ''; saveWarning = false; drafts.clear();
+  savedProjects.clear(); clearProjects();
   projectModels.clear(); clearModelTarget();
   clearChatTabs();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
@@ -128,10 +130,11 @@ function saveDrafts() {
     const skipped = d.files.length - files.length;
     if (!d.text && !files.length && !d.pending && !d.forkRequest && id !== null && !skipped) continue;
     if (id === selected && isReadOnly(threadState())) d.waiting = !!d.text;
-    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,forkRequest:d.forkRequest,waiting:d.waiting,skipped});
+    entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,forkRequest:d.forkRequest,waiting:d.waiting,skipped,
+      rootPath:rootById(d.rootId)?.path});
   }
   try {
-    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,savedProjects:[...savedProjects.values()],openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
     saveWarning = false;
   } catch {
     // A stale persisted draft must not come back as an unsent instruction.
@@ -146,6 +149,13 @@ function restoreDrafts(s) {
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  if (!s.readOnly && Array.isArray(cache.savedProjects)) for (const entry of cache.savedProjects) {
+    if (entry && rootById(entry.rootId) && entry.rootPath===rootById(entry.rootId).path && typeof entry.dir==='string' && typeof entry.text==='string' &&
+        Array.isArray(entry.files) && entry.files.length<=8 &&
+        entry.files.every(f=>typeof f?.name==='string' && typeof f?.path==='string')) {
+      savedProjects.set(entry.rootId,projectCopy(entry));
+    }
+  }
   if (Array.isArray(cache.openChats)) {
     for (const item of cache.openChats.slice(0,8)) {
       if (!validChatTab(item) || openChats.some(t=>t.id===item.id)) continue;
@@ -169,6 +179,7 @@ function restoreDrafts(s) {
     if (!d || typeof d.text !== 'string' || !Array.isArray(d.files) || d.files.length > 8 ||
         !d.files.every(f => typeof f?.name === 'string' && typeof f.path === 'string') ||
         typeof d.dir !== 'string' || !rootById(d.rootId)) continue;
+    if (d.rootPath!==undefined && d.rootPath!==rootById(d.rootId).path) continue;
     const t = s.threads.find(t => t.id === d.id);
     if (d.id !== null && (!t || t.rootId !== d.rootId || (t.dir || '') !== d.dir)) continue;
     if (d.pending && (!d.pending.body?.requestId || d.pending.body.id !== d.id ||
@@ -176,6 +187,7 @@ function restoreDrafts(s) {
     if (!t || s.readOnly || typeof d.forkRequest !== 'string' || !/^[a-z0-9_-]{16,96}$/i.test(d.forkRequest)) delete d.forkRequest;
     drafts.set(d.id,{...d,posting:false,checking:false,forking:false});
   }
+  if (drafts.has(null)) savedProjects.delete(drafts.get(null).rootId);
   return cache.selected || 'new';
 }
 const busy = s => s === 'running' || s === 'approval';
@@ -538,10 +550,19 @@ $('cancelPair').onclick = $('logout').onclick = logout;
 const threadState = () => current || snapshot.threads?.find(t => t.id === selected);
 const isReadOnly = t => !!snapshot.readOnly || !!t?.desktopBusy || ['other','desktop','waiting','readOnly'].includes(t?.control?.mode);
 const controlLabels = {local:'可操作',other:'其他设备',desktop:'电脑执行中',ready:'可继续',waiting:'待同步'};
+function resumeProjectDraft(rootId) {
+  if (selected!==null || !savedProjects.has(rootId) || !rootById(rootId) || snapshot.readOnly) return false;
+  const restored=savedProjects.get(rootId);
+  savedProjects.delete(rootId);
+  drafts.set(null,restored);
+  setDraft(restored.text); renderAttachments(); saveDrafts();
+  return true;
+}
 const draft = () => {
   if (!drafts.has(selected)) {
     const thread = threadState();
     const root = snapshot.roots?.find(r => r.primary) || snapshot.roots?.[0];
+    if (resumeProjectDraft(root?.id)) return drafts.get(null);
     const defaults = selected === null ? projectDefault(root?.id) : null;
     const model = modelById(thread?.model || defaults?.model);
     drafts.set(selected,{
@@ -868,6 +889,8 @@ function controls() {
   renderBoard();
   renderHub();
   refreshChatTabs();
+  renderProjects();
+  $('welcomeProjects').disabled = noProjects || first;
   renderSlash();
   $('expandPrompt').disabled = !editableDraft();
   if ($('draftEditor').open && !validEditor()) clearEditor();
@@ -1900,7 +1923,8 @@ async function refresh() {
       for (const id of ['threads','entries','fileInfo','path','root','threadInfo','filterRoot','queueRows','enqueueDraft',
         'approvalFiles','diffBody','reviewPath','toast']) $(id).replaceChildren();
       clearRecipes(revoked);
-      for (const id of revoked) projectModels.delete(id);
+      for (const id of revoked) {projectModels.delete(id); savedProjects.delete(id);}
+      clearProjects();
       clearModelTarget();
       for (const [id,d] of drafts) if (revoked.has(d.rootId)) { cancelTransfers(d); drafts.delete(id); }
       for (const [id,m] of aliases) if (revoked.has(m.rootId)) aliases.delete(id);
@@ -1946,7 +1970,8 @@ async function refresh() {
     if (!selected && drafts.has(null) && !drafts.get(null).rootId) {
       const empty=draft();
       empty.rootId=(s.roots?.find(r => r.primary) || s.roots?.[0])?.id || '';
-      if (!empty.text && !empty.pending && !empty.files.length) Object.assign(empty,projectDefault(empty.rootId));
+      if (!empty.text && !empty.pending && !empty.files.length && !resumeProjectDraft(empty.rootId))
+        Object.assign(empty,projectDefault(empty.rootId));
     }
     renderNav();
     await reconcile(req);
@@ -2058,6 +2083,7 @@ const shortcuts = [
   ['edit','放大编辑指令',()=>editPrompt(),editableDraft],
   ['model','模型与推理强度',()=>$('settings').onclick(),()=>!$('settings').disabled],
   ['files','电脑文件',openBrowser,()=>!$('project').disabled],
+  ['projects','项目工作台',openProjects,()=>!!snapshot.roots?.length],
   ['tabs','会话标签',showChatTabs],
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
   ['find','查找对话',openFind,()=>!!current],
@@ -2431,6 +2457,118 @@ function clearHub() {
   visible('hubDraftSection',false);
   visible('hubFork',false); visible('forkHint',false); write('forkHint','');
 }
+// Park only unsent text and confirmed file references. A receipt or upload
+// stays with its original draft until the user has resolved it.
+function projectCopy(d) {
+  return {rootId:d.rootId,rootPath:rootById(d.rootId)?.path,dir:d.dir,text:d.text,model:typeof d.model==='string'?d.model:'',
+    effort:typeof d.effort==='string'?d.effort:'',files:d.files.map(f=>({path:f.path,name:f.name}))};
+}
+let projectSelection='', projectListKey='', projectRowsKey='';
+function clearProjects() {
+  projectSelection=projectListKey=projectRowsKey='';
+  if ($('projectsPanel').open) $('projectsPanel').close();
+  for (const id of ['projectChoice','projectThreads','projectStats']) $(id).replaceChildren();
+  for (const id of ['projectLocation','projectPreference','projectHelp','beginProject']) write(id,'');
+}
+function openProjects() {
+  if (mode!=='chat' || !snapshot.roots?.length) return;
+  closeFind(); clearHub(); clearProjects();
+  const id=drafts.get(selected)?.rootId || current?.rootId;
+  projectSelection=rootById(id)?.id || snapshot.roots[0].id;
+  show('projectsPanel');renderProjects();
+}
+function selectedProject() {
+  return mode==='chat' && $('projectsPanel').open && rootById(projectSelection);
+}
+function openingBlocked() {
+  const d=drafts.get(null);
+  return !online || !snapshot.ready || first || snapshot.readOnly || posting ||
+    (d && (d.pending || d.posting || d.files.some(f=>f.uploading || f.error || !f.path)));
+}
+function renderProjects() {
+  if (!$('projectsPanel').open) return;
+  const root=selectedProject();
+  if (!root) return clearProjects();
+  const rootId=root.id, roots=snapshot.roots, key=JSON.stringify(roots);
+  if (key!==projectListKey) {
+    projectListKey=key;
+    $('projectChoice').replaceChildren(...roots.map(r=>new Option(r.name || r.path,r.id)));
+    $('projectChoice').value=rootId;
+  }
+  const threads=(snapshot.threads || []).filter(t=>t.rootId===rootId);
+  const running=threads.filter(t=>busy(t.status) || t.desktopBusy || snapshot.activeIds?.includes(t.id));
+  const waiting=(snapshot.queue||[]).filter(q=>q.rootId===rootId && ['waiting','paused'].includes(q.status));
+  const rows=threads.sort((a,b)=>Number(!!aliases.get(b.id)?.pin)-Number(!!aliases.get(a.id)?.pin) ||
+    (b.updatedAt||0)-(a.updatedAt||0)).slice(0,6).map(t=>({
+      id:t.id,name:titleOf(t),pin:aliases.get(t.id)?.pin,
+      status:t.status==='approval'?'等待确认':running.includes(t)?'执行中':drafts.get(t.id)?.text?'有草稿':
+        t.status==='error'?'执行未完成':t.source==='desktop'?'电脑对话':'手机对话'
+    }));
+  write('projectLocation',root.path || root.name);
+  write('projectPreference',snapshot.readOnly?'只读设备':'新对话 · '+defaultLabel(rootId));
+  const old=drafts.get(null);
+  const prior=old?.rootId===rootId?old:savedProjects.get(rootId);
+  const hasDraft=prior && (prior.text || prior.files.length);
+  visible('beginProject',!snapshot.readOnly);
+  $('beginProject').disabled=!!openingBlocked();
+  write('beginProject',hasDraft?'继续未发草稿':'在此项目新建对话');
+  $('projectDesktop').disabled=!online || !snapshot.ready || root.desktop===false;
+  $('projectAll').disabled=!threads.length;
+  write('projectHelp',snapshot.readOnly?'只读模式可查看授权内容。':!online?'正在重连，显示上次同步的进度。':
+    openingBlocked()?'请先处理上传、发送或待核对回执。':hasDraft?'将恢复草稿和原工作目录，不会自动发送。':
+    '切换项目时，已输入的草稿会保留在当前标签页。');
+  const counts=[[threads.length,'最近会话'],[running.length,'进行中'],[waiting.length,'待交付']];
+  const signature=JSON.stringify([rootId,rows,counts]);
+  if (signature===projectRowsKey) return;
+  projectRowsKey=signature;
+  $('projectStats').replaceChildren(...counts.map(([n,label])=>{
+    const group=make('div');group.append(make('strong','',String(n)),make('span','',label));return group;
+  }));
+  $('projectThreads').replaceChildren(...rows.map(t=>{
+    const b=make('button');
+    b.append(make('strong','',(t.pin?'★ ':'')+t.name),make('small','',t.status),icon('chevron'));
+    b.onclick=()=>{
+      if (selectedProject()?.id!==rootId || byThread(t.id)?.rootId!==rootId) return;
+      clearProjects();switchTo(t.id);
+    };
+    return b;
+  }));
+  if (!rows.length) $('projectThreads').append(make('p','tip','还没有最近对话，可以打开电脑对话查找历史。'));
+}
+function beginProject() {
+  const root=selectedProject();
+  if (!root || openingBlocked()) return;
+  const currentDraft=drafts.get(null), id=root.id;
+  if (currentDraft?.rootId!==id) {
+    if (currentDraft && rootById(currentDraft.rootId) && (currentDraft.text || currentDraft.files.length))
+      savedProjects.set(currentDraft.rootId,projectCopy(currentDraft));
+    const next=savedProjects.get(id) || {rootId:id,dir:'',text:'',files:[],...projectDefault(id)};
+    savedProjects.delete(id);drafts.set(null,next);
+  } else if (!currentDraft.text && !currentDraft.files.length) {
+    Object.assign(currentDraft,{dir:'',...projectDefault(id)});
+  }
+  clearProjects();switchTo(null);
+}
+function projectHistory(desktop) {
+  const r=selectedProject();
+  if (!r || (desktop && (!online || !snapshot.ready || r.desktop===false))) return;
+  clearProjects();openDrawer(desktop);
+  $('filterRoot').value=r.id;renderNav();
+}
+$('projectBoard').onclick=()=>{
+  const r=selectedProject();
+  if (!r) return;
+  clearProjects();openBoard();$('boardRoot').value=r.id;renderBoard();
+};
+$('projectDesktop').onclick=()=>projectHistory(true);
+$('projectAll').onclick=()=>projectHistory(false);
+$('beginProject').onclick=beginProject;
+$('projectChoice').onchange=()=>{
+  if (!selectedProject() || !rootById($('projectChoice').value)) return clearProjects();
+  projectSelection=$('projectChoice').value;renderProjects();
+};
+$('hubProjects').onclick=$('welcomeProjects').onclick=openProjects;
+$('projectsPanel').addEventListener('close',()=>{if (!$('projectsPanel').open) clearProjects();});
 function validChatTab(item) {
   return !!item && !!item.id && !!rootById(item.rootId) && byThread(item.id)?.rootId===item.rootId;
 }
@@ -2533,6 +2671,8 @@ function renderHub() {
   const loaded = canExport();
   const tasks = active().filter(t=>rootById(t.rootId));
   write('hubProject',project?.name || '未选择项目');
+  write('hubRootCount',(snapshot.roots?.length || 0)+' 个项目');
+  $('hubProjects').disabled = !snapshot.roots?.length;
   write('hubStatus',!ready ? '连接中' : viewer ? '只读设备' : tasks.length ? tasks.length + ' 项进行中' : '电脑在线');
   write('hubThread',loaded ? titleOf(current) : selected ? '正在同步对话' : '新对话');
   write('hubProgress',!ready ? '连接恢复后再操作电脑。' : !project ? '请先在电脑上分配项目。' :
@@ -3031,6 +3171,9 @@ $('useDir').onclick = () => {
   const d = draft();
   if (mention || snapshot.readOnly || selected || d.posting || uploading(d) || !rootById(browseRoot)) return;
   const changing = browseRoot !== d.rootId || browseDir !== d.dir;
+  if (changing && d.rootId !== browseRoot && savedProjects.has(browseRoot)) {
+    return toast('此项目已有未发草稿，请在项目工作台打开。');
+  }
   if (changing && (d.text || d.files.length)) {
     if (!confirm('更换工作目录会清空未发送的文字和附件。确定更换吗？')) return;
     d.files = []; d.text = ''; setDraft(''); renderAttachments();

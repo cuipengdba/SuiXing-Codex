@@ -1,11 +1,12 @@
 import http from 'node:http';
-import {messages,entries} from '../ios/mobile-cases.mjs';
+import {messages,entries,createWorkerFixture} from '../ios/mobile-cases.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 const root=path.resolve(import.meta.dirname,'../..');
 const file=Buffer.from('Android attachment');
 const thread={id:'sample',title:'示例',status:'idle',updatedAt:Date.now(),source:'phone',rootId:'default',dir:'',workspace:'Demo'};
+const worker=createWorkerFixture(thread);
 const shared={authenticated:true,ready:true,workspace:'Demo',name:'Demo',computer:false};
 let sent=null,attempts=0,receipts=0;
 http.createServer(async(req,res)=>{
@@ -13,7 +14,8 @@ http.createServer(async(req,res)=>{
   const key=url.pathname, json=v=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(v))};
   res.setHeader('Cache-Control','no-store');
   if(key==='/api/session')return json(shared);
-  if(key==='/api/state')return json({...shared,threads:sent?[thread]:[],draftScope:'demo',activeIds:[],models:[{id:'example',name:'示例模型',efforts:['low','high']}],
+  if(key==='/fixture-worker'||key==='/api/answer'||key==='/api/diff')return json(await worker.request(key,req));
+  if(key==='/api/state')return json({...shared,...worker.state(sent),draftScope:'demo',models:[{id:'example',name:'示例模型',efforts:['low','high']}],
     limit:3,roots:[{id:'default',name:'示例',path:'Demo',primary:true,desktop:true}],queue:[],serverTime:Date.now()});
   if(key==='/api/send'){
     let body='';for await(const chunk of req)body+=chunk;
@@ -24,7 +26,7 @@ http.createServer(async(req,res)=>{
   if(key==='/api/receipt'&&sent?.requestId&&url.searchParams.get('requestId')===sent.requestId){
     receipts++;return json({requestId:sent.requestId,id:thread.id,status:'accepted',acceptedAt:Date.now()});
   }
-  if(key==='/api/thread')return json({...thread,revision:'revision',syncedAt:Date.now(),control:{mode:'ready',canSend:true},
+  if(key==='/api/thread')return json({...thread,revision:'revision',syncedAt:Date.now(),control:{mode:'ready',canSend:true},...worker.detail(),
     messages,files:[{id:'demo',name:'demo.txt',size:file.length}]});
   if(key==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(key==='/api/browse')return json({entries,nextOffset:null});

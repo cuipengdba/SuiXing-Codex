@@ -134,6 +134,7 @@
         <h1 id="welcomeTitle">想让电脑做什么？</h1>
         <p id="workspace"></p>
         <div class="prompts">
+          <button id="welcomeProjects"><svg class="icon"><use href="#folder"/></svg>按项目继续<svg class="icon next"><use href="#chevron"/></svg></button>
           <button id="resume"><svg class="icon"><use href="#pc"/></svg><span id="resumeLabel">继续电脑上的对话</span><svg class="icon next"><use href="#chevron"/></svg></button>
           <button data-prompt="请列出工作目录里的文件和文件夹，按类型归类，先不要改动文件。"><svg class="icon"><use href="#folder"/></svg>看看工作目录里有哪些文件<svg class="icon diagonal"><use href="#arrow"/></svg></button>
           <button data-prompt="请把工作目录里的文档整理成一份清单，列出文件名、用途和修改日期。"><svg class="icon"><use href="#document"/></svg>整理一份文档清单<svg class="icon diagonal"><use href="#arrow"/></svg></button>
@@ -418,6 +419,7 @@
         <div><strong id="hubProject"></strong><span id="hubStatus"></span></div>
         <p id="hubThread"></p><p id="hubProgress"></p>
       </div>
+      <button id="hubProjects" class="hubRow" aria-controls="projectsPanel"><svg class="icon"><use href="#folder"/></svg>项目工作台<span id="hubRootCount"></span><svg class="icon"><use href="#chevron"/></svg></button>
       <div class="hubGrid">
         <button id="hubDesktop"><svg class="icon"><use href="#pc"/></svg>电脑对话</button>
         <button id="hubBoard"><svg class="icon"><use href="#listVoice"/></svg>任务总览</button>
@@ -444,6 +446,22 @@
       <textarea id="exportPreview" readonly aria-label="导出内容预览" spellcheck="false"></textarea>
       <p class="tip">仅保存预览中的快照。正文可能含有路径和隐私信息，分享前请核对。撤销授权无法收回已保存的副本。</p>
       <div class="actions"><button id="exportCopy">复制文字</button><button id="exportSave" class="primary">保存 Markdown</button></div>
+    </div>
+  </dialog>
+  <dialog id="projectsPanel" class="sheet" aria-labelledby="projectsHeading">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="projectsHeading">项目工作台</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <select id="projectChoice" aria-label="当前查看的项目"></select>
+      <div id="projectCard">
+        <p id="projectLocation" dir="auto"></p>
+        <div id="projectStats"></div>
+        <div class="projectLine"><svg class="icon"><use href="#tune"/></svg><span id="projectPreference"></span></div>
+      </div>
+      <button id="beginProject" class="primary"></button>
+      <div id="projectActions"><button id="projectDesktop"><svg class="icon"><use href="#pc"/></svg>电脑对话</button><button id="projectBoard"><svg class="icon"><use href="#listVoice"/></svg>查看任务</button></div>
+      <div class="projectHeader"><h3>最近对话</h3><button id="projectAll">查看全部</button></div>
+      <div id="projectThreads"></div>
+      <p id="projectHelp" class="tip"></p>
     </div>
   </dialog>
   <dialog id="chatTabs" class="sheet" aria-label="会话标签">
