@@ -9,7 +9,7 @@ function system(dark) {
     matches:dark, addEventListener(name,handler){ this[name] = handler; },
     set(value){ this.matches=value;this.change(); }
   };
-  return {media,windowProps:{matchMedia:()=>media}};
+  return {media,windowProps:{matchMedia:query=>query.includes('prefers-color-scheme')?media:{matches:false}}};
 }
 function prefs(page) {
   const {document} = page.browser;

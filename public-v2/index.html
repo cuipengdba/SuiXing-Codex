@@ -101,6 +101,14 @@
   </main>
 
   <main id="chat" hidden>
+    <aside id="projectRail" aria-label="项目与会话">
+      <div class="railHead"><svg width="27" height="27"><use href="#plane"/></svg>随行Codex<span id="railVersion"></span></div>
+      <div class="commandList">
+        <label class="stationSearch"><svg class="icon"><use href="#search"/></svg><input type="search" id="railQuery" placeholder="搜索项目、对话和操作" aria-label="搜索项目、对话和操作" autocomplete="off" maxlength="100"></label>
+        <div class="commandScroll" id="railRows"></div>
+      </div>
+      <button id="railMore"><svg class="icon"><use href="#tune"/></svg>工作台与设置<svg class="icon"><use href="#chevron"/></svg></button>
+    </aside>
     <header>
       <button class="iconBtn" id="history" aria-label="查看对话" aria-controls="drawer"><svg class="icon"><use href="#bars"/></svg></button>
       <button id="openHub" class="middle" aria-label="打开工作台" aria-haspopup="dialog" aria-controls="hub">
@@ -135,6 +143,7 @@
         <h1 id="welcomeTitle">想让电脑做什么？</h1>
         <p id="workspace"></p>
         <div class="prompts">
+          <button id="welcomeStation"><svg class="icon"><use href="#search"/></svg>指挥台 · 搜项目、对话和操作<svg class="icon next"><use href="#chevron"/></svg></button>
           <button id="welcomeProjects"><svg class="icon"><use href="#folder"/></svg>按项目继续<svg class="icon next"><use href="#chevron"/></svg></button>
           <button id="resume"><svg class="icon"><use href="#pc"/></svg><span id="resumeLabel">继续电脑上的对话</span><svg class="icon next"><use href="#chevron"/></svg></button>
           <button data-prompt="请列出工作目录里的文件和文件夹，按类型归类，先不要改动文件。"><svg class="icon"><use href="#folder"/></svg>看看工作目录里有哪些文件<svg class="icon diagonal"><use href="#arrow"/></svg></button>
@@ -521,6 +530,7 @@
         <div><strong id="hubProject"></strong><span id="hubStatus"></span></div>
         <p id="hubThread"></p><p id="hubProgress"></p>
       </div>
+      <button id="hubStation" aria-controls="station"><svg class="icon"><use href="#search"/></svg>指挥台 · 搜项目、对话和操作</button>
       <button id="hubProjects" class="hubRow" aria-controls="projectsPanel"><svg class="icon"><use href="#folder"/></svg>项目工作台<span id="hubRootCount"></span><svg class="icon"><use href="#chevron"/></svg></button>
       <div class="hubGrid">
         <button id="hubDesktop"><svg class="icon"><use href="#pc"/></svg>电脑对话</button>
@@ -571,6 +581,15 @@
       <div class="projectHeader"><h3>最近对话</h3><button id="projectAll">查看全部</button></div>
       <div id="projectThreads"></div>
       <p id="projectHelp" class="tip"></p>
+    </div>
+  </dialog>
+  <dialog id="station" class="sheet" aria-label="指挥台">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2>指挥台</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div class="commandList">
+        <label class="stationSearch"><svg class="icon"><use href="#search"/></svg><input type="search" id="stationQuery" placeholder="搜索项目、对话和操作" aria-label="搜索项目、对话和操作" autocomplete="off" maxlength="100"></label>
+        <div class="commandScroll" id="stationRows"></div>
+      </div>
     </div>
   </dialog>
   <dialog id="batchPanel" class="sheet" aria-label="审阅意见">

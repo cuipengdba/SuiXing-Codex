@@ -565,7 +565,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange',interruptSpeech);
 window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
-  clearTrace();
+  clearStation();clearTrace();
   clearEditor();
   closeSlash();
   renderActivity();
@@ -1026,7 +1026,7 @@ function controls() {
   renderInbox();syncTrace();renderReviewBatch();
   $('welcomeProjects').disabled = noProjects || first;
   renderSlash();
-  renderTalk();
+  renderTalk();syncStation();
   $('expandPrompt').disabled = !editableDraft();
   if ($('draftEditor').open && !validEditor()) clearEditor();
 }
@@ -2644,7 +2644,7 @@ async function refresh() {
       clearRecipes(revoked);
       for (const id of revoked) {projectModels.delete(id); savedProjects.delete(id);}
       for (const [id] of seenResults) if (revoked.has(byThread(id)?.rootId)) seenResults.delete(id);
-      resetReviewBatch();clearInbox();clearProjects();
+      clearStation();resetReviewBatch();clearInbox();clearProjects();
       clearModelTarget();
       for (const [id,d] of drafts) if (revoked.has(d.rootId)) { cancelTransfers(d); drafts.delete(id); }
       for (const [id,m] of aliases) if (revoked.has(m.rootId)) aliases.delete(id);
@@ -2821,6 +2821,7 @@ const shortcuts = [
   ['recent','最近对话',()=>openDrawer(false)],
   ['talk','语音专注',openTalk,()=>!$('hubTalk').disabled],
   ['voice','语音设置',()=>$('voiceSettings').onclick()],
+  ['go','指挥台',openStation],
   ['theme','显示设置',()=>$('displaySettings').onclick()],
   ['hub','工作台',()=>$('openHub').onclick()]
 ];
@@ -3340,6 +3341,113 @@ function projectCopy(d) {
   return {rootId:d.rootId,rootPath:rootById(d.rootId)?.path,dir:d.dir,text:d.text,model:typeof d.model==='string'?d.model:'',
     effort:typeof d.effort==='string'?d.effort:'',files:d.files.map(f=>({path:f.path,name:f.name}))};
 }
+const navKeys=new Map(),wideLayout=window.matchMedia?.('(min-width: 1000px)');
+function clearStation(){
+  navKeys.clear();
+  if($('station').open)$('station').close();
+  for(const key of ['station','rail']){
+    $(key+'Query').value='';$(key+'Rows').replaceChildren();
+  }
+  write('railVersion','');
+}
+function openStation(){
+  if(first||mode!=='chat')return;
+  closeFind();clearHub();
+  show('station');renderStation('station');
+}
+function syncStation(){
+  if(first||mode!=='chat')return;
+  if(wideLayout?.matches)renderStation('rail');
+  if($('station').open)renderStation('station');
+}
+function renderStation(key){
+  if(mode!=='chat'||first)return;
+  const box=$(key+'Rows'),input=$(key+'Query'),q=input.value.trim().toLowerCase();
+  const matches=(...fields)=>!q||fields.some(s=>String(s||'').toLowerCase().includes(q));
+  const roots=snapshot.roots||[],threads=(snapshot.threads||[]).filter(t=>rootById(t.rootId));
+  const rows=[],header=label=>rows.push({header:label}),actions=[];
+  const inbox=inboxItems();
+  const action=(label,glyph,run,enabled=true,count='')=>{
+    if(matches(label)&&enabled)actions.push({label,glyph,run,meta:count});
+  };
+  action('待办收件箱','listVoice',openInbox,true,inbox.length?String(inbox.length):'');
+  action('电脑对话','pc',()=>openDrawer(true),roots.some(r=>r.desktop!==false));
+  action('新建对话','edit',()=>switchTo(null),!snapshot.readOnly&&!!roots.length);
+  action('语音专注','mic',openTalk,!$('hubTalk').disabled);
+  action('项目搜索','search',openProjectSearch,!$('project').disabled);
+  action('并行试方案','forkIcon',openParallel,!snapshot.readOnly&&roots.length>1);
+  action('对话对比','copy',openCompare,threads.length>=2);
+  action('任务总览','listVoice',openBoard,!!roots.length);
+  if(q){
+    action('模型与推理强度','tune',()=>$('settings').onclick(),!$('settings').disabled);
+    action('任务时间线','listVoice',openTrace,!!current&&!snapshot.readOnly);
+    action('显示设置','displayIcon',()=>$('hubDisplay').onclick());
+    action('浏览电脑文件','folder',openBrowser,!$('project').disabled);
+    action('会话标签','bars',showChatTabs);
+    action('创建对话分支','forkIcon',()=>forkConversation(),!!current&&!snapshot.readOnly&&!forkBlock(drafts.get(selected)));
+  }
+  if(actions.length){header('快捷操作');rows.push(...actions);}
+  const recent=threads.filter(t=>matches(titleOf(t),t.title,t.workspace,rootById(t.rootId)?.name))
+    .sort((a,b)=>Number(!!aliases.get(b.id)?.pin)-Number(!!aliases.get(a.id)?.pin)||(b.updatedAt||0)-(a.updatedAt||0));
+  const projects=roots.filter(r=>matches(r.name,r.path));
+  if(recent.length)header('最近对话 · '+recent.length);
+  for(const t of recent.slice(0,q?60:7)){
+    const status=t.decision==='answer'?'待回答':t.decision==='approve'?'待审批':
+      busy(t.status)||t.desktopBusy?'进行中':drafts.get(t.id)?.text?'有草稿':
+      t.status==='error'?'未完成':t.source==='desktop'?'电脑':'手机';
+    rows.push({id:t.id,label:(aliases.get(t.id)?.pin?'★ ':'')+titleOf(t),glyph:t.source==='desktop'?'pc':'mobile',
+      active:t.id===selected,sub:rootById(t.rootId).name,meta:status,run:()=>{
+        if(byThread(t.id)?.rootId===t.rootId)switchTo(t.id);
+      }});
+  }
+  if(recent.length>(q?60:7))rows.push({label:'更多对话',glyph:'bars',run:()=>{
+    openDrawer(false);$('filterRoot').value='';$('query').value=q;renderNav();
+  }});
+  if(projects.length)header('项目 · '+projects.length);
+  for(const r of projects){
+    const draftHere=drafts.get(null)?.rootId===r.id?drafts.get(null):savedProjects.get(r.id);
+    rows.push({id:r.id,label:r.name||r.path,glyph:'folder',sub:r.path,meta:draftHere&&(draftHere.text||draftHere.files.length)?'有草稿':'',
+      run:()=>{if(rootById(r.id)?.path===r.path){openProjects();$('projectChoice').value=r.id;$('projectChoice').onchange();}}});
+  }
+  const signature=JSON.stringify([screen,q,rows]);
+  if(key==='rail')write('railVersion',snapshot.appVersion?'v'+snapshot.appVersion:'');
+  if(navKeys.get(key)===signature)return;
+  navKeys.set(key,signature);
+  let group;
+  const blocks=[];
+  for(const row of rows){
+    if(row.header){
+      blocks.push(make('h3','',row.header));
+      group=make('div',row.header==='快捷操作'?'navActions':'navGroup');
+      blocks.push(group);continue;
+    }
+    const button=make('button'),info=make('span');
+    info.append(make('strong','',row.label));if(row.sub)info.append(make('small','',row.sub));
+    button.append(icon(row.glyph),info);
+    if(row.meta)button.append(make('em','',row.meta));
+    if(row.active)button.setAttribute('aria-current','page');
+    button.onclick=()=>{
+      if(mode!=='chat'||navKeys.get(key)!==signature||key==='station'&&!$('station').open)return;
+      if($('station').open)$('station').close();
+      row.run();
+    };
+    group.append(button);
+  }
+  if(!blocks.length)blocks.push(make('p','tip','没有匹配项。更早的历史可从「电脑对话」查找。'));
+  box.replaceChildren(...blocks);
+}
+for(const key of ['station','rail'])$(key+'Query').oninput=()=>{renderStation(key);$(key+'Rows').scrollTop=0};
+$('station').addEventListener('close',()=>{if(!$('station').open){
+  $('stationQuery').value='';$('stationRows').replaceChildren();navKeys.delete('station');
+}});
+$('welcomeStation').onclick=$('hubStation').onclick=openStation;
+$('railMore').onclick=()=>$('openHub').onclick();
+wideLayout?.addEventListener?.('change',syncStation);
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key?.toLowerCase()==='k'&&!e.isComposing&&!first&&mode==='chat'&&!document.querySelector('dialog[open]')){
+    e.preventDefault();openStation();$('stationQuery').focus?.();
+  }
+});
 let projectSelection='', projectListKey='', projectRowsKey='';
 function clearProjects() {
   projectSelection=projectListKey=projectRowsKey='';

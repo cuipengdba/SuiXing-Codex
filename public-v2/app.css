@@ -647,3 +647,37 @@ select:disabled{opacity:.66}
 #batchRows section{padding:13px;background:var(--soft);border-radius:12px;margin:12px 0;overflow-wrap:anywhere;font-size:14px}
 #batchRows p{white-space:pre-wrap;margin-top:8px;line-height:1.6}
 #batchRows button{display:block;margin-left:auto;min-height:38px;color:var(--accent);padding:0 4px}
+
+#projectRail{display:none}
+#station .sheetBody{height:min(86dvh,790px,calc(var(--chat-height,100dvh) - 18px));display:flex;flex-direction:column}
+#hubStation{min-height:44px;margin:5px 0;padding:10px 12px;justify-content:flex-start;background:var(--soft);border-radius:12px;color:var(--muted);font-size:14px;border:1px solid var(--line)}
+.commandList{display:flex;flex-direction:column;min-height:0;flex:1}
+.stationSearch{display:flex;align-items:center;gap:8px;border-radius:12px;border:1px solid var(--line);background:var(--soft);padding:0 12px;color:var(--muted);margin:6px 0;min-height:44px}
+.stationSearch input{flex:1;color:var(--ink);outline:none}
+.stationSearch:focus-within{border-color:var(--accent)}
+.commandScroll{overflow-y:auto;overscroll-behavior:contain;padding:0 1px 12px;scrollbar-width:thin}
+.commandScroll h3{font-size:12px;letter-spacing:.4px;font-weight:600;color:var(--muted);margin:14px 0 9px 4px}
+.commandScroll button,#railMore{display:flex;align-items:center;gap:9px;width:100%;border-radius:10px;text-align:left;padding:9px;min-height:43px}
+.commandScroll button span{min-width:0;flex:1}
+.commandScroll :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:14px}
+.commandScroll small{color:var(--muted);font-size:12px;margin-top:3px}
+.commandScroll em{color:var(--accent);font-size:11px;font-style:normal}
+.commandScroll .icon,.stationSearch .icon,#railMore .icon{width:18px;height:18px;color:var(--accent)}
+.navActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.navActions button{background:var(--soft)}
+.commandScroll button[aria-current=page],.commandScroll button:hover,#railMore:hover{background:var(--mint);color:var(--accent)}
+#hub .hubGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#hub .hubGrid button{font-size:13px}
+@media(min-width:1000px){
+ #chat{padding-left:300px}
+ #projectRail{position:fixed;display:flex;flex-direction:column;inset:0 auto 0 0;width:300px;background:var(--soft);border-right:1px solid var(--line);padding:0 14px 12px}
+ #projectRail .stationSearch,#projectRail .navActions button{background:var(--panel,#fff)}
+ #projectRail .navActions button:hover{background:var(--mint)}
+ #projectRail .navActions button{padding:7px;gap:6px}
+ #projectRail .navActions strong{font-size:13px}
+ .railHead{display:flex;align-items:center;height:62px;padding:0 6px;gap:8px;font-weight:700;font-size:18px}
+ #railVersion{font-size:12px;color:var(--accent);font-weight:600}
+ #railMore{border-top:1px solid var(--line);padding-top:14px;font-size:14px}
+ #railMore .icon:last-child{margin-left:auto}
+}
+@media(max-width:355px){.navActions button{gap:5px;padding:6px}.navActions strong{font-size:13px}}

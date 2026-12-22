@@ -13,7 +13,7 @@ const urlBase='http://127.0.0.1:38248';
 let sent=null,attempts=0,receipts=0,paired=false,pending=false;
 http.createServer(async(req,res)=>{
   const key=new URL(req.url,urlBase).pathname;
-  const json=v=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(v))};
+  const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(v))};
   res.setHeader('Cache-Control','no-store');
   if(req.headers.host!=='127.0.0.1:38248'||(req.method==='POST'&&req.headers.origin!==urlBase)){
     res.writeHead(403);return res.end();
@@ -36,9 +36,14 @@ http.createServer(async(req,res)=>{
   }
   if(key==='/api/session')return json(paired?shared:{authenticated:false,pending,check:pending?'3141':''});
   if(key.startsWith('/api/')&&!paired){res.writeHead(401);return res.end()}
-  if(key==='/fixture-worker'||key==='/api/answer'||key==='/api/diff')return json(await worker.request(key,req));
+  if(['/fixture-worker','/api/answer','/api/diff','/api/search','/api/source'].includes(key))return json(await worker.request(key,req));
   if(key==='/api/state')return json({...shared,...worker.state(sent),draftScope:'demo',models:[{id:'example',name:'示例模型',efforts:['low','high']}],
     limit:3,roots:[{id:'default',name:'演示项目',path:'Demo',primary:true,desktop:true}],queue:[],serverTime:Date.now()});
+  if(key==='/fixture-handoff')return json(worker.handoff.control(req));
+  if(key==='/api/send'&&worker.handoff.active){
+    const {data,status}=await worker.handoff.send(req);
+    return json(data,status);
+  }
   if(key==='/api/send'){
     let body='';for await(const chunk of req)body+=chunk;
     sent=JSON.parse(body);attempts++;
@@ -49,7 +54,7 @@ http.createServer(async(req,res)=>{
     receipts++;return json({requestId:sent.requestId,id:thread.id,status:'accepted',acceptedAt:Date.now()});
   }
   if(key==='/api/thread')return json({...thread,revision:'revision',syncedAt:Date.now(),control:{mode:'ready',canSend:true},...worker.detail(),
-    messages,files:[{id:'demo',name:'demo.txt',size:file.length}]});
+    messages,files:[{id:'demo',name:'demo.txt',size:file.length}],...worker.handoff.detail(req)});
   if(key==='/favicon.ico'){res.writeHead(204);return res.end()}
   if(key==='/api/browse')return json({entries,nextOffset:null});
   if(key==='/mobile-cases.mjs'){
