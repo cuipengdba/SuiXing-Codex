@@ -1,0 +1,274 @@
+import {randomUUID} from 'node:crypto';
+import path from 'node:path';
+import fs from 'node:fs';
+import {Bridge} from './bridge.mjs';
+import {Catalog} from './catalog.mjs';
+import {fault} from './jobs.mjs';
+import {Task} from './task.mjs';
+const now=()=>Date.now();
+const plain=t=>({id:t.id,title:t.title,updatedAt:t.updatedAt,status:t.status,source:t.source,rootId:t.rootId,dir:t.dir,model:t.model,effort:t.effort,workspace:t.workspace,desktopBusy:!!t.desktopBusy});
+const relative=(a,b)=>path.relative(a,b).split(path.sep).join('/');
+const newest=(a,b)=>b.updatedAt-a.updatedAt;
+export class Jobs {
+  constructor(spaces,storage,bridge,create=folder=>new Bridge(folder)){
+    this.spaces=spaces;this.storage=storage;this.bridge=bridge;this.create=create;
+    this.root=spaces.cwd('default');this.active=new Map();this.limit=3;
+    this.catalog=new Catalog(bridge,spaces);
+    // Only this installation's index is trusted. Conversation text is re-read
+    // from the current account, never imported from another edition's cache.
+    const saved=fs.existsSync(storage)?JSON.parse(fs.readFileSync(storage,'utf8')):[];
+    this.threads=saved.filter(t=>typeof t.remote==='string'&&t.remote);
+    for(const t of this.threads){
+      t.rootId??='default';t.source??='phone';t.dir??='';t.files??=[];t.messages=[];t.model??='';t.effort??='';
+      t.checked=0;delete t.lastId;delete t.headKey;delete t.localGeneration;
+      t.workspace??=this.root;
+      if(['running','approval'].includes(t.status)){
+        t.status='error';t.lastError={role:'status',text:'服务曾中断，请检查电脑端的最新结果后再继续。',at:now()};
+      }
+    }
+  }
+  save(){
+    try{
+      const tmp=this.storage+'.part';
+      const records=this.threads.filter(t=>t.remote).map(t=>({...plain(t),remote:t.remote,files:t.files,
+        accountKey:t.accountKey||undefined,syncing:t.syncing}));
+      fs.writeFileSync(tmp,JSON.stringify(records),{mode:0o600});fs.renameSync(tmp,this.storage);
+      this.failedSave=false;return true;
+    }catch{this.failedSave=true;return false}
+  }
+  invalidate(){
+    this.catalog.invalidate();
+    for(const t of this.threads)if(!this.active.has(t.id)){t.checked=0;if(t.source==='desktop'){t.messages=[];delete t.lastId}}
+    this.catalog.refresh().catch(()=>{});
+  }
+  visible(t){
+    if(!t||!this.catalog.current()||(t.accountKey&&t.accountKey!==this.bridge.accountKey))return false;
+    try{
+      const cwd=this.spaces.cwd(t.rootId,t.dir);
+      if(path.relative(cwd,t.workspace)!=='')return false;
+      const entry=this.catalog.entries.get(t.remote);
+      if(!entry&&t.source==='phone')return t.localGeneration===this.catalog.generation;
+      if(!entry||path.relative(entry.cwd,cwd)!=='')return false;
+      if(t.source==='desktop'){
+        const entry=this.catalog.locate(t.remote);
+        return !!entry && entry.rootId===t.rootId && entry.dir===t.dir && entry.id===t.id;
+      }
+      return true;
+    }catch{return false}
+  }
+  find(id){
+    const t=this.threads.find(x=>x.id===id);
+    if(!this.visible(t))fault('找不到对话，或电脑已取消该项目的授权。',404);
+    return t;
+  }
+  state(){
+    const threads=this.threads.filter(t=>this.visible(t));
+    const activeIds=threads.filter(t=>this.active.has(t.id)).map(t=>t.id);
+    return {roots:this.spaces.list(),models:this.catalog.models,activeIds,activeId:activeIds[0]||null,limit:this.limit,
+      threads:threads.map(plain).sort(newest)};
+  }
+  admin(){
+    const tasks=[...this.active.values()].filter(j=>this.visible(j.t)).map(j=>plain(j.t));
+    const desktopMode=this.bridge.ready&&this.catalog.pageTime?'history':'offline';
+    return {running:!!this.active.size,tasks,roots:this.spaces.list(),models:this.catalog.models,suggestions:this.catalog.suggestions(),desktopMode,
+      desktopNote:desktopMode==='history'?'可读取已开放项目的本机对话。请先等电脑回答结束，再到手机续聊。同一条对话请勿两端同时发送，电脑端可能需要重新打开才能看到更新。':'正在连接本机 Codex 并读取对话目录。'};
+  }
+  async desktop(cursor){
+    const offset=Number(cursor||0);
+    if(!Number.isSafeInteger(offset)||offset<0)fault('页码无效。');
+    await this.catalog.refresh();
+    const known=new Map(this.threads.filter(t=>t.remote).map(t=>[t.remote,t]));
+    const threads=[],paths=new Map();
+    for(const [remote] of this.catalog.entries){
+      const row=this.catalog.locate(remote,paths);
+      if(!row)continue;
+      const existing=known.get(remote);
+      if(existing?.source==='phone'||(existing?.accountKey&&existing.accountKey!==this.bridge.accountKey))continue;
+      if(existing&&this.visible(existing)){
+        row.status=existing.status;row.updatedAt=Math.max(row.updatedAt,existing.updatedAt);
+        if(this.active.has(existing.id))row.desktopBusy=false;
+      }
+      threads.push(row);
+    }
+    return {threads:threads.sort(newest).slice(offset,offset+30),nextCursor:threads.length>offset+30?String(offset+30):null};
+  }
+  async open(id){
+    if(typeof id!=='string'||!/^desk-[\da-f-]{36}$/i.test(id))fault('无效的对话。');
+    await this.catalog.refresh(true);
+    const remote=id.slice(5),row=this.catalog.locate(remote);
+    if(!row)fault('请先在电脑上开放该项目的对话。',403);
+    let t=this.threads.find(x=>x.remote===remote);
+    if(t&&t.source!=='desktop')fault('请从最近对话中打开。',409);
+    if(t?.accountKey&&t.accountKey!==this.bridge.accountKey)fault('对话不属于当前账户。',403);
+    if(!t){t={...row,remote,messages:[],files:[],accountKey:this.bridge.accountKey};this.threads.push(t)}
+    else if(!this.active.has(id)){
+      if(t.rootId!==row.rootId||t.dir!==row.dir||path.relative(t.workspace,row.workspace)!==''){
+        // Cached attachment paths and draft revisions belong to the old root.
+        Object.assign(t,{files:[],messages:[],revision:randomUUID(),refreshing:null,syncing:null,lastError:null});
+      }
+      Object.assign(t,{dir:row.dir,rootId:row.rootId,workspace:row.workspace,title:row.title,checked:0});
+    }
+    await this.get(id);
+    if(!this.save())fault('电脑暂时无法保存记录。',503);
+    return {id};
+  }
+  async reload(t){
+    if(!t.remote||this.active.has(t.id))return;
+    const gen=this.catalog.generation;
+    if(t.seenGeneration===gen&&now()-(t.checked||0)<5500)return;
+    if(t.refreshing&&t.refreshGeneration===gen)return t.refreshing;
+    const before=t.revision;
+    t.refreshGeneration=gen;
+    const pending=(async()=>{
+      await this.catalog.refresh(!!t.desktopBusy&&!this.catalog.pending);
+      this.find(t.id);
+      const entry=this.catalog.entries.get(t.remote);
+      if(!entry||path.relative(t.workspace,entry.cwd)!=='')fault('这条对话不在当前账号的项目中。',409);
+      const page=await this.catalog.page(t.remote);
+      if(gen!==this.catalog.generation)fault('项目权限已更新，请刷新。',409);
+      this.find(t.id);if(this.active.has(t.id)||t.revision!==before)return;
+      // The worker may have emitted turn/completed just before its log flush.
+      // Do not silently roll the phone back to the preceding turn on reconnect.
+      if(t.syncing&&page.lastId===t.syncing.previous&&now()<t.syncing.until){
+        if(t.seenGeneration!==gen||!t.messages.length)fault('最新一轮尚在同步，请稍候。',503);
+        if(!t.desktopBusy)t.revision=randomUUID();
+        t.desktopBusy=true;t.checked=now();
+        return;
+      }
+      delete t.syncing;
+      const busy=entry.busy||page.desktopBusy;
+      if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
+      if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.lastError=null;t.status='idle'}
+      t.messages=page.messages;
+      if(t.lastError){t.errorHead=page.lastId;t.messages.push(t.lastError)}
+      t.seenGeneration=gen;t.headKey=page.headKey;t.lastId=page.lastId;t.olderCursor=page.olderCursor;t.desktopBusy=busy;
+      t.accountKey=this.bridge.accountKey;delete t.localGeneration;
+      t.updatedAt=Math.max(t.updatedAt,entry.updatedAt,page.updatedAt);
+      if(t.source==='desktop'||!t.title)t.title=entry.title;
+      if(!t.model&&this.catalog.models.some(m=>m.id===entry.model)){t.model=entry.model;t.effort=entry.effort}
+      t.checked=now();
+    })().finally(()=>{if(t.refreshing===pending)delete t.refreshing});
+    t.refreshing=pending;
+    return pending;
+  }
+  async get(id){
+    if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);
+    if(!this.catalog.current()||!this.catalog.pageTime)await this.catalog.refresh();
+    const t=this.find(id);
+    try{await this.reload(t)}catch(e){
+      if(t.source!=='phone'||t.localGeneration!==this.catalog.generation||!t.messages.length)throw e;
+    }
+    this.find(id);
+    t.revision??=randomUUID();
+    const a=this.active.get(id)?.queue[0];
+    return {...plain(t),revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
+      files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
+      approval:a&&{id:a.id,label:a.label,detail:a.detail}};
+  }
+  async earlier(id,cursor){
+    const t=this.find(id);
+    if(!cursor||!t.remote)fault('无更早的消息。');
+    const gen=this.catalog.generation;
+    await this.catalog.refresh();
+    const e=this.catalog.entries.get(t.remote);
+    if(!e||path.relative(e.cwd,t.workspace)!=='')fault('找不到电脑对话。',404);
+    const {messages,olderCursor}=await this.catalog.page(t.remote,cursor);
+    if(this.find(id)!==t||this.catalog.generation!==gen)fault('项目权限已更新，请刷新。',409);
+    return {messages,olderCursor};
+  }
+  input(t,text,paths){
+    if(!Array.isArray(paths)||paths.length>8)fault('一次最多添加 8 个附件。');
+    const input=[],labels=[];
+    for(const rel of new Set(paths)){
+      const file=this.spaces.file(t.rootId,rel),local=relative(t.workspace,file.full);
+      if(local==='..'||local.startsWith('../')||path.isAbsolute(local))fault('附件必须在这个对话的目录内。');
+      labels.push(JSON.stringify(local));
+      if(/\.(png|jpe?g|webp|gif)$/i.test(file.name)&&file.size<=10*1024*1024)input.push({type:'localImage',path:file.full});
+    }
+    const content=text+(labels.length?'\n\n随附的项目文件（相对于当前目录）\n'+labels.join('\n'):'');
+    input.unshift({type:'text',text:content,text_elements:[]});
+    return input;
+  }
+  async verifyHead(t,expected,refresh=true){
+    if(refresh)await this.catalog.refresh(true);
+    this.find(t.id);
+    const head=await this.catalog.page(t.remote,null,1);
+    this.find(t.id);
+    const entry=this.catalog.entries.get(t.remote);
+    if(expected.generation!==this.catalog.generation||!entry||path.relative(entry.cwd,t.workspace)!=='')
+      fault('原对话不在当前账户和目录中，请刷新。',409);
+    if(entry.busy||head.desktopBusy){
+      t.checked=0;
+      fault('电脑可能还在执行，或无法确认本轮已结束。请先到电脑查看。',409);
+    }
+    if(!expected.id||head.lastId!==expected.id||(expected.key&&head.headKey!==expected.key)){
+      t.checked=0;fault('电脑端有新消息，请刷新查看后重新发送。',409);
+    }
+  }
+  async send(v,owner,stillAuthorized=()=>true){
+    if(typeof v.text!=='string'||!v.text.trim()||v.text.length>16000)fault('请输入 1 至 16000 个字符。');
+    if(!this.bridge.ready||this.failedSave)fault('电脑暂时未就绪，请稍后再试。',503);
+    if(!stillAuthorized())fault('配对已失效。',401);
+    const text=v.text.trim(),rootId=v.rootId||'default',dir=v.dir||'';
+    const t=v.id?this.find(v.id):{id:randomUUID(),title:[...text.replace(/\s+/g,' ')].slice(0,35).join(''),source:'phone',rootId,dir,
+      workspace:this.spaces.cwd(rootId,dir),messages:[],files:[],status:'idle',updatedAt:now(),
+      accountKey:this.bridge.accountKey,localGeneration:this.catalog.generation};
+    const revision=t.revision;
+    if(v.id&&v.revision!==undefined&&(!revision||v.revision!==revision))fault('对话已有更新，请刷新查看后再发送。',409);
+    const live=this.active.get(t.id);
+    if(live){
+      return live.steer(this.input(t,text,v.attachments||[]));
+    }
+    const expected={id:t.lastId,key:t.headKey,generation:this.catalog.generation};
+    if(t.remote){
+      // Never silently advance a stale reader to an unseen desktop reply.
+      if(!t.checked||t.seenGeneration!==expected.generation||t.desktopBusy)
+        fault('请刷新查看电脑最新回复，确认本轮结束后再发送。',409);
+      await this.verifyHead(t,expected);
+      if(t.revision!==revision)fault('对话已有更新，请刷新查看后再发送。',409);
+    }
+    if(!stillAuthorized())fault('配对已失效。',401);
+    if(this.active.has(t.id))fault('这条对话刚开始运行，稍后可追加指令。',409);
+    if(this.active.size>=this.limit)fault('已有 3 个任务在运行，请稍后再试。',409);
+    const model=v.model||'',effort=v.effort||'';
+    const definition=this.catalog.models.find(m=>m.id===model);
+    if(model&&!definition)fault('该模型目前不可用，请重新选择。');
+    if(effort&&!definition?.efforts.includes(effort))fault('当前模型不支持该推理强度。');
+    const input=this.input(t,text,v.attachments||[]);
+    const cwd=this.spaces.cwd(t.rootId,t.dir);
+    const job=new Task(this,t,owner,this.create(cwd),expected,stillAuthorized);
+    const prev={...t,messages:[...t.messages]};
+    Object.assign(t,{model,effort,status:'running',desktopBusy:false,lastError:null,errorHead:null,revision:randomUUID()});
+    if(!v.id)this.threads.push(t);
+    this.active.set(t.id,job);
+    job.message('user',input[0].text);
+    if(!this.save()){
+      this.active.delete(t.id);
+      if(!v.id)this.threads.pop();else Object.assign(t,prev);
+      fault('保存记录失败，任务未启动。',503);
+    }
+    job.start(input).catch(e=>job.finish(job.describe(e)));
+    return {id:t.id};
+  }
+  approve(id,approvalId,allow){
+    const j=this.active.get(id);
+    if(!j)fault('任务已结束。',409);j.approve(approvalId,allow);
+  }
+  stop(id){const j=this.active.get(id);if(!j)fault('任务已结束。',409);j.stop()}
+  revoke(owner){for(const j of this.active.values())if(j.owner===owner)j.stop()}
+  tick(){
+    if(this.failedSave)this.save();
+    if(this.bridge.ready&&now()-this.catalog.pageTime>30000)this.catalog.refresh().catch(()=>{});
+    for(const j of this.active.values())j.tick();
+  }
+  close(){for(const job of [...this.active.values()]){job.stopping=true;job.finish()}}
+  file(id){
+    for(const t of this.threads){
+      const f=t.files.find(x=>x.id===id);
+      if(!f||!this.visible(t))continue;
+      const read=this.spaces.file(t.rootId,f.rel);
+      if(read.size===f.size&&Math.abs(read.mtime-f.stamp)<1)return read;
+    }
+    fault('文件不存在或已更改。',404);
+  }
+}

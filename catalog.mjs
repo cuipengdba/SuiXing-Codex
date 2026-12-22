@@ -1,0 +1,135 @@
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {fault} from './jobs.mjs';
+
+function cleanUser(s) {
+  if (/^\s*(?:# AGENTS\.md instructions for |<(?:environment_context|system-reminder|permissions instructions|app-context|collaboration_mode|turn_aborted|subagent_notification|INSTRUCTIONS|user_shell_command|skills_instructions)\b)/i.test(s)) return '';
+  if (/^\s*<send_user_message_question_reply>/.test(s)) {
+    try {
+      const arr=JSON.parse(s.replace(/^\s*<send_user_message_question_reply>\s*|\s*<\/send_user_message_question_reply>\s*$/g,''));
+      return arr.filter(a=>typeof a?.question==='string'&&typeof a.answer==='string')
+        .map(a=>/密码|口令|密钥|验证码|银行卡|password|secret|token|api[-_ ]?key/i.test(a.question)
+          ? '〔敏感问答已隐藏〕' : a.question+'\n'+a.answer).join('\n');
+    }catch {return ''}
+  }
+  return s.trim();
+}
+export function visibleMessages(turns) {
+  const messages=[];
+  for (const t of [...turns].reverse()) {
+    for (const item of t.items||[]) {
+      let role,text;
+      if (item.type==='userMessage') {
+        role='user';
+        text=(item.content||[]).map(v=>v.type==='text'?cleanUser(v.text||''):['image','localImage'].includes(v.type)?'〔图片〕':'').filter(Boolean).join('\n');
+      } else if (item.type==='agentMessage' && (!item.phase || item.phase==='final_answer')) {
+        role='assistant';text=item.text;
+      } else continue;
+      if (text) messages.push({role,text:text.slice(0,120000),at:item.startedAtMs||1000*(t.startedAt||0)});
+    }
+  }
+  return messages;
+}
+// A turn which cannot be classified is never evidence that the desktop is idle.
+export const blockedTurn=t=>!t || !(
+  t.status==='completed'||t.status==='failed'||
+  (t.status==='interrupted'&&Number.isFinite(t.completedAt)&&t.completedAt>0)
+);
+const busyThread=status=>status!=null&&!['idle','notLoaded'].includes(status.type);
+const crop=s=>[...s.replace(/\s+/g,' ')].slice(0,68).join('');
+export class Catalog{
+  constructor(bridge,spaces) {
+    this.bridge=bridge;this.spaces=spaces;this.entries=new Map();this.models=[];this.pageTime=0;this.generation=0;
+    this.accountKey=bridge.accountKey;
+    bridge.on('connected',()=>{this.invalidate();this.models=[];this.refresh(true).catch(()=>{})});
+    bridge.on('offline',()=>{this.invalidate();this.models=[]});
+    bridge.on('request',m=>bridge.reject(m.id));
+  }
+  current(){return this.bridge.ready&&this.accountKey===this.bridge.accountKey}
+  invalidate(){
+    this.pageTime=0;this.generation++;this.pending=null;this.entries.clear();
+    if(this.accountKey!==this.bridge.accountKey)this.models=[];
+    this.accountKey=this.bridge.accountKey;
+  }
+  async refresh(force=false){
+    if(!this.bridge.ready)fault('电脑端 Codex 还未就绪。',503);
+    if(!this.current())this.invalidate();
+    const gen=this.generation;
+    if(this.pending){
+      if(!force)return this.pending;
+      // A send must observe a list sampled after the user's click.
+      await this.pending;
+      if(gen!==this.generation)fault('连接已变化，请刷新。',409);
+      if(this.pending)return this.pending;
+    }
+    if(!force&&Date.now()-this.pageTime<12500)return;
+    this.pending=this.load(gen).catch(e=>{if(e.httpStatus)throw e;fault('暂时无法读取 Codex 对话，稍后请刷新。',503)})
+      .finally(()=>{if(gen===this.generation)this.pending=null});
+    return this.pending;
+  }
+  async load(gen){
+    const account=this.bridge.accountKey;
+    if(!this.models.length||Date.now()-this.modelsAt>300000){
+      const models=[];
+      let cursor;
+      do{
+        const r=await this.bridge.call('model/list',{limit:100,includeHidden:false,cursor});
+        for(const f of r.data) if(!f.hidden && f.model)models.push({id:f.model,name:f.displayName||f.model,efforts:(f.supportedReasoningEfforts||[]).map(k=>k.reasoningEffort),defaultEffort:f.defaultReasoningEffort||'',isDefault:!!f.isDefault});
+        cursor=r.nextCursor;
+      }while(cursor&&models.length<500);
+      if(this.generation!==gen||!this.current())fault('账户或连接已变化，请刷新。',409);
+      this.models=models;this.modelsAt=Date.now();
+    }
+    const entries=new Map();
+    let cursor;
+    do{
+      const result=await this.bridge.call('thread/list',{limit:100,currentAccountOnly:true,archived:false,cursor});
+      for(const t of result.data){
+        if(t.ephemeral||!t.cwd||t.parentThreadId||!['cli','vscode','appServer'].includes(t.source))continue;
+        entries.set(t.id,{id:t.id,cwd:t.cwd,originator:t.originator,model:t.model||'',effort:t.reasoningEffort||'',
+          title:crop(t.name||cleanUser(t.preview||'')||'电脑对话'),updatedAt:1000*(t.recencyAt||t.updatedAt||t.createdAt||0),
+          busy:busyThread(t.status)});
+      }
+      cursor=result.nextCursor;
+    }while(cursor&&entries.size<5000&&this.generation===gen);
+    if(this.generation!==gen||!this.bridge.ready||account!==this.bridge.accountKey)fault('可访问的目录已更新，请刷新。',409);
+    this.entries=entries;this.pageTime=Date.now();
+  }
+  locate(remote,paths){
+    if(!this.current())return null;
+    const entry=this.entries.get(remote);if(!entry)return null;
+    if(paths&&!paths.has(entry.cwd))paths.set(entry.cwd,this.spaces.match(entry.cwd));
+    const loc=paths?paths.get(entry.cwd):this.spaces.match(entry.cwd);
+    if(!loc||!this.spaces.list().some(r=>r.id===loc.rootId&&r.desktop))return null;
+    return {id:'desk-'+remote,source:'desktop',workspace:entry.cwd,...loc,title:entry.title,updatedAt:entry.updatedAt,
+      model:entry.model,effort:entry.effort,desktopBusy:entry.busy,status:'idle'};
+  }
+  suggestions(){
+    if(!this.current())return [];
+    const known=new Set(this.spaces.list().map(r=>r.path.toLowerCase())),out=[];
+    for(const t of this.entries.values()){
+      const key=t.cwd.toLowerCase();
+      if(known.has(key)||t.originator==='suixing_codex'||!path.isAbsolute(t.cwd))continue;
+      known.add(key);out.push({path:t.cwd,name:path.basename(t.cwd)});
+    }
+    return out;
+  }
+  async page(remote,cursor,limit=12){
+    if(cursor!=null&&(typeof cursor!=='string'||cursor.length>2048))fault('对话页码无效。');
+    const gen=this.generation,account=this.bridge.accountKey;
+    if(!this.current()||!this.entries.has(remote))fault('对话不在当前账户的项目中。',409);
+    let r;
+    try {r=await this.bridge.call('thread/turns/list',{threadId:remote,sortDirection:'desc',limit,cursor:cursor||undefined})}
+    catch{fault('无法读取这段对话，请刷新后重试。',409)}
+    if(gen!==this.generation||!this.bridge.ready||account!==this.bridge.accountKey||!Array.isArray(r?.data))
+      fault('对话状态已变化，请刷新。',409);
+    const last=r.data[0];
+    // A previously incomplete answer can be updated under the same turn ID.
+    const headKey=last?createHash('sha256').update(JSON.stringify([
+      last.id,last.status,last.completedAt,visibleMessages([last])
+    ])).digest('hex'):null;
+    const lastId=typeof last?.id==='string'&&last.id?last.id:null;
+    return {messages:visibleMessages(r.data),olderCursor:r.nextCursor||null,
+      desktopBusy:!lastId||blockedTurn(last),lastId,headKey,updatedAt:1000*(last?.completedAt||last?.startedAt||0)};
+  }
+}

@@ -1,0 +1,199 @@
+import http from 'node:http';
+import path from 'node:path';
+import fs from 'node:fs';
+import {pipeline,Transform} from 'node:stream';
+import {timingSafeEqual} from 'node:crypto';
+import {cookie,maxAge,readCookie} from './pairing.mjs';
+import {fault} from './jobs.mjs';
+const base=import.meta.dirname;
+const pcCookie='sx_community_admin';
+const generation=new WeakMap();
+const uploadTimeout=5*60*1000;
+const downloadPaths=new Set(['/api/file','/api/download']);
+const allowed=new Map([
+  ['/voice.js','public-v2/voice.js'],
+  ['/','public-v2/index.html'],['/app.css','public-v2/app.css'],['/app.js','public-v2/app.js'],['/icon-180.png','public/icon-180.png'],
+  ['/icon-192.png','public/icon-192.png'],['/icon-512.png','public/icon-512.png'],['/favicon.ico','public/icon-180.png'],['/manifest.webmanifest','public/manifest.webmanifest']
+]);
+const adminPages=new Map([['/','admin-v2/index.html'],['/admin.js','admin-v2/admin.js'],['/admin.css','admin-v2/admin.css'],['/preview','public-v2/index.html']]);
+const mime={'.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json'};
+const blocked='请求未获授权。';
+function body(req){
+  return (async()=>{
+    if(req.headers['content-type']?.split(';')[0]!=='application/json')fault('格式无效。',415);
+    if(Number(req.headers['content-length'])>80000)fault('请求过长。',413);
+    let data='',size=0;req.setEncoding('utf8');
+    const timeout=setTimeout(()=>req.destroy(),20000);
+    try{
+      for await(const s of req.iterator({destroyOnReturn:false})){size+=Buffer.byteLength(s);if(size>80000)fault('请求过长。',413);data+=s}
+    }finally{clearTimeout(timeout)}
+    let v;try{v=JSON.parse(data)}catch{}
+    if(!v||typeof v!=='object'||Array.isArray(v))fault('无法识别请求。');return v;
+  })();
+}
+function serveFile(res,rel){
+  const data=fs.readFileSync(path.join(base,rel));
+  res.writeHead(200,{'Content-Type':mime[path.extname(rel)]});res.end(data);
+}
+function equal(a,b){
+  return typeof a==='string'&&a.length===b.length&&/^[A-Za-z0-9_-]+$/.test(a)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+}
+function download(res,file,authorized){
+  const name=encodeURIComponent(file.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16));
+  const stream=file.open();
+  res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+name,'Content-Length':file.size});
+  const guard=new Transform({transform(chunk,enc,done){
+    if(authorized())done(null,chunk);else done(new Error('设备授权已撤销。'));
+  }});
+  pipeline(stream,guard,res,err=>{if(err)res.destroy()});
+}
+export function listener(services,pc){
+  const {jobs,bridge,pairs,tunnel,secret,shutdown,spaces}=services;
+  // The admin and the mobile listeners share a revocation counter.
+  if(!generation.has(spaces))generation.set(spaces,{version:0,closing:false});
+  const access=generation.get(spaces);
+  const basic=()=>({ready:bridge.ready&&!jobs.failedSave,notice:jobs.failedSave?'电脑无法保存记录，正在重试。请检查磁盘空间。':bridge.notice,workspace:jobs.root,name:'我的 Windows 电脑'});
+  async function route(req,res){
+    const write=req.method==='POST';
+    const json=(obj={ok:true},code=200)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj))};
+    const origin=pc?'http://'+services.adminHost:tunnel.publicUrl;
+    if(!origin||req.headers.host!==new URL(origin).host||!req.url.startsWith('/')||req.url.startsWith('//'))fault('服务未开放。',403);
+    if(!pc&&req.headers['x-forwarded-proto']!=='https')fault('请使用 HTTPS。',403);
+    if(pc&&(req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']||req.headers.forwarded))fault(blocked,403);
+    const url=new URL(req.url,origin);if(url.origin!==origin)fault(blocked,403);
+    const key=url.pathname;
+    if(!write&&req.method!=='GET')fault('请求方式不支持。',405);
+    if(write&&(req.headers.origin!==origin||req.headers['x-panel']!=='1'))fault(blocked,403);
+    if(write||key.startsWith('/api/')||key.startsWith('/admin/')){
+      const site=req.headers['sec-fetch-site'];
+      if(site&&site!=='same-origin'&&site!=='none')fault(blocked,403);
+      if(req.headers.origin!==undefined&&req.headers.origin!==origin)fault(blocked,403);
+      if(downloadPaths.has(key)&&req.headers.referer){
+        if(!URL.canParse(req.headers.referer)||new URL(req.headers.referer).origin!==origin)fault(blocked,403);
+      }
+    }
+    if(pc&&!write&&key==='/_local/instance'&&services.instance)return json({instance:services.instance});
+    if(pc&&write&&key==='/unlock'){
+      const input=(await body(req)).key;
+      let issued='';
+      try{
+        const s=fs.lstatSync(services.ticket);
+        if(s.isFile()&&s.nlink===1&&s.size===64&&Date.now()-s.mtimeMs<60000)
+          issued=fs.readFileSync(services.ticket,'ascii');
+      }catch{}
+      if(!issued||!equal(input,issued))fault(blocked,403);
+      fs.unlinkSync(services.ticket);
+      res.setHeader('Set-Cookie',pcCookie+'='+secret+'; HttpOnly; SameSite=Strict; Path=/');return json();
+    }
+    if(pc&&!write&&key==='/unlock.js')return serveFile(res,'admin/unlock.js');
+    if(pc&&!equal(readCookie(req.headers,pcCookie),secret)){
+      if(!write&&(key==='/'||key==='/preview'||key==='/open'))return serveFile(res,'admin/unlock.html');
+      fault('请在电脑上用启动快捷方式打开。',401);
+    }
+    if(!write){
+      if(pc&&key==='/open')return serveFile(res,'admin/unlock.html');
+      if(pc&&adminPages.has(key))return serveFile(res,adminPages.get(key));
+      if(allowed.has(key))return serveFile(res,allowed.get(key));
+      if(req.headers['x-panel']!=='1'&&!downloadPaths.has(key))fault(blocked,403);
+    }
+    if(pc&&key.startsWith('/admin/')){
+      if(!write&&key==='/admin/status')return json({...basic(),network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...pairs.info(),...jobs.admin()});
+      if(!write)fault('无此功能。',404);
+      const v=await body(req);
+      switch(key){
+        case '/admin/code':await pairs.issue(tunnel.publicUrl);break;
+        case '/admin/cancel-code':pairs.challenge=null;break;
+        case '/admin/decision':pairs.decide(v.id,v.allow);break;
+        case '/admin/revoke':pairs.remove(v.id);break;
+        case '/admin/network':
+          if(typeof v.enabled!=='boolean')fault('参数无效。');
+          if(v.enabled)tunnel.start();else tunnel.stop();break;
+        case '/admin/root-add':
+        case '/admin/root-share':
+        case '/admin/root-remove': {
+          if(jobs.active.size||access.closing)fault('请等待任务结束后再修改工作区。',409);
+          let root;
+          if(key==='/admin/root-add')root=spaces.add(v.path,v.desktop);
+          else if(key==='/admin/root-share')root=spaces.share(v.id,v.desktop);
+          else spaces.remove(v.id);
+          access.version++;
+          jobs.invalidate();
+          return json({ok:true,root});
+        }
+        case '/admin/shutdown':
+          if(jobs.active.size||access.closing)fault('请等待任务结束后再关闭。',409);
+          access.closing=true;
+          setTimeout(shutdown,180);break;
+        default:fault('无此功能。',404);
+      }return json();
+    }
+    if(!key.startsWith('/api/'))fault('未找到页面。',404);
+    const d=pc?{id:'desktop',pending:false}:pairs.lookup(readCookie(req.headers,cookie));
+    if(key==='/api/session'&&!write){
+      if(!d||d.pending)return json({authenticated:false,pending:!!d?.pending,check:d?.check});
+      return json({authenticated:true,computer:pc,...basic()});
+    }
+    const setPhone=(v,age)=>res.setHeader('Set-Cookie',cookie+'='+v+'; Path=/; SameSite=Strict; Secure; HttpOnly; Max-Age='+age);
+    if(!pc&&write&&key==='/api/pair'){
+      const v=await body(req);
+      if(!tunnel.publicUrl||tunnel.publicUrl!==origin)fault('连接已关闭。',403);
+      if(d)return json(d.pending?{ok:true,pending:true,check:d.check}:{ok:true,authenticated:true});
+      const r=pairs.pair(v.code,req.headers['user-agent']||'');setPhone(r.value,maxAge);
+      return json({ok:true,pending:true,check:r.check});
+    }
+    if(write&&key==='/api/logout'){
+      if(!pc){if(d)pairs.remove(d.id);setPhone('',0)}
+      else res.setHeader('Set-Cookie',pcCookie+'=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+      return json();
+    }
+    if(!d||d.pending)fault('请先在电脑上完成配对。',401);
+    const version=access.version;
+    const authorized=()=>!access.closing&&version===access.version&&
+      (pc||tunnel.publicUrl===origin&&pairs.records.get(d.id)===d&&!d.pending&&d.expires>Date.now());
+    const check=()=>{if(!authorized())fault('授权已变化，请刷新后重试。',403)};
+    const finish=async promise=>{const result=await promise;check();return json(result)};
+    check();
+    const query=url.searchParams;
+    const rootId=query.get('rootId'),dir=query.get('dir')??'';
+    if(!write){
+      const id=query.get('id'),cursor=query.get('cursor');
+      switch(key){
+        case '/api/state':return json({...basic(),computer:pc,...jobs.state()});
+        case '/api/thread':return finish(jobs.get(id));
+        case '/api/desktop':return finish(jobs.desktop(cursor));
+        case '/api/earlier':return finish(jobs.earlier(id,cursor));
+        case '/api/browse':return json(spaces.browse(rootId,dir,Number(query.get('offset')??0)));
+        case '/api/file':return download(res,jobs.file(id),authorized);
+        case '/api/download':return download(res,spaces.file(rootId,query.get('path')),authorized);
+      }
+    }else{
+      if(key==='/api/upload'){
+        if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')fault('请用二进制格式上传文件。',415);
+        return finish(spaces.upload(req,rootId,dir,query.get('name'),authorized));
+      }
+      const v=await body(req);
+      check();
+      switch(key){
+        case '/api/open':return finish(jobs.open(v.id));
+        case '/api/send':return finish(jobs.send(v,d.id,authorized));
+        case '/api/approve':jobs.approve(v.id,v.approvalId,v.allow);return json();
+        case '/api/stop':jobs.stop(v.id);return json();
+      }
+    }fault('无此功能。',404);
+  }
+  const server=http.createServer({maxHeaderSize:16384,requestTimeout:uploadTimeout,headersTimeout:13000},(req,res)=>{
+    res.setHeader('Cache-Control','private, no-store, max-age=0');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'");
+    res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=()');
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    route(req,res).catch(e=>{
+      if(res.headersSent)return res.destroy();
+      req.resume();
+      if(!e.httpStatus)console.warn('Request failed:',e.code||e.name);
+      res.writeHead(e.httpStatus||500,{'Content-Type':'application/json; charset=utf-8'});
+      res.end(JSON.stringify({ok:false,error:e.httpStatus?e.message:'电脑暂时不能处理此请求。'}));
+    });
+  });
+  server.maxConnections=60;return server;
+}

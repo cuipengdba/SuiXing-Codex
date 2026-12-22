@@ -1,0 +1,16 @@
+{
+  "name": "suixing-codex",
+  "private": true,
+  "description": "随行Codex · A mobile companion for local Codex conversations",
+  "license": "Apache-2.0",
+  "type": "module",
+  "version": "0.1.0",
+  "repository": "github:cuipengdba/SuiXing-Codex",
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "setup-tunnel": "powershell.exe -NoProfile -File scripts/setup-tunnel.ps1",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=22.14.0" },
+  "dependencies": { "qrcode": "1.5.4" }
+}

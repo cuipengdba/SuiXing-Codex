@@ -1,0 +1,517 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {randomUUID} from 'node:crypto';
+import {setImmediate as settle} from 'node:timers/promises';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+import {Jobs} from '../jobs-v2.mjs';
+import {Workspaces} from '../workspaces.mjs';
+import {Bridge} from '../bridge.mjs';
+
+const status = expected => e => e.httpStatus === expected;
+const model = {model:'demo', supportedReasoningEfforts:[{reasoningEffort:'medium'}]};
+
+// Each task gets a separate in-memory RPC endpoint. The real begin() only
+// validates the simulated thread response and never connects to a process.
+class Worker extends EventEmitter {
+  constructor(root) {
+    super();
+    this.root = root;
+    this.calls = [];
+    this.replies = [];
+    this.turnId = randomUUID();
+  }
+  async connect() { this.onConnect?.(); this.ready = true; }
+  close() { this.ready = false; }
+  begin(...args) { return Bridge.prototype.begin.apply(this,args); }
+  respond(id,result) { this.replies.push({id,...result}); }
+  reject(id) { this.replies.push({id,rejected:true}); }
+  async interrupt(threadId,turnId) { return this.call('turn/interrupt',{threadId,turnId}); }
+  async call(method,params) {
+    this.calls.push({method,params});
+    if (['thread/start','thread/resume'].includes(method)) {
+      this.threadId = params.threadId || randomUUID();
+      return {
+        thread:{id:this.threadId,cwd:this.root}, cwd:this.root,
+        sandbox:{type:'workspaceWrite',networkAccess:false,writableRoots:[this.root]},
+        approvalPolicy:'untrusted', approvalsReviewer:'user', ...this.override
+      };
+    }
+    if (method === 'turn/start') return {turn:{id:this.turnId}};
+    if (['turn/steer','turn/interrupt'].includes(method)) return {};
+    throw Error('Unexpected worker method ' + method);
+  }
+  event(method,data) {
+    this.emit('event',{method,params:{threadId:this.threadId,turnId:this.turnId,...data}});
+  }
+  request(id,kind,data) {
+    const method = 'item/'+kind+'/requestApproval';
+    this.emit('request',{method,id,params:{threadId:this.threadId,turnId:this.turnId,...data}});
+  }
+  complete(status='completed') {
+    this.event('turn/completed',{turn:{id:this.turnId,status}});
+  }
+}
+
+async function fixture(t,{legacy,override,onConnect}={}) {
+  const temp = path.resolve(os.tmpdir());
+  const dir = fs.mkdtempSync(path.join(temp,'sx-jobs-v2-'));
+  let jobs;
+  t.after(() => {
+    jobs?.close();
+    const full = path.resolve(dir);
+    assert.equal(path.dirname(full),temp);
+    assert.match(path.basename(full),/^sx-jobs-v2-[a-zA-Z0-9]{6}$/);
+    fs.rmSync(full,{recursive:true,force:true,maxRetries:3});
+  });
+  const root = path.join(dir,'项目');
+  const store = path.join(dir,'store');
+  const storage = path.join(store,'threads-v2.json');
+  const old = path.join(store,'threads.json');
+  fs.mkdirSync(path.join(root,'章节'),{recursive:true});
+  const spaces = new Workspaces(root,store);
+  if (legacy) fs.writeFileSync(old,JSON.stringify(legacy));
+  const remote = randomUUID();
+  const thread = {id:remote,name:'电脑会话',cwd:root,source:'vscode',model:'demo',reasoningEffort:'medium'};
+  const head = {id:randomUUID(),status:'completed',startedAt:10,completedAt:12,
+    items:[{type:'agentMessage',phase:'final_answer',text:'电脑端历史正文'}]};
+  const bridge = new EventEmitter();
+  bridge.accountKey = 'a'.repeat(64);
+  bridge.ready = true;
+  bridge.call = async (method,params) => {
+    if (method === 'model/list') return {data:[model]};
+    if (method === 'thread/list') return {data:[thread]};
+    if (method === 'thread/turns/list' && params.threadId === remote) {
+      if (params.cursor === 'older') return {data:[{id:'old',items:[{type:'agentMessage',text:'更早的回答'}]}]};
+      return {data:[head],nextCursor:'older'};
+    }
+    throw Error('Unexpected catalog method ' + method);
+  };
+  const workers = [];
+  const create = folder => {
+    const worker = new Worker(folder);
+    worker.override = override;
+    worker.accountKey = bridge.accountKey;
+    worker.onConnect = () => onConnect?.(worker);
+    workers.push(worker);
+    return worker;
+  };
+  jobs = new Jobs(spaces,storage,bridge,create);
+  await jobs.catalog.refresh();
+  const id = 'desk-'+remote;
+  const open = async () => {
+    spaces.share('default',true);
+    assert.deepEqual(await jobs.open(id),{id});
+  };
+  return {jobs,workers,spaces,root,thread,head,remote,id,open,storage,old,bridge,create};
+}
+
+test('three jobs run independently, steer and interrupt only the selected task', async t => {
+  const {jobs,workers} = await fixture(t);
+  const ids = [];
+  for (const text of ['甲','乙','丙']) {
+    const result = await jobs.send({text,model:'demo',effort:'medium'}, text === '乙' ? 'tablet' : 'phone');
+    ids.push(result.id);
+  }
+  await settle();
+  assert.deepEqual(jobs.state().activeIds,ids);
+  assert.deepEqual(jobs.admin().tasks.map(x=>x.id),ids);
+  await assert.rejects(jobs.send({text:'排不下了'},'phone'),status(409));
+  assert.equal(workers.length,3);
+  const [one,two,three] = workers;
+  assert.equal(one.calls[1].params.model,'demo');
+  assert.equal(one.calls[1].params.effort,'medium');
+  assert.deepEqual(await jobs.send({id:ids[1],text:'补充'},'tablet'),{id:ids[1]});
+  assert.deepEqual(two.calls.at(-1),{method:'turn/steer',params:{
+    threadId:two.threadId,expectedTurnId:two.turnId,input:[{type:'text',text:'补充',text_elements:[]}]
+  }});
+  assert.deepEqual((await jobs.get(ids[1])).messages.map(m=>m.text),['乙','补充']);
+  jobs.stop(ids[0]);
+  assert.deepEqual(one.calls.at(-1),{method:'turn/interrupt',params:{threadId:one.threadId,turnId:one.turnId}});
+  one.complete('interrupted');
+  assert.deepEqual(jobs.state().activeIds,ids.slice(1));
+  assert.equal((await jobs.get(ids[0])).status,'idle');
+  jobs.revoke('phone');
+  assert.equal(three.calls.at(-1).method,'turn/interrupt');
+  assert.equal(two.calls.at(-1).method,'turn/steer');
+  three.complete('interrupted');
+  two.complete();
+  assert.deepEqual(jobs.state().activeIds,[]);
+  assert.throws(()=>jobs.stop(ids[1]),status(409));
+});
+
+test('queued approvals bind to one task and reject unmatched, stale or incomplete operations', async t => {
+  const {jobs,workers} = await fixture(t);
+  const {id} = await jobs.send({text:'请处理'},'phone');
+  await settle();
+  const [worker] = workers;
+  worker.request(1,'commandExecution',{command:'Get-Date',turnId:'wrong'});
+  worker.request(2,'fileChange',{itemId:'unknown'});
+  worker.request(3,'commandExecution',{command:'x'.repeat(12001)});
+  worker.request(4,'permissions',{});
+  assert.deepEqual(worker.replies,[
+    {id:1,decision:'decline'},{id:2,decision:'decline'},{id:3,decision:'decline'},
+    {id:4,permissions:{},scope:'turn'}
+  ]);
+  worker.request(5,'commandExecution',{command:'Get-Date'});
+  worker.event('item/started',{item:{id:'change',type:'fileChange',changes:[{path:'结果.md'}]}});
+  worker.request(6,'fileChange',{itemId:'change'});
+  const first = await jobs.get(id);
+  assert.equal(first.status,'approval');
+  assert.match(first.approval.detail,/Get-Date/);
+  assert.throws(()=>jobs.approve('wrong',first.approval.id,true),status(409));
+  assert.throws(()=>jobs.approve(id,first.approval.id,'yes'),status(409));
+  await assert.rejects(jobs.send({id,text:'此时不可追加'},'phone'),status(409));
+  jobs.approve(id,first.approval.id,true);
+  assert.throws(()=>jobs.approve(id,first.approval.id,true),status(409));
+  const second = await jobs.get(id);
+  assert.equal(second.status,'approval');
+  assert.match(second.approval.detail,/结果\.md/);
+  jobs.approve(id,second.approval.id,false);
+  assert.equal((await jobs.get(id)).status,'running');
+  worker.request(7,'commandExecution',{command:'Get-Date'});
+  jobs.stop(id);
+  assert.deepEqual(worker.replies.slice(-3),[
+    {id:5,decision:'accept'},{id:6,decision:'decline'},{id:7,decision:'cancel'}
+  ]);
+  worker.complete('interrupted');
+});
+
+test('a desktop conversation resumes its original remote ID, including after an earlier mobile turn', async t => {
+  const {jobs,id,open,workers,remote,head,storage} = await fixture(t);
+  await open();
+  const detail = await jobs.get(id);
+  assert.equal(detail.messages[0].text,'电脑端历史正文');
+  assert.equal((await jobs.earlier(id,detail.olderCursor)).messages[0].text,'更早的回答');
+  assert.equal(fs.readFileSync(storage,'utf8').includes('电脑端历史正文'),false);
+  assert.deepEqual(await jobs.send({id,text:'继续',model:'demo',effort:'medium'},'phone'),{id});
+  await settle();
+  const [worker] = workers;
+  assert.equal(worker.calls[0].method,'thread/resume');
+  assert.equal(worker.calls[0].params.threadId,remote);
+  assert.equal(worker.calls[1].params.threadId,remote);
+  worker.event('item/agentMessage/delta',{itemId:'reply',delta:'不属于这轮',turnId:'wrong'});
+  worker.event('item/agentMessage/delta',{itemId:'reply',delta:'开头'});
+  worker.event('item/completed',{item:{id:'reply',type:'agentMessage',text:'手机续聊正文'}});
+  worker.complete();
+  const done = await jobs.get(id);
+  assert.deepEqual(done.messages.map(m=>m.text),['电脑端历史正文','继续','手机续聊正文']);
+  assert.equal(fs.readFileSync(storage,'utf8').includes('手机续聊正文'),false);
+  head.id = worker.turnId;
+  await jobs.send({id,text:'再继续'},'phone');
+  await settle();
+  assert.equal(workers[1].calls[0].method,'thread/resume');
+  assert.equal(workers[1].calls[0].params.threadId,remote);
+  assert.equal(jobs.state().threads.length,1);
+  workers[1].complete();
+});
+
+test('changed, active or incompletely interrupted desktop heads block sending before launch', async t => {
+  const {jobs,open,thread,head,id,workers} = await fixture(t);
+  await open();
+  head.id = randomUUID();
+  const send = () => jobs.send({id,text:'继续'},'phone');
+  await assert.rejects(send(),e => status(409)(e) && /新消息/.test(e.message));
+  for (const state of ['inProgress','interrupted']) {
+    head.status = state;
+    head.completedAt = null;
+    await assert.rejects(send(),status(409));
+  }
+  head.status = 'completed';
+  head.completedAt = 15;
+  thread.status = {type:'active'};
+  await assert.rejects(send(),status(409));
+  assert.equal(workers.length,0);
+});
+
+test('a second head check prevents sending if the desktop advances while connecting', async t => {
+  const {jobs,open,id,head,workers} = await fixture(t,{onConnect:()=>{ head.id = randomUUID(); }});
+  await open();
+  await jobs.send({id,text:'续聊'},'phone');
+  await settle();
+  assert.equal(workers.length,1);
+  assert.deepEqual(workers[0].calls,[]);
+  assert.equal((await jobs.get(id)).status,'error');
+  assert.deepEqual(jobs.state().activeIds,[]);
+});
+
+test('desktop opt-in and subsequent revocation govern existing and paged messages', async t => {
+  const {jobs,spaces,id,open,workers} = await fixture(t);
+  assert.deepEqual((await jobs.desktop()).threads,[]);
+  await assert.rejects(jobs.open(id),status(403));
+  await open();
+  assert.equal((await jobs.desktop()).threads[0].id,id);
+  spaces.share('default',false);
+  jobs.invalidate();
+  assert.deepEqual(jobs.state().threads,[]);
+  await assert.rejects(jobs.get(id),status(404));
+  await assert.rejects(jobs.earlier(id,'older'),status(404));
+  await assert.rejects(jobs.send({id,text:'继续'},'phone'),status(404));
+  await assert.rejects(jobs.open(id),status(403));
+  assert.equal(workers.length,0);
+});
+
+test('model, owner and attachment checks run before starting a worker', async t => {
+  const {jobs,root,workers} = await fixture(t);
+  fs.writeFileSync(path.join(root,'其他.md'),'外部文件');
+  fs.writeFileSync(path.join(root,'章节','正文.md'),'可用文件');
+  const send = (extra,authorized) => jobs.send({text:'检查',dir:'章节',...extra},'phone',authorized);
+  await assert.rejects(send({model:'missing'}),status(400));
+  await assert.rejects(send({model:'demo',effort:'unsupported'}),status(400));
+  await assert.rejects(send({},()=>false),status(401));
+  await assert.rejects(send({attachments:['其他.md']}),status(400));
+  await assert.rejects(send({attachments:['../其他.md']}),status(403));
+  assert.equal(workers.length,0);
+  const {id} = await send({attachments:['章节/正文.md','章节/正文.md']});
+  await settle();
+  const [worker] = workers;
+  assert.equal(worker.root,path.join(root,'章节'));
+  assert.equal(worker.calls[1].params.input[0].text.match(/正文\.md/g).length,1);
+  await assert.rejects(send({id},()=>false),status(401));
+  assert.equal(worker.calls.length,2);
+  worker.complete();
+});
+
+test('a session with broader permissions never reaches turn/start', async t => {
+  const {jobs,workers} = await fixture(t,{override:{sandbox:{type:'workspaceWrite',networkAccess:true}}});
+  const {id} = await jobs.send({text:'工作区测试'},'phone');
+  await settle();
+  assert.deepEqual(workers[0].calls.map(c=>c.method),['thread/start']);
+  assert.equal((await jobs.get(id)).status,'error');
+  assert.deepEqual(jobs.state().activeIds,[]);
+});
+
+test('only eligible changed files become downloads, stale file IDs stop working', async t => {
+  const {jobs,root,workers} = await fixture(t);
+  const {id} = await jobs.send({text:'生成文件'},'phone');
+  await settle();
+  const [worker] = workers;
+  const output = path.join(root,'结果.md');
+  fs.writeFileSync(output,'abc');
+  fs.writeFileSync(path.join(root,'其他.exe'),'ignored');
+  const changes = ['结果.md','其他.exe','不存在.md'].map(file=>({path:file}));
+  worker.event('item/completed',{item:{type:'fileChange',id:'change',changes}});
+  worker.complete();
+  const {files} = await jobs.get(id);
+  assert.equal(files.length,1);
+  assert.deepEqual(files[0],{id:files[0].id,name:'结果.md',size:3});
+  assert.equal(jobs.file(files[0].id).full,output);
+  fs.writeFileSync(output,'changed');
+  assert.throws(()=>jobs.file(files[0].id),status(404));
+});
+
+test('the community build does not import an unrelated legacy cache', async t => {
+  const legacy = ['running','approval','idle'].map((state,i)=>({
+    id:randomUUID(),title:'旧对话'+i,status:state,updatedAt:i+1,
+    messages:[{role:'user',text:'旧消息',at:1}]
+  }));
+  const {jobs,storage,old,workers} = await fixture(t,{legacy});
+  assert.deepEqual(JSON.parse(fs.readFileSync(old,'utf8')),legacy);
+  assert.equal(fs.existsSync(storage),false);
+  assert.deepEqual(jobs.state().threads,[]);
+  assert.equal(workers.length,0);
+});
+
+test('an unseen desktop reply requires explicit refresh, then resumes the original ID', async t => {
+  const {jobs,id,open,head,remote,workers} = await fixture(t);
+  await open();
+  const previous = await jobs.get(id);
+  const send = revision => jobs.send({id,text:'接着做',revision},'phone');
+  head.id = randomUUID();
+  head.items[0].text = '电脑刚完成的新回答';
+  await assert.rejects(send(previous.revision),status(409));
+  await assert.rejects(send(previous.revision),status(409));
+  const fresh = await jobs.get(id);
+  assert.notEqual(fresh.revision,previous.revision);
+  assert.equal(fresh.messages.at(-1).text,'电脑刚完成的新回答');
+  await assert.rejects(send(previous.revision),status(409));
+  assert.equal(workers.length,0);
+  await send(fresh.revision);
+  await settle();
+  assert.deepEqual(workers[0].calls.map(c=>[c.method,c.params.threadId]),
+    [['thread/resume',remote],['turn/start',remote]]);
+  await assert.rejects(send(fresh.revision),status(409));
+  assert.equal(workers[0].calls.length,2);
+  workers[0].complete();
+});
+
+test('same-turn edits and unknown desktop activity are detected before sending', async t => {
+  const {jobs,id,open,thread,head,workers} = await fixture(t);
+  await open();
+  const old = await jobs.get(id);
+  head.items[0].text = '追加的回答';
+  await assert.rejects(jobs.send({id,text:'继续',revision:old.revision},'phone'),status(409));
+  for (const statusType of ['active','systemError','futureStatus']) {
+    thread.status={type:statusType};
+    await open();
+    const detail=await jobs.get(id);
+    assert.equal(detail.desktopBusy,true);
+    await assert.rejects(jobs.send({id,text:'继续',revision:detail.revision},'phone'),status(409));
+  }
+  thread.status={type:'notLoaded'};
+  head.status='inProgress';
+  await open();
+  assert.equal((await jobs.get(id)).desktopBusy,true);
+  head.status='completed';
+  await open();
+  assert.equal((await jobs.get(id)).desktopBusy,false);
+  assert.equal(workers.length,0);
+});
+
+test('an update during thread/resume prevents turn/start and cannot take over another turn', async t => {
+  const {jobs,open,id,workers,head}=await fixture(t,{onConnect(worker){
+    const original=worker.call.bind(worker);
+    worker.call=async (method,params)=>{
+      const response=await original(method,params);
+      if(method==='thread/resume'){
+        worker.event('turn/started',{turnId:'foreign'});
+        worker.event('item/agentMessage/delta',{turnId:'foreign',itemId:'bad',delta:'unrelated'});
+        worker.request(51,'commandExecution',{command:'Get-Date',turnId:'foreign'});
+        head.id=randomUUID();
+      }
+      return response;
+    };
+  }});
+  await open();
+  await jobs.send({id,text:'继续'},'phone');
+  await settle();
+  assert.deepEqual(workers[0].calls.map(c=>c.method),['thread/resume']);
+  assert.deepEqual(workers[0].replies,[{id:51,decision:'decline'}]);
+  const detail=await jobs.get(id);
+  assert.equal(detail.status,'error');
+  assert.equal(detail.messages.some(m=>m.text==='unrelated'),false);
+});
+
+test('early turn notifications are reconciled only with the owned turn/start reply', async t => {
+  const {jobs,workers}=await fixture(t,{onConnect(worker){
+    const original=worker.call.bind(worker);
+    worker.call=async(method,params)=>{
+      const response=await original(method,params);
+      if(method==='turn/start'){
+        worker.event('turn/completed',{turnId:'unrelated',turn:{id:'unrelated',status:'completed'}});
+        worker.event('item/agentMessage/delta',{itemId:'reply',delta:'很快的答复'});
+      }
+      return response;
+    };
+  }});
+  const {id}=await jobs.send({text:'提问'},'phone');
+  await settle();
+  assert.equal((await jobs.get(id)).messages.at(-1).text,'很快的答复');
+  assert.equal(jobs.active.get(id).turn,workers[0].turnId);
+  workers[0].complete();
+});
+
+test('reconnect refetches a recently viewed desktop turn and rejects a previous session revision', async t => {
+  const {jobs,id,open,bridge,head,workers}=await fixture(t);
+  await open();
+  const previous=await jobs.get(id);
+  bridge.ready=false;
+  bridge.emit('offline');
+  assert.deepEqual(jobs.state().threads,[]);
+  await assert.rejects(jobs.get(id),status(503));
+  head.id=randomUUID();
+  head.items[0].text='重连后可见';
+  bridge.ready=true;
+  bridge.emit('connected');
+  const detail=await jobs.get(id);
+  assert.equal(detail.messages.at(-1).text,'重连后可见');
+  assert.notEqual(detail.revision,previous.revision);
+  await assert.rejects(jobs.send({id,text:'继续',revision:previous.revision},'phone'),status(409));
+  assert.equal(workers.length,0);
+});
+
+test('restart validates indexed phone messages against the current account before disclosing them', async t => {
+  const {storage,spaces,bridge,create,remote,root,workers}=await fixture(t);
+  const id=randomUUID();
+  const record={id,remote,source:'phone',accountKey:bridge.accountKey,status:'approval',
+    workspace:root,rootId:'default',dir:'',updatedAt:1,title:'本人项目',messages:[{role:'user',text:'过期的历史'}]};
+  fs.writeFileSync(storage,JSON.stringify([record]));
+  const restarted=new Jobs(spaces,storage,bridge,create);
+  assert.deepEqual(restarted.state().threads,[]);
+  const detail=await restarted.get(id);
+  assert.equal(detail.status,'error');
+  assert.equal(detail.messages[0].text,'电脑端历史正文');
+  assert.match(detail.messages.at(-1).text,/中断/);
+  assert.equal(JSON.stringify(detail).includes(bridge.accountKey),false);
+  assert.equal(JSON.stringify(detail).includes('过期的历史'),false);
+  restarted.save();
+  assert.equal(fs.readFileSync(storage,'utf8').includes('电脑端历史正文'),false);
+  bridge.ready=false;bridge.emit('offline');
+  bridge.accountKey='b'.repeat(64);
+  bridge.ready=true;bridge.emit('connected');
+  await assert.rejects(restarted.get(id),status(404));
+  assert.deepEqual(restarted.state().threads,[]);
+  await assert.rejects(restarted.send({id,text:'继续'},'phone'),status(404));
+  assert.equal(workers.length,0);
+});
+
+test('a task worker signed into a different account is rejected before resume', async t => {
+  const {jobs,open,id,workers}=await fixture(t,{onConnect(worker){worker.accountKey='b'.repeat(64)}});
+  await open();
+  await jobs.send({id,text:'续聊'},'phone');
+  await settle();
+  assert.equal(workers[0].calls.length,0);
+  const detail=await jobs.get(id);
+  assert.equal(detail.status,'error');
+  assert.match(detail.messages.at(-1).text,/账户/);
+});
+
+test('a persisted completion does not roll back when the desktop log is still catching up', async t => {
+  const {jobs,open,id,workers,head,storage,spaces,bridge,create}=await fixture(t);
+  await open();
+  await jobs.send({id,text:'手机续聊'},'phone');
+  await settle();
+  workers[0].complete();
+  const restarted=new Jobs(spaces,storage,bridge,create);
+  await assert.rejects(restarted.get(id),status(503));
+  await assert.rejects(restarted.send({id,text:'不要重复'},'phone'),status(409));
+  head.id=workers[0].turnId;
+  head.items[0].text='同步完成';
+  assert.equal((await restarted.get(id)).messages.at(-1).text,'同步完成');
+  assert.equal(workers.length,1);
+});
+
+test('two concurrent continuations cannot start two workers for one original ID', async t => {
+  const {jobs,id,open,workers}=await fixture(t);
+  await open();
+  const {revision}=await jobs.get(id);
+  const send=()=>jobs.send({id,text:'继续',revision},'phone');
+  const results=await Promise.allSettled([send(),send()]);
+  await settle();
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.httpStatus,409);
+  assert.equal(workers.length,1);
+  assert.equal(workers[0].calls.filter(c=>c.method==='turn/start').length,1);
+  workers[0].complete();
+});
+
+test('a disconnected worker is not retried automatically, the persisted reply can be read', async t => {
+  const {jobs,id,open,workers,head}=await fixture(t);
+  await open();
+  await jobs.send({id,text:'继续'},'phone');
+  await settle();
+  head.id=workers[0].turnId;
+  head.items[0].text='已在电脑保存';
+  workers[0].emit('offline');
+  const detail=await jobs.get(id);
+  assert.equal(detail.messages[0].text,'已在电脑保存');
+  assert.equal(detail.messages.at(-1).role,'error');
+  assert.equal(jobs.active.size,0);
+  assert.equal(workers.length,1);
+});
+
+test('reopening a moved project clears old file handles and invalidates drafts', async t => {
+  const {jobs,open,id,root,thread}=await fixture(t);
+  await open();
+  const before=await jobs.get(id);
+  jobs.find(id).files.push({id:'old',name:'旧项目.txt',rel:'旧项目.txt'});
+  thread.cwd=path.join(root,'章节');
+  await open();
+  const after=await jobs.get(id);
+  assert.equal(after.dir,'章节');
+  assert.deepEqual(after.files,[]);
+  assert.notEqual(after.revision,before.revision);
+  await assert.rejects(jobs.send({id,text:'继续',revision:before.revision},'phone'),status(409));
+});

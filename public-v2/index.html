@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="随行Codex">
+  <meta name="theme-color" content="#ffffff">
+  <title>随行Codex</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/voice.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="m11 4-6 5H2v6h3l6 5ZM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
+    <symbol id="pauseVoice" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+    <symbol id="playVoice" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></symbol>
+    <symbol id="endVoice" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+    <symbol id="plane" viewBox="0 0 48 48">
+      <path fill="#133f43" d="M3.5 19.7 42 4.3c1.6-.7 3.1.9 2.5 2.6L30 44.1c-.6 1.6-2.9 1.7-3.6.2l-7.6-15.4L3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
+      <path fill="#31c9aa" d="M42 4.3c.9-.4 1.9 0 2.3.8L18.8 28.9 3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
+      <path fill="#0d9387" d="m18.8 28.9 4-3.8 6.7 2.8-2.9 16.7Z"/>
+      <path fill="#fff" d="m15.2 27.6 20.7-15.2-16 18.6-1.1-2.1Z"/>
+    </symbol>
+    <symbol id="bars" viewBox="0 0 24 24"><path d="M3 6h18M3 12h14M3 18h10"/></symbol>
+    <symbol id="edit" viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M19 2l3 3L12 15l-4 1 1-4Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+    <symbol id="exit" viewBox="0 0 24 24"><path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6m5 4 5 5-5 5M9 12h12"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="pc" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-4v4"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3c0 1 1 2 2 2h12c1 0 2-1 2-2v-3"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6c0-1 1-2 2-2h5l3 3h8c1 0 2 1 2 2v9c0 1-1 2-2 2H4c-1 0-2-1-2-2ZM2 10h20"/></symbol>
+    <symbol id="document" viewBox="0 0 24 24"><path d="M5 5c0-2 1-3 3-3h6l5 5v12c0 2-1 3-3 3H8c-2 0-3-1-3-3ZM14 2v6h5M9 12h6m-6 4h4"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 2.8v3.5"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a3 3 0 0 0-3-2H6a3 3 0 0 0-3 3v6a3 3 0 0 0 2 3"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+    <symbol id="mobile" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M5 6h2l2-3h6l2 3h2a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h9m6 0h3M3 17h3m6 0h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M4 9a8.5 8.5 0 0 1 16-1M4 16a8.5 8.5 0 0 0 16-1"/></symbol>
+  </svg>
+
+  <main id="login">
+    <form id="pairForm" autocomplete="off">
+      <div class="brand"><svg><use href="#plane"/></svg>随行Codex</div>
+      <svg class="art" viewBox="0 0 308 133" aria-hidden="true">
+        <defs>
+          <linearGradient id="mist" x2="0" y2="1">
+            <stop stop-color="#dcf6ef"/><stop offset="1" stop-color="#f6fcfa"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#mist)" d="M4 117C37 109 40 58 83 66s62 23 94 3 41-47 69-42 25 72 59 90Z"/>
+        <g fill="none" stroke="#245255" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.4">
+          <rect x="197" y="44" width="85" height="59" rx="6" fill="#fff"/>
+          <path d="M197 90h85m-50 13-3 13m18-13 3 13m-26 0h31"/>
+          <path stroke="#0b927f" d="m228 61 6 6-6 6m11 0h10"/>
+          <g transform="rotate(-9 61 79)">
+            <rect x="39" y="40" width="44" height="76" rx="8" fill="#fff"/>
+            <path d="M58 46h6m-10 64h14"/>
+            <rect fill="#3dccad" stroke="none" x="46" y="59" width="23" height="11" rx="5"/>
+            <rect fill="#d5eae7" stroke="none" x="53" y="75" width="23" height="11" rx="5"/>
+            <rect fill="#d5eae7" stroke="none" x="53" y="89" width="15" height="6" rx="3"/>
+          </g>
+          <path d="M88 83c23 13 60-6 49-20-13-17-44 42 14 28 25-6 4-70 64-69" stroke="#21a68f" stroke-dasharray="2 6" stroke-width="2"/>
+          <path d="M27 118h71m83 0h108" stroke="#a7d9ce"/>
+        </g>
+        <use href="#plane" x="151" y="21" width="37" height="37" transform="rotate(-12 170 40)"/>
+      </svg>
+      <div id="waiting" hidden>
+        <h1>在电脑上允许连接</h1>
+        <p>请确认电脑上显示的是相同的四位数字。<br>核对无误后，在电脑上点「允许」。</p>
+        <strong id="digits"></strong>
+        <div id="waitState" role="status">等待电脑确认…</div>
+        <button type="button" id="cancelPair">取消配对</button>
+      </div>
+      <div id="pairEntry">
+      <h1>连接你的电脑</h1>
+      <p>在电脑上打开配对页面，用相机扫码连接，<br>或在下方输入一次性配对码。</p>
+      <label for="code">配对码</label>
+      <input id="code" type="text" inputmode="numeric" enterkeyhint="go" autocomplete="one-time-code" required maxlength="25" placeholder="12 位数字" autocorrect="off" spellcheck="false">
+      <button class="primary" type="submit" id="pair" disabled>正在检查连接…</button>
+      </div>
+      <div id="pairError" role="alert"></div>
+      <small><svg class="icon"><use href="#lock"/></svg>无需输入 Apple 或 ChatGPT 密码</small>
+      <div id="install">想从主屏幕打开？先在 Safari 点「分享」→「添加到主屏幕」，再打开图标输入配对码。</div>
+    </form>
+  </main>
+
+  <main id="chat" hidden>
+    <header>
+      <button class="iconBtn" id="history" aria-label="查看对话" aria-controls="drawer"><svg class="icon"><use href="#bars"/></svg></button>
+      <div class="middle"><strong id="title">随行Codex</strong><span id="connection" role="status">连接中</span></div>
+      <button class="iconBtn" id="new" aria-label="新对话"><svg class="icon"><use href="#edit"/></svg></button>
+    </header>
+    <div id="notice" hidden></div>
+    <div id="scroll">
+      <section id="welcome">
+        <svg class="logo"><use href="#plane"/></svg>
+        <h1>想让电脑做什么？</h1>
+        <p id="workspace"></p>
+        <div class="prompts">
+          <button id="resume"><svg class="icon"><use href="#pc"/></svg>继续电脑上的对话<svg class="icon next"><use href="#chevron"/></svg></button>
+          <button data-prompt="请列出工作目录里的文件和文件夹，按类型归类，先不要改动文件。"><svg class="icon"><use href="#folder"/></svg>看看工作目录里有哪些文件<svg class="icon diagonal"><use href="#arrow"/></svg></button>
+          <button data-prompt="请把工作目录里的文档整理成一份清单，列出文件名、用途和修改日期。"><svg class="icon"><use href="#document"/></svg>整理一份文档清单<svg class="icon diagonal"><use href="#arrow"/></svg></button>
+        </div>
+      </section>
+      <section id="timeline" hidden>
+        <button id="earlier" class="more" hidden>查看更早的消息</button>
+        <div id="loading" class="empty" role="status">正在加载对话…</div>
+        <div id="older"></div>
+        <div id="messages"></div>
+        <div id="files"></div>
+        <div id="working" hidden><i></i><i></i><i></i>正在处理</div>
+        <section id="approval" hidden>
+          <small>等待你的确认</small>
+          <h2 id="approvalTitle"></h2><pre id="detail"></pre>
+          <div class="actions"><button id="deny">拒绝</button><button class="primary" id="allow">允许这一次</button></div>
+        </section>
+      </section>
+    </div>
+    <footer>
+      <button id="bottom" class="iconBtn" hidden aria-label="回到最新消息"><svg class="icon"><use href="#arrow"/></svg></button>
+      <button id="returnTask" hidden></button>
+      <div id="handoff" hidden><span id="desktopHint"></span><button id="reload">刷新</button></div>
+      <div id="reader" class="voiceBar" hidden>
+        <svg class="icon"><use href="#speaker"/></svg>
+        <span id="readPosition"></span>
+        <select id="readRate" aria-label="朗读语速，从下一句生效">
+          <option value="0.8">0.8×</option><option value="1" selected>1×</option>
+          <option value="1.2">1.2×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+        </select>
+        <button id="toggleReader" class="iconBtn" aria-label="暂停朗读"><svg class="icon"><use href="#pauseVoice"/></svg></button>
+        <button id="stopReader" class="iconBtn" aria-label="停止朗读"><svg class="icon"><use href="#endVoice"/></svg></button>
+      </div>
+      <form id="compose">
+        <div id="attachments" hidden></div>
+        <div id="dictation" hidden>
+          <div id="speechPreview"></div>
+          <div class="voiceBar">
+            <span id="micState" role="status"></span>
+            <button type="button" id="cancelMic">取消</button>
+            <button type="button" id="finishMic">结束听写</button>
+          </div>
+        </div>
+        <div class="entryLine">
+          <div id="grow"><textarea id="prompt" rows="1" aria-label="任务内容" placeholder="给电脑发消息…" enterkeyhint="enter"></textarea></div>
+          <button type="button" id="dictate" class="iconBtn" aria-label="语音输入" title="语音输入" hidden><svg class="icon"><use href="#mic"/></svg></button>
+        </div>
+        <div class="tools">
+          <button type="button" class="iconBtn" id="add" aria-label="添加附件" aria-controls="picker"><svg class="icon"><use href="#plus"/></svg></button>
+          <button type="button" id="project" aria-label="电脑工作目录和文件" aria-controls="browser"><svg class="icon"><use href="#folder"/></svg><span id="projectName"></span></button>
+          <button type="button" id="settings" aria-label="模型与推理强度" aria-controls="models"><span id="modelName">自动</span><svg class="icon"><use href="#chevron"/></svg></button>
+          <button type="button" id="stop" aria-label="停止任务" hidden><span></span></button>
+          <button type="submit" id="send" aria-label="发送" disabled><svg class="icon"><use href="#arrow"/></svg></button>
+        </div>
+      </form>
+    </footer>
+  </main>
+  <dialog id="voiceHelp" class="sheet" aria-labelledby="voiceTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><svg class="icon"><use href="#mic"/></svg><h2 id="voiceTitle">中文语音输入</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p id="micReason"></p>
+      <p class="tip">也可以点输入框，再点 iPhone 键盘上的麦克风。找不到时，请到「设置 → 通用 → 键盘」开启「启用听写」。</p>
+      <button class="primary" id="acceptMic">同意并开始听写</button>
+    </div>
+  </dialog>
+  <dialog id="drawer" aria-label="对话列表">
+    <div class="drawerBody">
+      <div class="brand"><svg><use href="#plane"/></svg>随行Codex<button class="iconBtn" id="close" aria-label="关闭" data-dismiss autofocus><svg class="icon"><use href="#cross"/></svg></button></div>
+      <button id="start"><svg class="icon"><use href="#edit"/></svg>新对话</button>
+      <div class="tabs">
+        <button id="recent">最近对话</button>
+        <button id="desktop">电脑对话</button>
+      </div>
+      <div class="search"><svg class="icon"><use href="#search"/></svg><input id="query" type="search" placeholder="搜索对话或目录" autocomplete="off" aria-label="搜索对话或目录"><button class="iconBtn" id="refreshList" aria-label="刷新对话"><svg class="icon"><use href="#refresh"/></svg></button></div>
+      <nav id="threadPane" aria-label="历史对话">
+        <div id="threadInfo" role="status" hidden></div>
+        <div id="threads"></div>
+        <button id="moreThreads" class="more" hidden>加载更多对话</button>
+      </nav>
+      <div class="device"><svg class="icon"><use href="#pc"/></svg><div><strong id="host"></strong><p id="folderPath"></p></div></div>
+      <button id="logout"><svg class="icon"><use href="#exit"/></svg>退出登录</button>
+    </div>
+  </dialog>
+  <dialog id="models" class="sheet" aria-labelledby="modelTitle">
+    <form id="preferences" class="sheetBody">
+      <div class="sheetTitle"><svg class="icon"><use href="#tune"/></svg><h2 id="modelTitle">模型与推理强度</h2><button type="button" class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <label for="model">模型</label><select id="model"></select>
+      <label for="effort">推理强度</label><select id="effort"></select>
+      <p class="tip" id="modelHint"></p>
+      <button class="primary" type="submit">应用到当前对话</button>
+    </form>
+  </dialog>
+  <dialog id="picker" class="sheet" aria-label="添加附件">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2>添加附件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <button id="upload"><svg class="icon"><use href="#mobile"/></svg>选择照片或文件</button>
+      <button id="cameraBtn"><svg class="icon"><use href="#camera"/></svg>拍照</button>
+      <button id="browse"><svg class="icon"><use href="#pc"/></svg>浏览电脑文件</button>
+      <p class="tip">每次最多 8 个附件，单个上传文件不超过 50 MB。选择后即上传到电脑，移除附件会保留电脑上的文件。</p>
+      <input hidden type="file" multiple id="uploadInput">
+      <input hidden type="file" accept="image/*" capture="environment" id="cameraInput">
+    </div>
+  </dialog>
+  <dialog id="browser" class="sheet" aria-label="电脑文件">
+    <div class="sheetBody">
+      <div class="sheetTitle"><svg class="icon"><use href="#folder"/></svg><h2>电脑文件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <select id="root" aria-label="选择电脑工作区"></select>
+      <div id="location"><button id="up" class="iconBtn" aria-label="上一级"><svg class="icon"><use href="#arrow"/></svg></button><span id="path"></span></div>
+      <div id="listing">
+        <div id="entries"></div>
+        <p id="fileInfo" class="empty" role="status" hidden></p>
+        <button id="moreFiles" class="more" hidden>加载更多文件</button>
+      </div>
+      <p class="tip" id="folderHint"></p>
+      <div class="actions"><button id="useDir">设为工作目录</button><button class="primary" id="doneFiles" data-dismiss>完成</button></div>
+    </div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>请在 Safari 中启用 JavaScript 后重新打开。</noscript>
+</body>
+</html>

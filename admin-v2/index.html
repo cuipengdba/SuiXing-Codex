@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>随行Codex · 电脑控制台</title>
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="phone" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M11 18.5h2"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7Z"/><path d="M2 10h20"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16H3V5a2 2 0 0 1 2-2h11v1"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap topbar">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="currentColor"/>
+          <g stroke="white" stroke-width="3.1" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="m9 14 7 6-7 6M21 26h10"/><path stroke="#7ee0c6" d="m22 14 7-4 2 8"/></g>
+        </svg>
+        随行Codex
+      </div>
+      <a class="preview" href="/preview" target="_blank" rel="noopener noreferrer">打开对话<svg><use href="#arrow"/></svg></a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <h1>电脑控制台</h1>
+      <a class="badge" id="hostStatus" aria-live="polite">正在检查电脑</a>
+      <button class="link" id="viewModels" disabled><svg><use href="#layers"/></svg><span id="modelCount">可用模型</span></button>
+    </div>
+    <div id="connectionError" class="alert" role="alert" hidden></div>
+    <div id="notice" class="alert" role="status" hidden></div>
+    <section id="setup" class="card" hidden>
+      <h2>连接这台电脑上的 Codex</h2>
+      <p class="small">请先确认本机已安装 Codex，并已在官方客户端登录自己的账户。首次连接可能需要一点时间。</p>
+      <p class="caption">若仍未就绪，请在页底点「停止服务」，然后双击「启动随行Codex.cmd」或在项目根目录运行 <code>npm start</code>。任务使用本机 Codex 账户和额度。</p>
+    </section>
+    <div id="panels">
+      <div class="columns">
+      <section class="card primary">
+        <div id="pairNew">
+          <div class="visual">
+            <svg viewBox="0 0 225 118" fill="none" aria-hidden="true">
+              <g stroke="#A7CCBF" stroke-dasharray="3 6" stroke-width="1.5" stroke-linecap="round"><path d="M139 33h36v53H73"/></g>
+              <g stroke="#24584B" stroke-width="2.4" stroke-linejoin="round">
+                <path d="M82 78v15M63 94h38"/>
+                <rect x="25" y="18" width="114" height="61" rx="7" fill="#FCFFFE"/>
+                <rect x="157" y="32" width="42" height="71" rx="8" fill="#FCFFFE"/>
+                <path d="M174 96h8"/>
+              </g>
+              <rect x="43" y="32" width="68" height="7" rx="3.5" fill="#C9ECE2"/>
+              <rect x="43" y="47" width="49" height="6" rx="3" fill="#E1F2EA"/>
+              <rect x="43" y="60" width="60" height="6" rx="3" fill="#E1F2EA"/>
+              <circle cx="178" cy="66" r="12" fill="#08745D"/><path d="m173 66 3 3 7-7" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M132 49v14m-7-7h14" stroke="#13A788" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div id="prepareTunnel" hidden>
+            <h2>准备手机访问</h2>
+            <p class="intro">首次使用时，在项目根目录打开 PowerShell，运行下方脚本下载并校验官方 cloudflared。</p>
+            <div class="command"><code id="tunnelCommand">.\scripts\setup-tunnel.ps1</code><button class="link" id="copyCommand" type="button" aria-label="复制 PowerShell 命令" title="复制 PowerShell 命令"><svg><use href="#copy"/></svg></button></div>
+            <p class="hint">校验通过后，开启手机访问，再生成配对码。</p>
+          </div>
+          <div id="pairText">
+            <h2 id="pairTitle">配对手机</h2>
+            <p class="intro">用 iPhone 相机扫码，核对两端数字后在电脑上允许连接。</p>
+            <button class="solid" id="generate" disabled><svg><use href="#plus"/></svg>生成配对码</button>
+            <p class="hint" id="codeHint"></p>
+          </div>
+        </div>
+        <div id="pairScan" hidden>
+          <img id="qr" width="196" height="196" alt="一次性手机配对二维码">
+          <div>
+            <h2>用 iPhone 相机扫码</h2>
+            <p class="hint">在 Safari 打开，或在手机页面输入</p>
+            <div class="code" id="code"></div>
+            <div class="inline"><span class="hint" id="expires"></span><button class="link" id="cancelCode">作废配对码</button></div>
+          </div>
+        </div>
+        <div id="requests" aria-live="polite" hidden></div>
+        <div class="security"><svg><use href="#lock"/></svg>二维码和配对码仅供本人使用，请勿截图或转发。</div>
+      </section>
+      <div class="card side">
+        <section>
+          <div class="row">
+            <h2><svg><use href="#globe"/></svg>手机访问</h2>
+            <span class="badge" id="network">检查中</span>
+            <button class="link" id="networkToggle" disabled>检查连接</button>
+          </div>
+          <p id="networkNote" class="small"></p>
+          <p id="localNote" class="caption" hidden>首次启动仅限本机，可先点「打开对话」试用。需要手机访问时，请先检查下方工作区范围，再开启 Cloudflare 临时隧道。</p>
+          <div class="address" id="address" hidden><span id="url"></span><button id="copyUrl" class="link" aria-label="复制手机网址" title="复制手机网址"><svg><use href="#copy"/></svg></button></div>
+          <p id="routeNote" class="caption" hidden>Wi-Fi 和移动网络均经 Cloudflare 中转。网址变化后请重新配对并更新主屏幕图标。</p>
+        </section>
+        <section>
+          <div class="row"><h2><svg><use href="#phone"/></svg>已授权设备</h2><span id="total" class="count">0</span></div>
+          <div id="devices" class="deviceList"></div>
+        </section>
+      </div>
+      </div>
+      <section class="card workspaces">
+        <div class="row">
+          <h2><svg><use href="#folder"/></svg>工作区与桌面对话</h2>
+          <span class="badge" id="desktopMode">检查中</span>
+          <div class="folderButtons">
+            <button class="outline" id="addProjects" disabled>从 Codex 批量添加</button>
+            <button class="outline" id="addRoot" disabled><svg><use href="#plus"/></svg>添加文件夹</button>
+          </div>
+        </div>
+        <p class="small">默认仅开放「手机任务」文件夹。已配对设备可在下列目录收发文件、执行任务。开启「桌面对话」后，手机还能查看并接续该目录已保存的本机 Codex 对话。</p>
+        <p id="desktopNote" class="caption"></p>
+        <p id="workspaceBusy" class="caption" hidden>请等当前任务结束后再修改工作区。</p>
+        <div id="roots"></div>
+      </section>
+      <section class="card tasks" id="liveTasks" tabindex="-1">
+        <div class="row">
+          <h2><svg><use href="#pulse"/></svg>当前任务</h2>
+          <span class="count" id="taskCount">0</span>
+        </div>
+        <p class="small">这里只显示由随行Codex 发起的活动任务。桌面版 Codex 正在执行的任务和待审批操作，请在桌面版处理。</p>
+        <div id="tasks"></div>
+      </section>
+    </div>
+    <details id="install">
+      <summary>如何像 App 一样从 iPhone 主屏幕打开？</summary>
+      <img id="installQr" hidden width="174" height="174" alt="手机网址二维码，不含配对码">
+      <p>开启手机访问后，扫描此处的网址二维码，在 Safari 中轻点「分享」→「添加到主屏幕」→「添加」。从主屏幕打开「随行Codex」，然后在电脑上生成配对码。在手机填写 12 位配对码，核对两端的 4 位数字后允许连接。</p>
+      <p>每次授权最长 7 天。重启服务后，请扫描新网址、重新添加图标并配对。</p>
+    </details>
+    <details id="voiceHelp">
+      <summary>手机上可以用语音输入和朗读回答吗？</summary>
+      <p>浏览器支持语音识别且允许使用麦克风时，点麦克风可把语音转成草稿。检查文字后再发送。若识别不可用，可改用 iPhone 键盘的听写功能。</p>
+      <p>支持语音合成的浏览器可朗读回答，并提供暂停、继续和停止操作。语音效果和可用功能取决于系统及浏览器，暂不支持实时双向语音通话。</p>
+    </details>
+    <footer><span>远程使用时，请保持电脑开机、联网且不休眠。</span><button class="link" id="shutdown" disabled><svg><use href="#power"/></svg>停止服务</button></footer>
+  </main>
+  <dialog id="chooseRoot" aria-labelledby="folderTitle">
+    <form id="rootForm">
+      <h2 id="folderTitle">添加工作区文件夹</h2>
+      <p class="small">所有已配对设备都能浏览、下载和上传这里的普通文件，并在此执行任务。请只选择需要的项目目录。</p>
+      <div id="suggestionsGroup" hidden>
+        <div class="fieldLabel">从桌面对话中选择</div>
+        <div id="suggestions"></div>
+      </div>
+      <label class="fieldLabel" for="rootPath">文件夹完整路径</label>
+      <input id="rootPath" autocomplete="off" spellcheck="false" required placeholder="从文件资源管理器复制完整路径">
+      <label class="check"><input id="rootDesktop" type="checkbox">允许手机查看并接续此目录和子目录的桌面对话</label>
+      <p class="caption">如果目录重叠，桌面对话按更具体的目录设置。</p>
+      <p class="alert" id="rootError" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="outline" id="cancelAdd">取消</button>
+        <button class="solid" id="saveRoot">授权并添加</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="chooseProjects" aria-labelledby="projectsTitle">
+    <h2 id="projectsTitle">从本机 Codex 批量添加</h2>
+    <p class="small">这里只列出本机对话中尚未单独添加的目录。请逐项勾选需要的项目。所有已配对设备都能收发其中的普通文件、执行任务，并查看和接续桌面对话。</p>
+    <p class="caption">授权包含子目录。即使没有勾选子目录，它也会继承上级权限。已单独添加的子目录沿用自己的设置。</p>
+    <div id="projectList"></div>
+    <p id="batchNote" class="small" role="status"></p>
+    <div class="actions">
+      <button type="button" class="outline" id="cancelProjects" autofocus>取消</button>
+      <button type="button" class="solid" id="saveProjects" disabled>核对授权</button>
+    </div>
+  </dialog>
+  <dialog id="models" aria-labelledby="modelsTitle">
+    <form method="dialog">
+      <h2 id="modelsTitle">可用模型</h2>
+      <p class="small">在手机或电脑的对话页选择模型，下一条消息就会使用它。</p>
+      <div id="modelList"></div>
+      <div class="actions"><button class="outline" autofocus>关闭</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirmation" aria-labelledby="question">
+    <form method="dialog">
+      <h2 id="question"></h2>
+      <p id="details"></p>
+      <div class="actions"><button class="outline" value="no" autofocus>取消</button><button class="solid" id="confirmAction" value="yes">确认</button></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,215 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {randomBytes} from 'node:crypto';
+import {Readable, Writable} from 'node:stream';
+import {finished} from 'node:stream/promises';
+import {Pairing} from '../pairing.mjs';
+import {Workspaces} from '../workspaces.mjs';
+import {listener} from '../http-v2.mjs';
+
+// Drive the normal HTTP request handler without listening on a port.
+function setup(t) {
+  const parent = path.resolve(os.tmpdir());
+  const dir = fs.mkdtempSync(path.join(parent, 'sx-httpv2-'));
+  t.after(() => {
+    const full = path.resolve(dir);
+    assert.equal(path.dirname(full), parent);
+    assert.match(path.basename(full), /^sx-httpv2-[A-Za-z0-9]{6}$/);
+    fs.rmSync(full, {recursive:true, force:true, maxRetries:3});
+  });
+  const root = path.join(dir, '手机任务');
+  const project = path.join(dir, '资料');
+  fs.mkdirSync(root);
+  fs.mkdirSync(project);
+  const spaces = new Workspaces(root, path.join(dir, 'store'));
+  const pairs = new Pairing();
+  const jobs = {
+    root, active:new Map(), invalidations:0,
+    invalidate(){ this.invalidations++; },
+    state(){ return {roots:spaces.list(),models:[{id:'m1'}],activeIds:[],limit:3,threads:[],activeId:null}; },
+    admin(){ return {running:this.active.size>0,roots:spaces.list(),tasks:[],models:[],suggestions:[project],desktopMode:true}; },
+    async desktop(cursor){ return {threads:[{id:'a1'}],nextCursor:cursor||'more'}; },
+    async open(id){ return {id}; },
+    async get(id){ return {id,messages:[{text:'one'}]}; },
+    async earlier(id,cursor){ return {messages:[{text:id}],olderCursor:cursor}; },
+    async send(v,owner,authorized){ this.sent = {v,owner,authorized:authorized()};return {id:'b2'}; },
+    file(){ return spaces.file('default', '结果.txt'); },
+    stop(id){ this.stopped = id; },
+    approve(...args){ this.approved = args; }
+  };
+  const opts = {jobs,spaces,pairs,bridge:{ready:true},adminHost:'127.0.0.1:12345',
+    secret:randomBytes(32).toString('base64url'),tunnel:{publicUrl:'https://panel.invalid'},shutdown(){}};
+  const listeners = [listener(opts,false),listener(opts,true)];
+  const client = pc => async (url,{data,token='',headers={},method,stream}={}) => {
+    const origin = pc ? 'http://' + opts.adminHost : opts.tunnel.publicUrl;
+    const binary = Buffer.isBuffer(data) || stream;
+    const bytes = data === undefined ? null : binary ? data : Buffer.from(JSON.stringify(data));
+    const req = Readable.from(stream ?? (bytes ? [bytes] : []));
+    req.url = url;
+    req.method = method ?? (bytes || stream ? 'POST' : 'GET');
+    req.headers = {origin,host:new URL(origin).host,cookie:token,'x-panel':'1',
+      'content-type':binary?'application/octet-stream':'application/json',
+      ...(!pc ? {'x-forwarded-proto':'https'} : {}),
+      ...(bytes ? {'content-length':String(bytes.length)} : {}), ...headers};
+    const chunks = [];
+    const res = new Writable({write(chunk,encoding,done){chunks.push(Buffer.from(chunk));done()}});
+    res.headers = {};
+    res.setHeader = (k,v) => {res.headers[k.toLowerCase()]=v};
+    res.writeHead = (status,values) => {
+      res.statusCode = status;
+      res.headersSent = true;
+      for (const [k,v] of Object.entries(values)) res.setHeader(k,v);
+    };
+    const done = finished(res);
+    listeners[pc ? 1 : 0].emit('request',req,res);
+    await done;
+    const raw = Buffer.concat(chunks);
+    return {status:res.statusCode,headers:res.headers,token:res.headers['set-cookie']?.split(';')[0],
+      value:res.headers['content-type']?.startsWith('application/json') ? JSON.parse(raw) : raw};
+  };
+  const phone = client(false), pc = client(true);
+  const unlock = async () => { opts.ticket=path.join(dir,'ticket.key'); const key=randomBytes(32).toString('hex'); fs.writeFileSync(opts.ticket,key); return (await pc('/unlock',{data:{key}})).token; };
+  const pair = async () => {
+    const admin = await unlock();
+    await pc('/admin/code',{token:admin,data:{}});
+    const {value:{link}} = await pc('/admin/status',{token:admin});
+    const {token,value} = await phone('/api/pair',{data:{code:link.code}});
+    const [{id,check}] = pairs.info().pending;
+    assert.equal(check, value.check);
+    assert.equal((await phone('/api/state',{token})).status,401);
+    await pc('/admin/decision',{token:admin,data:{id,allow:true}});
+    return {token,id,admin};
+  };
+  return {phone,pc,unlock,pair,jobs,pairs,spaces,project,root};
+}
+
+test('static assets, admin unlock, pairing and request origin checks stay separate', async t => {
+  const {phone,pc,pair} = setup(t);
+  assert.equal((await pc('/admin/status')).status,401);
+  assert.equal((await pc('/unlock',{data:{key:'bad'}})).status,403);
+  assert.equal((await phone('/api/desktop')).status,401);
+  assert.equal((await phone('/api/session',{headers:{host:'bogus.invalid'}})).status,403);
+  assert.equal((await phone('/api/session',{headers:{'x-forwarded-proto':'http'}})).status,403);
+  assert.equal((await phone('/api/session',{headers:{'x-panel':undefined}})).status,403);
+  const {token,id,admin} = await pair();
+  for (const page of ['/','/admin.js','/admin.css','/preview','/unlock.js']) {
+    assert.equal((await pc(page,{token:admin})).status,200,page);
+  }
+  for (const page of ['/','/app.css','/app.js','/voice.js','/manifest.webmanifest','/icon-180.png']) {
+    assert.equal((await phone(page)).status,200,page);
+  }
+  assert.match((await phone('/')).headers['permissions-policy'], /microphone=\(self\)/);
+  assert.equal((await pc('/admin/status',{token:admin,headers:{'x-forwarded-for':'10.0.0.1'}})).status,403);
+  assert.equal((await phone('/admin/status',{token})).status,404);
+  assert.equal((await phone('/admin/root-add',{token,data:{path:'bad'}})).status,404);
+  assert.equal((await phone('/api/session',{token})).value.authenticated,true);
+  assert.equal((await phone('/api/session',{token:token+'; '+token})).value.authenticated,false);
+  assert.equal((await phone('/api/state',{token,headers:{'sec-fetch-site':'cross-site'}})).status,403);
+  assert.equal((await phone('/api/send',{token,data:{},headers:{origin:'https://other.invalid'}})).status,403);
+  assert.equal((await phone('/api/send',{token,data:{text:'x'.repeat(81000)}})).status,413);
+  await pc('/admin/revoke',{token:admin,data:{id}});
+  assert.equal((await phone('/api/state',{token})).status,401);
+});
+
+test('desktop continuation, messages, model selection, approvals and interruption', async t => {
+  const {phone,pc,pair,jobs,project} = setup(t);
+  const {token,id,admin} = await pair();
+  const state = await phone('/api/state',{token});
+  assert.equal(state.value.models[0].id,'m1');
+  assert.equal(state.value.limit,3);
+  assert.equal(state.value.computer,false);
+  assert.equal(state.value.suggestions,undefined);
+  assert.deepEqual((await pc('/admin/status',{token:admin})).value.suggestions,[project]);
+  assert.equal((await phone('/api/desktop?cursor=q%2Bw',{token})).value.nextCursor,'q+w');
+  assert.deepEqual((await phone('/api/open',{token,data:{id:'a1'}})).value,{id:'a1'});
+  assert.equal((await phone('/api/thread?id=a1',{token})).value.messages[0].text,'one');
+  assert.equal((await phone('/api/earlier?id=a1&cursor=prev',{token})).value.olderCursor,'prev');
+  const data = {id:'a1',text:'继续',model:'m1',rootId:'default',dir:'',files:[]};
+  assert.deepEqual((await phone('/api/send',{token,data})).value,{id:'b2'});
+  assert.deepEqual(jobs.sent,{v:data,owner:id,authorized:true});
+  await phone('/api/approve',{token,data:{id:'b2',approvalId:'check',allow:false}});
+  await phone('/api/stop',{token,data:{id:'b2'}});
+  assert.deepEqual(jobs.approved,['b2','check',false]);
+  assert.equal(jobs.stopped,'b2');
+});
+
+test('only idle PC sessions can add, share or revoke a workspace', async t => {
+  const {pc,unlock,jobs,project,spaces} = setup(t);
+  const token = await unlock();
+  jobs.active.set('busy',{});
+  for (const path of ['root-add','root-share','root-remove','shutdown']) {
+    assert.equal((await pc('/admin/'+path,{token,data:{path:project}})).status,409);
+  }
+  assert.equal(jobs.invalidations,0);
+  jobs.active.clear();
+  const add = await pc('/admin/root-add',{token,data:{path:project,desktop:false}});
+  const {id} = add.value.root;
+  assert.equal(spaces.list().length,2);
+  assert.equal((await pc('/admin/root-share',{token,data:{id,desktop:true}})).value.root.desktop,true);
+  assert.equal((await pc('/admin/root-remove',{token,data:{id}})).status,200);
+  assert.equal(jobs.invalidations,3);
+  assert.equal(spaces.list().length,1);
+});
+
+test('binary uploads, listings, same-origin links and result downloads', async t => {
+  const {phone,pair,root} = setup(t);
+  const {token} = await pair();
+  fs.writeFileSync(path.join(root,'结果.txt'),'abc');
+  const data = Buffer.from([1,0,255,9,4]);
+  const target = '/api/upload?rootId=default&dir=&name=photo.jpg';
+  assert.equal((await phone(target,{token,data:{name:'photo.jpg'}})).status,415);
+  assert.equal((await phone(target,{token,data,headers:{'x-panel':undefined}})).status,403);
+  const upload = await phone(target,{token,data});
+  assert.equal(upload.value.size,data.length);
+  const listing = await phone('/api/browse?rootId=default&dir=手机上传&offset=0',{token});
+  assert.equal(listing.value.entries[0].path,upload.value.path);
+  assert.equal((await phone('/api/browse?rootId=default&dir=..',{token})).status,403);
+  const url = '/api/download?rootId=default&path=' + encodeURIComponent(upload.value.path);
+  const direct = {'x-panel':undefined,origin:undefined,'sec-fetch-site':'same-origin'};
+  for (const extra of [{'sec-fetch-site':'cross-site'},{'sec-fetch-site':'same-site'},
+    {origin:'https://other.invalid'},{referer:'https://other.invalid'}]) {
+    assert.equal((await phone(url,{token,headers:{...direct,...extra}})).status,403);
+  }
+  const out = await phone(url,{token,headers:direct});
+  assert.deepEqual(out.value,data);
+  assert.match(out.headers['content-disposition'],/^attachment; filename\*=UTF-8''/);
+  assert.equal(out.headers['x-content-type-options'],'nosniff');
+  assert.equal((await phone('/api/file?id=f1',{token,headers:direct})).value.toString(),'abc');
+  await phone('/api/logout',{token,data:{}});
+  assert.equal((await phone(url,{token,headers:direct})).status,401);
+});
+
+test('revoking a device or changing access invalidates in-flight data', async t => {
+  const {phone,pc,pair,jobs,project,pairs,root} = setup(t);
+  const {token,id,admin} = await pair();
+  jobs.get = async () => {
+    await pc('/admin/root-add',{token:admin,data:{path:project}});
+    return {messages:['must not be exposed']};
+  };
+  const result = await phone('/api/thread?id=old',{token});
+  assert.equal(result.status,403);
+  assert.equal(result.value.messages,undefined);
+  const stream = async function* () {
+    yield Buffer.from('partial');
+    pairs.remove(id);
+    yield Buffer.from('chunk');
+  };
+  const upload = await phone('/api/upload?rootId=default&name=x.txt',{token,stream:stream()});
+  assert.equal(upload.status,403);
+  assert.deepEqual(fs.readdirSync(path.join(root,'手机上传')),[]);
+});
+
+test('in-flight downloads are interrupted when the device loses access', async t => {
+  const {phone,pair,jobs,pairs} = setup(t);
+  const {token,id} = await pair();
+  async function* stream(){
+    yield Buffer.from('first');
+    pairs.remove(id);
+    yield Buffer.from('second');
+  }
+  jobs.file = () => ({name:'data.txt',size:11,open:()=>Readable.from(stream())});
+  await assert.rejects(phone('/api/file?id=demo',{token}),/授权已撤销|premature close/i);
+});

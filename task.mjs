@@ -1,0 +1,178 @@
+import {randomUUID} from 'node:crypto';
+import path from 'node:path';
+import {fault} from './jobs.mjs';
+
+export class Task{
+  constructor(jobs,t,owner,bridge,expected,authorized){
+    Object.assign(this,{jobs,t,owner,bridge,expected,authorized,queue:[],changes:new Map(),outputs:new Set(),lines:new Map()});
+  }
+  message(role,text){
+    const m={role,text:String(text||'').slice(0,120000),at:Date.now()};
+    this.t.messages.push(m);this.t.updatedAt=m.at;return m;
+  }
+  describe(e){
+    if(e?.httpStatus)return e.message;
+    const msg=e?.message||'';
+    if(/unauthorized|login|authentication|401|token expired/i.test(msg))return '登录已失效，请在电脑上重新登录 Codex。';
+    if(/quota|usage limit|rate.limit|429/i.test(msg))return 'Codex 用量或请求频率已达上限，请稍后再试。';
+    if(/安全策略/.test(msg))return '安全策略不符合工作区要求，已阻止启动。';
+    if(/超时|中断/.test(msg))return '电脑连接中断或等待超时，请刷新检查任务状态。';
+    if(/sandbox/i.test(msg))return 'Codex 工作区保护启动失败，请检查电脑端沙箱设置。';
+    if(/model|effort/i.test(msg))return '请检查所选模型和推理强度，也可以尝试自动选择。';
+    if(/thread/i.test(msg))return '原对话暂时无法接续。请在电脑端检查该对话。';
+    return 'Codex 未完成任务，请检查网络和电脑端登录后重试。';
+  }
+  ensureSession(){
+    if(!this.authorized()||this.jobs.catalog.generation!==this.expected.generation||
+       this.jobs.bridge.accountKey!==this.bridge.accountKey||this.t.accountKey!==this.bridge.accountKey)
+      fault('连接、账户或授权已变更，已取消发送。请刷新。',409);
+    this.jobs.find(this.t.id);
+  }
+  async start(input){
+    const b=this.bridge,t=this.t;
+    b.on('offline',()=>this.finish('连接中断，请稍后重试。'));
+    b.on('event',m=>this.event(m));b.on('request',m=>this.request(m));
+    await b.connect();
+    if(this.done||this.stopping)return this.finish();
+    if(!b.ready)fault(b.notice||'无法连接电脑端 Codex。',503);
+    this.ensureSession();
+    if(t.remote)await this.jobs.verifyHead(t,this.expected,false);
+    if(this.done||this.stopping)return this.finish();
+    this.ensureSession();
+    const remote=await b.begin(t.remote,t.model);
+    if(this.done||this.stopping)return this.finish();
+    if(!remote||(t.remote&&remote!==t.remote))fault('无法接续原对话，已停止发送。',409);
+    // Resume itself takes time. Re-read from the independent catalog before
+    // launching, never take ownership of another process's active turn.
+    if(t.remote)await this.jobs.verifyHead(t,this.expected);
+    if(this.done||this.stopping)return this.finish();
+    this.ensureSession();
+    t.remote=remote;
+    if(!this.jobs.save())fault('无法保存对话索引，已停止发送。',503);
+    this.starting=[];
+    const r=await b.call('turn/start',{threadId:remote,input,cwd:t.workspace,approvalPolicy:'untrusted',approvalsReviewer:'user',
+      model:t.model||undefined,effort:t.effort||undefined});
+    if(this.done)return;
+    if(!r?.turn?.id)fault('没有收到本轮任务编号，请刷新检查结果。',409);
+    this.turn=r.turn.id;
+    const waiting=this.starting;this.starting=null;
+    for(const event of waiting)this.event(event);
+    if(!this.done&&this.stopping)this.cancel();
+  }
+  async steer(input){
+    if(this.stopping||this.queue.length||!this.turn||this.steering)fault('任务正在启动、确认或结束，请稍后追加。',409);
+    this.ensureSession();
+    this.steering=true;
+    try{
+      await this.bridge.call('turn/steer',{threadId:this.t.remote,expectedTurnId:this.turn,input});
+      if(!this.done){this.t.revision=randomUUID();this.message('user',input[0].text);this.jobs.save()}
+      return {id:this.t.id};
+    }catch{fault('未能追加指令，请查看当前进度再试。',409)}
+    finally{this.steering=false}
+  }
+  request(m){
+    const p=m.params||{},b=this.bridge,command=m.method==='item/commandExecution/requestApproval';
+    if(!command&&m.method!=='item/fileChange/requestApproval'){
+      if(m.method==='item/permissions/requestApproval')b.respond(m.id,{permissions:{},scope:'turn'});
+      else if(m.method==='mcpServer/elicitation/request')b.respond(m.id,{action:'decline',content:null,_meta:null});
+      else b.reject(m.id);
+      if(!this.done&&this.t.remote===p.threadId)this.message('status','有一项额外授权或交互请求未通过，请让 Codex 改用项目内的其他方式。');
+      return;
+    }
+    if(this.done||this.stopping||!this.turn||p.threadId!==this.t.remote||p.turnId!==this.turn)return b.respond(m.id,{decision:'decline'});
+    const label=command?'允许本次命令执行？':'允许本次文件修改？';
+    const operation=command?p.command:this.changes.get(p.itemId);
+    const detail=[command?'批准可能扩大这条命令的访问范围。请先核对完整命令。':'请核对文件路径，批准仅对此次操作有效。',p.reason,p.cwd,p.grantRoot,operation].filter(Boolean).join('\n');
+    if(!operation||detail.length>12000){
+      b.respond(m.id,{decision:'decline'});this.message('status','无法完整显示操作内容，已拒绝本次授权。');return;
+    }
+    this.queue.push({id:randomUUID(),rpc:m.id,label,detail,expires:Date.now()+300000});
+    this.t.status='approval';this.jobs.save();
+  }
+  approve(id,allow){
+    const a=this.queue[0];
+    if(!a||a.id!==id||typeof allow!=='boolean')fault('此请求已处理或失效。',409);
+    if(allow)this.ensureSession();
+    this.queue.shift();this.t.status=this.queue.length?'approval':'running';
+    this.message('status',allow?'已允许本次操作。':'已拒绝本次操作。');
+    this.bridge.respond(a.rpc,{decision:allow?'accept':'decline'});this.jobs.save();
+  }
+  tick(){const a=this.queue[0];if(a&&a.expires<=Date.now())this.approve(a.id,false)}
+  stop(){
+    if(this.stopping||this.done)return;
+    this.stopping=true;
+    for(const a of this.queue)this.bridge.respond(a.rpc,{decision:'cancel'});
+    this.queue=[];this.t.status='running';this.message('status','正在停止任务…');
+    if(this.turn)this.cancel();
+    this.timer=setTimeout(()=>this.finish(),12000);this.timer.unref();
+  }
+  cancel(){this.bridge.interrupt(this.t.remote,this.turn).catch(()=>{})}
+  event(m){
+    const p=m.params||{};
+    if(this.done||!this.t.remote||p.threadId!==this.t.remote)return;
+    // Notifications can arrive before the turn/start reply. Only the reply
+    // proves which turn this client owns. Discard unrelated resume events.
+    if(!this.turn){
+      if(this.starting&&this.starting.length<512)this.starting.push(m);
+      return;
+    }
+    if((p.turnId||p.turn?.id)!==this.turn||(p.turn?.id&&p.turn.id!==this.turn))return;
+    const item=p.item;
+    if(m.method==='turn/completed'){
+      if(p.turn?.status==='failed')return this.finish(this.describe(p.turn.error));
+      if(p.turn?.status==='interrupted')this.stopping=true;
+      else if(p.turn?.status!=='completed')return this.finish('无法确认本轮任务结果，请在电脑上检查。');
+      return this.finish();
+    }
+    if(item?.type==='fileChange'){
+      const changes=(item.changes||[]).map(c=>c.path).filter(Boolean);
+      this.changes.set(item.id,changes.join('\n'));
+      if(m.method==='item/completed')for(const file of changes)this.outputs.add(file);
+    }
+    if(m.method==='item/agentMessage/delta'||(m.method==='item/completed'&&item?.type==='agentMessage')){
+      const k=p.itemId||item?.id;
+      if(!this.lines.has(k))this.lines.set(k,this.message('assistant',''));
+      const line=this.lines.get(k);
+      line.text=(item?.text??(line.text+(p.delta||''))).slice(0,120000);
+      this.t.updatedAt=Date.now();
+    }
+    if(m.method==='item/completed'&&item?.type==='commandExecution'&&item.status==='completed'&&this.t.messages.at(-1)?.role!=='status')this.message('status','已执行本地操作');
+  }
+  finish(error){
+    if(this.done)return;
+    this.done=true;clearTimeout(this.timer);
+    const {t,jobs}=this;
+    for(const a of this.queue)this.bridge.respond(a.rpc,{decision:'decline'});
+    if(this.stopping)t.lastError=this.message('status','任务已停止。');
+    else if(error)t.lastError=this.message('error',error);
+    t.status=error&&!this.stopping?'error':'idle';t.updatedAt=Date.now();t.revision=randomUUID();
+    t.checked=error&&t.remote?0:Date.now();t.seenGeneration=this.expected.generation;
+    if(this.turn){
+      t.lastId=this.turn;t.headKey=null;
+      if(!error&&!this.stopping)t.syncing={previous:this.expected.id,until:Date.now()+30000};
+    }
+    for(const line of this.lines.values()){
+      for(const match of line.text.matchAll(/\]\(([^()\n]{1,1024})\)/g)){
+        if(this.outputs.size>=80)break;
+        try{
+          const target=decodeURIComponent(match[1]).replace(/^\/(?=[a-z]:)/i,'');
+          if(!/^(?:[a-z]+:\/\/|[\\/]{2})/i.test(target))this.outputs.add(target);
+        }catch{}
+      }
+    }
+    for(const file of this.outputs)try{
+      const full=path.resolve(t.workspace,file);
+      const local=path.relative(t.workspace,full);
+      if(path.isAbsolute(local)||local==='..'||local.startsWith('..'+path.sep))continue;
+      const rel=path.relative(jobs.spaces.cwd(t.rootId),full).split(path.sep).join('/');
+      const f=jobs.spaces.file(t.rootId,rel);
+      t.files=t.files.filter(old=>old.rel!==rel);
+      t.files.push({id:randomUUID(),rel,name:f.name,size:f.size,stamp:f.mtime});
+    }catch{}
+    jobs.active.delete(t.id);jobs.save();
+    // Let the local app server flush this turn before releasing its stdio session.
+    if(this.bridge.p?.stdin?.writable)this.bridge.p.stdin.end();
+    const cleanup=setTimeout(()=>this.bridge.close(),1200);cleanup.unref();
+    this.bridge.stopped=true;
+  }
+}
