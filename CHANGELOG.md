@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.7.0 · 项目模型偏好
+
+为不同项目分别记住新对话使用的模型和推理强度，显示当前生效的选择。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.7.0)
+
 ## V2.6.0 · 用 @ 引用文件
 
 在输入时查找工作目录中的电脑文件，添加到当前任务。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.6.0)

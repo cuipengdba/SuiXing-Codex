@@ -489,3 +489,9 @@ select:disabled{opacity:.66}
 #slashList span{font-family:ui-monospace,monospace;color:var(--accent);min-width:6em}
 #slashList strong{font-weight:500}
 #slashList [aria-selected=true]{background:var(--mint)}
+
+.modelDefault{background:var(--soft);border:1px solid var(--line);padding:12px 14px;margin:12px 0 18px;border-radius:14px;overflow-wrap:anywhere}
+.modelDefault strong,.modelDefault small{display:block;font-size:13px;color:var(--muted);line-height:1.5}
+#saveDefault{width:100%;display:flex;align-items:center;gap:8px;min-height:48px;font-weight:550;font-size:14px;text-align:left}
+#saveDefault:after{content:'关';margin-left:auto;background:var(--line);border-radius:14px;min-width:42px;text-align:center;line-height:26px;color:var(--ink)}
+#saveDefault[aria-checked=true]:after{content:'开';background:var(--accent);color:var(--on-accent,white)}

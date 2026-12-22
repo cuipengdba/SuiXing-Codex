@@ -3,7 +3,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fault} from './jobs.mjs';
 
-export const version='2.6.0';
+export const version='2.7.0';
 export function diagnostics({bundled,bridge,tunnel,jobs}){
   return {
     version,runtime:process.versions.node,arch:process.arch,bundled:!!bundled,

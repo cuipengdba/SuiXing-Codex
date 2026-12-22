@@ -84,6 +84,7 @@ let ticket = 0, posting = false, lastNav = '', contentKey = '';
 let findState = null;
 const drafts = new Map();
 const aliases = new Map();
+const projectModels = new Map();
 let recipes = [];
 const presets = [
   '请结合当前进度，列出已完成、待解决和下一步，先不要改动文件。',
@@ -114,6 +115,7 @@ function discardDrafts() {
   $('pinnedOnly').setAttribute('aria-pressed','false');
   for (const id of ['queueRows','enqueueDraft','filterRoot']) $(id).replaceChildren();
   scope = ''; saveWarning = false; drafts.clear();
+  projectModels.clear(); clearModelTarget();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
 }
 function saveDrafts() {
@@ -127,7 +129,7 @@ function saveDrafts() {
     entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,waiting:d.waiting,skipped});
   }
   try {
-    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,marks:[...aliases.values()],recipes}));
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
     saveWarning = false;
   } catch {
     // A stale persisted draft must not come back as an unsent instruction.
@@ -142,6 +144,11 @@ function restoreDrafts(s) {
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  if (!s.readOnly && Array.isArray(cache.projectModels)) for (const record of cache.projectModels) {
+    if (!record || !rootById(record.rootId) || typeof record.model !== 'string' || typeof record.effort !== 'string') continue;
+    if (record.model && record.model.length <= 200 && record.effort.length <= 40)
+      projectModels.set(record.rootId,{rootId:record.rootId,model:record.model,effort:record.effort});
+  }
   if (Array.isArray(cache.recipes)) recipes = cache.recipes.filter(r => r && rootById(r.rootId) &&
     typeof r.text === 'string' && r.text.trim() && r.text.length <= 4000).slice(0,30);
   if (Array.isArray(cache.marks)) for (const mark of cache.marks) {
@@ -526,10 +533,11 @@ const draft = () => {
   if (!drafts.has(selected)) {
     const thread = threadState();
     const root = snapshot.roots?.find(r => r.primary) || snapshot.roots?.[0];
-    const model = modelById(thread?.model);
+    const defaults = selected === null ? projectDefault(root?.id) : null;
+    const model = modelById(thread?.model || defaults?.model);
     drafts.set(selected,{
       text:'', files:[], rootId:thread?.rootId || root?.id || '', dir:thread?.dir || '',
-      model:model?.id || '', effort:model?.efforts?.includes(thread?.effort) ? thread.effort : '', posting:false
+      model:model?.id || '', effort:defaults?.effort || (model?.efforts?.includes(thread?.effort) ? thread.effort : ''), posting:false
     });
   }
   return drafts.get(selected);
@@ -1880,6 +1888,8 @@ async function refresh() {
       for (const id of ['threads','entries','fileInfo','path','root','threadInfo','filterRoot','queueRows','enqueueDraft',
         'approvalFiles','diffBody','reviewPath','toast']) $(id).replaceChildren();
       clearRecipes(revoked);
+      for (const id of revoked) projectModels.delete(id);
+      clearModelTarget();
       for (const [id,d] of drafts) if (revoked.has(d.rootId)) { cancelTransfers(d); drafts.delete(id); }
       for (const [id,m] of aliases) if (revoked.has(m.rootId)) aliases.delete(id);
       if (!s.roots.length) resetNotices();
@@ -1922,7 +1932,9 @@ async function refresh() {
       }
     }
     if (!selected && drafts.has(null) && !drafts.get(null).rootId) {
-      draft().rootId = (s.roots?.find(r => r.primary) || s.roots?.[0])?.id || '';
+      const empty=draft();
+      empty.rootId=(s.roots?.find(r => r.primary) || s.roots?.[0])?.id || '';
+      if (!empty.text && !empty.pending && !empty.files.length) Object.assign(empty,projectDefault(empty.rootId));
     }
     renderNav();
     await reconcile(req);
@@ -2121,6 +2133,8 @@ function submitDraft(path) {
     if (!current?.revision) { toast('正在更新对话，请稍后再发送。'); refresh(); return; }
     body.revision = current.revision;
   }
+  if (!running() && d.model && snapshot.models?.length && (!modelById(d.model) ||
+      (d.effort && !modelById(d.model).efforts?.includes(d.effort)))) return toast('当前模型或强度不可用，请重新选择。');
   if (!running()) Object.assign(body,{model:d.model,effort:d.effort});
   postTask(path,body);
 }
@@ -2165,6 +2179,29 @@ for (const btn of document.querySelectorAll('[data-prompt]')) btn.onclick = () =
   setDraft(d.text); controls(); $('prompt').focus();
 };
 
+function projectDefault(id) {
+  const pref = projectModels.get(id);
+  const m = modelById(pref?.model);
+  return {model:m?.id || '',effort:m?.efforts?.includes(pref?.effort) ? pref.effort : ''};
+}
+function defaultLabel(id) {
+  const pref = projectModels.get(id);
+  if (!pref) return '自动';
+  const model = modelById(pref.model);
+  if (!model) return '原模型不可用，改用自动';
+  return (model.name || model.id) + (pref.effort ? ' · '+(model.efforts?.includes(pref.effort) ? effortLabel(pref.effort) : '推理强度自动') : '');
+}
+let modelTarget = null;
+function clearModelTarget() {
+  modelTarget = null;
+  write('defaultLabel','');
+  $('saveDefault').setAttribute('aria-checked','false');
+}
+$('saveDefault').onclick=()=>{
+  const button=$('saveDefault');
+  button.setAttribute('aria-checked',String(button.getAttribute('aria-checked') !== 'true'));
+};
+$('models').addEventListener('close',()=>{if (!$('models').open) clearModelTarget();});
 function setEfforts(value) {
   const model = modelById($('model').value);
   const options = model?.efforts || [];
@@ -2177,7 +2214,11 @@ function setEfforts(value) {
     : '自动使用电脑端的设置。选择具体模型后可查看支持的推理强度。');
 }
 $('settings').onclick = () => {
+  if (snapshot.readOnly || $('settings').disabled) return;
   const d = draft();
+  clearModelTarget();
+  modelTarget = {d,id:selected,root:d.rootId,stamp:screen};
+  write('defaultLabel',(rootById(d.rootId)?.name || '当前项目')+' · 新对话默认值 · '+defaultLabel(d.rootId));
   $('model').replaceChildren(new Option('自动',''),...(snapshot.models || []).map(m => new Option(m.name || m.id,m.id)));
   $('model').value = modelById(d.model) ? d.model : '';
   setEfforts(d.effort);
@@ -2188,7 +2229,19 @@ $('preferences').onsubmit = e => {
   e.preventDefault();
   if ($('settings').disabled) return toast('请在当前任务结束后再切换模型。');
   const d = draft();
-  d.model = $('model').value; d.effort = $('effort').value;
+  if (!modelTarget || !$('models').open || snapshot.readOnly || modelTarget.d!==d || modelTarget.root!==d.rootId ||
+      selected!==modelTarget.id || modelTarget.stamp!==screen || !rootById(d.rootId)) return;
+  const model=$('model').value,effort=$('effort').value;
+  if ((model && !modelById(model)) || (effort && !modelById(model)?.efforts?.includes(effort)))
+    return write('modelHint','可用模型已更新，请重新打开设置。');
+  d.model=model;d.effort=effort;
+  if ($('saveDefault').getAttribute('aria-checked')==='true') {
+    if (model) projectModels.set(d.rootId,{rootId:d.rootId,model,effort});
+    else projectModels.delete(d.rootId);
+    const fresh=drafts.get(null);
+    if (selected && fresh?.rootId===d.rootId && !fresh.text && !fresh.files.length && !fresh.pending && !fresh.posting)
+      Object.assign(fresh,projectDefault(d.rootId));
+  }
   saveDrafts();
   $('models').close(); controls();
 };
@@ -2820,6 +2873,7 @@ $('useDir').onclick = () => {
     if (!confirm('更换工作目录会清空未发送的文字和附件。确定更换吗？')) return;
     d.files = []; d.text = ''; setDraft(''); renderAttachments();
   }
+  if (d.rootId !== browseRoot) Object.assign(d,projectDefault(browseRoot));
   d.rootId = browseRoot; d.dir = browseDir;
   saveDrafts();
   $('browser').close(); controls();
