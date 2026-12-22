@@ -110,6 +110,10 @@
       <button id="queueToggle" aria-controls="queueSheet" hidden>队列<span id="queueCount"></span></button>
       <button class="iconBtn" id="new" aria-label="新对话"><svg class="icon"><use href="#edit"/></svg></button>
     </header>
+    <div id="tabRail" hidden>
+      <nav id="quickChats" aria-label="已打开的对话"></nav>
+      <button id="manageChats" aria-label="管理会话标签"><svg class="icon"><use href="#listVoice"/></svg></button>
+    </div>
     <div id="notice" hidden></div>
     <section id="findBar" role="search" aria-label="查找当前对话已加载的问答" hidden>
       <div class="findRow">
@@ -427,6 +431,7 @@
       </div>
       <button id="hubFork" hidden><svg class="icon"><use href="#forkIcon"/></svg><span id="forkLabel">创建对话分支</span></button>
       <p id="forkHint" class="tip" role="status" hidden></p>
+      <button id="hubTabs" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>会话标签<span id="tabCount"></span></button>
       <section id="hubDraftSection" hidden><h3>继续草稿</h3><div id="hubDrafts"></div></section>
       <p class="tip">点对话标题可随时回到工作台。草稿只在当前浏览器标签页保留。</p>
     </div>
@@ -439,6 +444,14 @@
       <textarea id="exportPreview" readonly aria-label="导出内容预览" spellcheck="false"></textarea>
       <p class="tip">仅保存预览中的快照。正文可能含有路径和隐私信息，分享前请核对。撤销授权无法收回已保存的副本。</p>
       <div class="actions"><button id="exportCopy">复制文字</button><button id="exportSave" class="primary">保存 Markdown</button></div>
+    </div>
+  </dialog>
+  <dialog id="chatTabs" class="sheet" aria-label="会话标签">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2>会话标签</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip">保留最近 8 个已打开的会话，可固定 4 个。移除标签不会删除对话、清空草稿或停止任务。</p>
+      <div id="tabRows"></div>
+      <button id="clearTabs">移除未固定的标签</button>
     </div>
   </dialog>
   <dialog id="draftEditor" class="sheet" aria-labelledby="editorTitle">

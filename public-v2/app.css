@@ -498,3 +498,19 @@ select:disabled{opacity:.66}
 #saveDefault{width:100%;display:flex;align-items:center;gap:8px;min-height:48px;font-weight:550;font-size:14px;text-align:left}
 #saveDefault:after{content:'关';margin-left:auto;background:var(--line);border-radius:14px;min-width:42px;text-align:center;line-height:26px;color:var(--ink)}
 #saveDefault[aria-checked=true]:after{content:'开';background:var(--accent);color:var(--on-accent,white)}
+
+#tabRail{display:flex;align-items:center;width:min(100%,930px);margin:auto;border-bottom:1px solid var(--line);flex:none}
+#quickChats{display:flex;flex:1;min-width:0;overflow-x:auto;gap:6px;padding:4px 10px;scrollbar-width:none}
+#quickChats button,.hubRow,.chatTabItem{display:flex;align-items:center;gap:7px}
+#quickChats button{background:var(--soft);padding:6px 10px;border-radius:10px;font-size:13px;flex:none;max-width:168px;min-height:35px}
+#quickChats button[aria-current=true]{background:var(--mint);color:var(--accent);font-weight:650}
+#quickChats span,.chatTabItem strong,.chatTabItem small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quickChats small,#tabCount,.chatTabItem small{color:var(--muted);flex:none;font-size:12px}
+#manageChats,.chatTabItem button:last-child{flex:none;display:grid;place-items:center;width:42px;height:42px;color:var(--muted)}
+#tabCount{margin-left:auto}
+.chatTabItem{padding:6px 0;border-bottom:1px solid var(--line)}
+.chatTabItem button{min-height:44px;text-align:left;font-size:14px;color:var(--accent)}
+.chatTabItem button:first-child{flex:1;min-width:0;color:var(--ink);font-size:15px}
+.chatTabItem small{margin-top:5px}
+#clearTabs{color:var(--accent)}
+@media(max-height:520px){#tabRail{display:none}}

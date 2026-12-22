@@ -85,6 +85,7 @@ let findState = null;
 const drafts = new Map();
 const aliases = new Map();
 const projectModels = new Map();
+let openChats = [], tabSignature = '', lastViewed = null;
 let recipes = [];
 const presets = [
   '请结合当前进度，列出已完成、待解决和下一步，先不要改动文件。',
@@ -116,6 +117,7 @@ function discardDrafts() {
   for (const id of ['queueRows','enqueueDraft','filterRoot']) $(id).replaceChildren();
   scope = ''; saveWarning = false; drafts.clear();
   projectModels.clear(); clearModelTarget();
+  clearChatTabs();
   try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem('conversation'); } catch {}
 }
 function saveDrafts() {
@@ -129,7 +131,7 @@ function saveDrafts() {
     entries.push({id,text:d.text,files,rootId:d.rootId,dir:d.dir,model:d.model,effort:d.effort,pending:d.pending,forkRequest:d.forkRequest,waiting:d.waiting,skipped});
   }
   try {
-    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
     saveWarning = false;
   } catch {
     // A stale persisted draft must not come back as an unsent instruction.
@@ -144,6 +146,12 @@ function restoreDrafts(s) {
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  if (Array.isArray(cache.openChats)) {
+    for (const item of cache.openChats.slice(0,8)) {
+      if (!validChatTab(item) || openChats.some(t=>t.id===item.id)) continue;
+      openChats.push({id:item.id,rootId:item.rootId,pin:item.pin===true && openChats.filter(t=>t.pin).length<4});
+    }
+  }
   if (!s.readOnly && Array.isArray(cache.projectModels)) for (const record of cache.projectModels) {
     if (!record || !rootById(record.rootId) || typeof record.model !== 'string' || typeof record.effort !== 'string') continue;
     if (record.model && record.model.length <= 200 && record.effort.length <= 40)
@@ -859,6 +867,7 @@ function controls() {
   renderQueue();
   renderBoard();
   renderHub();
+  refreshChatTabs();
   renderSlash();
   $('expandPrompt').disabled = !editableDraft();
   if ($('draftEditor').open && !validEditor()) clearEditor();
@@ -2049,6 +2058,7 @@ const shortcuts = [
   ['edit','放大编辑指令',()=>editPrompt(),editableDraft],
   ['model','模型与推理强度',()=>$('settings').onclick(),()=>!$('settings').disabled],
   ['files','电脑文件',openBrowser,()=>!$('project').disabled],
+  ['tabs','会话标签',showChatTabs],
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
   ['find','查找对话',openFind,()=>!!current],
   ['handoff','交接导出',openHandoff,canExport],
@@ -2421,6 +2431,93 @@ function clearHub() {
   visible('hubDraftSection',false);
   visible('hubFork',false); visible('forkHint',false); write('forkHint','');
 }
+function validChatTab(item) {
+  return !!item && !!item.id && !!rootById(item.rootId) && byThread(item.id)?.rootId===item.rootId;
+}
+function clearChatTabs() {
+  openChats=[]; lastViewed=null; tabSignature='';
+  $('quickChats').replaceChildren(); $('tabRows').replaceChildren();
+  visible('tabRail',false); write('tabCount','');
+  if ($('chatTabs').open) $('chatTabs').close();
+}
+function removeChatTabs(match) {
+  openChats=openChats.filter(t=>!match(t));
+  refreshChatTabs(); saveDrafts();
+}
+function showChatTabs() {
+  if (mode!=='chat') return;
+  closeFind();
+  if ($('hub').open) clearHub();
+  show('chatTabs'); tabSignature=''; refreshChatTabs();
+}
+function refreshChatTabs() {
+  if (first || mode!=='chat') return;
+  const before=openChats.length;
+  openChats=openChats.filter(validChatTab);
+  let changed=before!==openChats.length;
+  if (!selected) lastViewed=null;
+  const thread=byThread(selected);
+  if (thread && selected!==lastViewed && rootById(thread.rootId)) {
+    lastViewed=selected;
+    const existing=openChats.find(t=>t.id===selected);
+    openChats=openChats.filter(t=>t!==existing);
+    openChats.unshift(existing || {id:selected,rootId:thread.rootId,pin:false});
+    if (openChats.length>8) openChats.splice(openChats.findLastIndex(t=>!t.pin),1);
+    changed=true;
+  }
+  if (changed) saveDrafts();
+  const rows = openChats.slice().sort((a,b)=>Number(b.pin)-Number(a.pin)).map(t=>{
+    const d=drafts.get(t.id), info=byThread(t.id);
+    const status=info.status==='approval'?'待确认':busy(info.status)||info.desktopBusy?'执行中':
+      d?.pending?'待核对':(d?.text || d?.files.length)?'草稿':'';
+    return {...t,name:titleOf(info),status,project:rootById(t.rootId).name};
+  });
+  const key=JSON.stringify([selected,rows,$('chatTabs').open]);
+  if (tabSignature===key) return;
+  tabSignature=key;
+  const live=t=>mode==='chat' && validChatTab(t) && openChats.some(a=>a.id===t.id && a.rootId===t.rootId);
+  const go=t=>{
+    if (!live(t)) return;
+    if ($('chatTabs').open) $('chatTabs').close();
+    if (selected!==t.id) switchTo(t.id);
+  };
+  write('tabCount',String(rows.length));
+  visible('tabRail',rows.length>1 || rows.some(t=>t.pin));
+  const rail=$('quickChats'), x=rail.scrollLeft || 0;
+  rail.replaceChildren(...rows.map(t=>{
+    const b=make('button');
+    b.setAttribute('aria-current',String(t.id===selected));
+    b.title=t.project+' · '+t.name;
+    b.append(make('span','',(t.pin?'★ ':'')+t.name));
+    if (t.status) b.append(make('small','',t.status));
+    b.onclick=()=>go(t);
+    return b;
+  }));
+  rail.scrollLeft=changed ? 0 : x;
+  if (!$('chatTabs').open) return;
+  $('tabRows').replaceChildren(...rows.map(t=>{
+    const line=make('div','chatTabItem'), title=make('button'),pin=make('button','',t.pin?'取消固定':'固定'),close=make('button');
+    title.append(make('strong','',t.name),make('small','',[t.project,t.status].filter(Boolean).join(' · ')));
+    title.onclick=()=>go(t);
+    pin.setAttribute('aria-pressed',String(t.pin));
+    pin.onclick=()=>{
+      if (!live(t)) return;
+      if (!t.pin && openChats.filter(i=>i.pin).length>=4) return toast('最多固定四个会话。');
+      openChats.find(i=>i.id===t.id).pin=!t.pin;
+      saveDrafts();refreshChatTabs();
+    };
+    close.append(icon('cross'));close.setAttribute('aria-label','移除标签 '+t.name);
+    close.onclick=()=>{if (live(t)) removeChatTabs(i=>i.id===t.id);};
+    line.append(title,pin,close);
+    return line;
+  }));
+  if (!rows.length) $('tabRows').append(make('p','tip','打开对话后，会在这里保留入口。'));
+  $('clearTabs').disabled=!rows.some(t=>!t.pin);
+}
+$('hubTabs').onclick=$('manageChats').onclick=showChatTabs;
+$('clearTabs').onclick=()=>removeChatTabs(t=>!t.pin);
+$('chatTabs').addEventListener('close',()=>{if (!$('chatTabs').open) $('tabRows').replaceChildren();});
+
 function draftVisible(id,d) {
   const t = id === null ? null : byThread(id);
   return !snapshot.readOnly && d && !!rootById(d.rootId) && (id === null ||

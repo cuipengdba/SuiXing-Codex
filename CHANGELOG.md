@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.9.0 · 多会话切换
+
+在最近打开的会话间切换，固定常用标签，查看未发送草稿和运行状态。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.9.0)
+
 ## V2.8.0 · 对话分支
 
 在新的 Codex 线程里探索另一种解法，保留原对话和工作目录。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.8.0)
