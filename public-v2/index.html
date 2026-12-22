@@ -416,7 +416,7 @@
   </dialog>
   <dialog id="hub" class="sheet" aria-labelledby="hubHeading">
     <div class="sheetBody">
-      <div class="sheetTitle"><h2 id="hubHeading">工作台</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div class="sheetTitle"><h2 id="hubHeading">工作台</h2><small id="phoneVersion"></small><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
       <div class="hubInfo">
         <div><strong id="hubProject"></strong><span id="hubStatus"></span></div>
         <p id="hubThread"></p><p id="hubProgress"></p>
@@ -435,6 +435,7 @@
       </div>
       <button id="hubFork" hidden><svg class="icon"><use href="#forkIcon"/></svg><span id="forkLabel">创建对话分支</span></button>
       <p id="forkHint" class="tip" role="status" hidden></p>
+      <button id="hubTimeline" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>任务时间线<span id="traceCount"></span></button>
       <button id="hubInbox" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>待办收件箱<span id="hubUnread"></span></button>
       <button id="hubTabs" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>会话标签<span id="tabCount"></span></button>
       <section id="hubDraftSection" hidden><h3>继续草稿</h3><div id="hubDrafts"></div></section>
@@ -465,6 +466,13 @@
       <div class="projectHeader"><h3>最近对话</h3><button id="projectAll">查看全部</button></div>
       <div id="projectThreads"></div>
       <p id="projectHelp" class="tip"></p>
+    </div>
+  </dialog>
+  <dialog id="traceSheet" class="sheet" aria-label="任务时间线">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2>任务时间线</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip" id="traceInfo"></p>
+      <div id="traceRows"></div>
     </div>
   </dialog>
   <dialog id="inbox" class="sheet" aria-label="待办收件箱">

@@ -470,6 +470,8 @@ function render(data) {
   put('networkNote',data.networkNote);
   connectionInfo(data);
   const diag=data.diagnostics;
+  byId('appVersion').hidden=!diag?.version;
+  put('appVersion',diag?.version?'v'+diag.version:'');
   if(diag)put('diagnostics',[
     '随行Codex v'+diag.version+(diag.bundled?' 安装版':' 源码版'),
     'Node.js '+diag.runtime+' '+diag.arch,
@@ -505,6 +507,7 @@ function disconnect() {
   drawModels([]);
   put('networkNote','');
   byId('auditList').replaceChildren();
+  byId('appVersion').hidden=true;
   put('diagnostics','电脑服务未连接。');
   byId('scopeEditor').close();byId('deviceRoots').replaceChildren();
   put('codeHint','');

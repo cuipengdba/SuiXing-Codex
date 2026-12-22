@@ -45,3 +45,13 @@ test('locked writer returns draft to phone, confirmed branch preserves original 
  assert.equal(p.run('drafts.get("a").text'),'keep');
  assert.deepEqual(p.requests.filter(q=>q.body).map(q=>q.path),['/api/send','/api/fork']);
 });
+
+test('live version and timeline update from service data and clear after switching',async()=>{
+ const p=mockPage({search:'?thread=a'});p.state.appVersion='7.8.9';
+ p.thread.timeline={events:[{at:1000,label:'阶段'}]};await settle();
+ p.ui.openHub.onclick();assert.equal(p.ui.phoneVersion.textContent,'v7.8.9');
+ p.ui.hubTimeline.onclick();assert.equal(p.ui.traceRows.childElementCount,1);
+ p.thread.timeline.events.push({at:2000,label:'结束'});await p.run('refresh()');
+ assert.equal(p.ui.traceRows.children[0].children[1].textContent,'结束');
+ p.ui.new.onclick();await settle();assert.equal(p.ui.traceRows.childElementCount,0);
+});

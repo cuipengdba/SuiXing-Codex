@@ -236,6 +236,8 @@ export class Jobs {
     const q=control.canAnswer?this.active.get(id)?.queue[0]:undefined;
     return {...this.describe(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
+      timeline:!views&&owner&&t.trace?.generation===this.catalog.generation&&
+        (owner==='desktop'||owner===t.trace.owner)?{events:t.trace.events.slice(),trimmed:!!t.trace.trimmed}:undefined,
       activity:control.mode==='local'?this.active.get(id)?.activity.view():undefined,
       changes:control.mode==='other'?[]:t.review?.list()||[],
       question:q&&{id:q.id,items:q.questions,expires:q.expires},

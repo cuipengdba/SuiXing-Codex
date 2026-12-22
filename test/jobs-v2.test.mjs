@@ -703,3 +703,17 @@ test('occupied desktop writer rejects before receipt acceptance and can resume o
   assert.equal(workers[1].calls.find(c=>c.method==='turn/start').params.threadId,remote);
   assert(!jobs.find(id).writerBusy);
 });
+
+test('timeline is bounded, attributed, and survives completion without exposing commands',async t=>{
+  const {jobs,workers,storage}=await fixture(t);
+  const {id}=await jobs.send({text:'test'},'phone');await settle();
+  const w=workers[0];
+  for(let i=0;i<90;i++)w.event('item/started',{item:{id:String(i),type:'commandExecution',command:'PRIVATE-ARG'}});
+  w.complete();await settle();
+  const a=(await jobs.get(id,'phone')).timeline;
+  assert(a.trimmed);assert.equal(a.events.length,80);assert.equal(a.events.at(-1).label,'本轮完成');
+  assert(!JSON.stringify(a).includes('PRIVATE-ARG'));
+  assert(!(await jobs.get(id,'other')).timeline);
+  assert((await jobs.get(id,'desktop')).timeline);
+  assert(!fs.readFileSync(storage,'utf8').includes('本轮完成'));
+});

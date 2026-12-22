@@ -444,6 +444,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange',interruptSpeech);
 window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
+  clearTrace();
   clearEditor();
   closeSlash();
   renderActivity();
@@ -897,7 +898,7 @@ function controls() {
   renderHub();
   refreshChatTabs();
   renderProjects();
-  renderInbox();
+  renderInbox();syncTrace();
   $('welcomeProjects').disabled = noProjects || first;
   renderSlash();
   $('expandPrompt').disabled = !editableDraft();
@@ -961,6 +962,35 @@ function clearInbox(){
   for(const id of ['inboxRoot','inboxRows'])$(id).replaceChildren();
   visible('attention',false);write('inboxHint','');write('attentionCount','');write('hubUnread','');
 }
+let traceId='',traceSignature='';
+function clearTrace(){
+  traceId=traceSignature='';
+  $('traceRows').replaceChildren();write('traceInfo','');write('traceCount','');write('phoneVersion','');
+  if($('traceSheet').open)$('traceSheet').close();
+}
+function openTrace(){
+  if(!canExport()||snapshot.readOnly)return;
+  clearHub();traceId=selected;show('traceSheet');syncTrace();
+}
+function syncTrace(){
+  const events=current?.timeline?.events||[];
+  visible('hubTimeline',!!current&&!snapshot.readOnly);
+  write('traceCount',events.length?events.length+' 项':'');
+  write('phoneVersion',snapshot.appVersion?'v'+snapshot.appVersion:'');
+  visible('phoneVersion',!!snapshot.appVersion);
+  if(!$('traceSheet').open)return;
+  if(!canExport()||snapshot.readOnly||traceId!==selected)return clearTrace();
+  const sig=JSON.stringify(current.timeline)||'empty';
+  if(sig===traceSignature)return;
+  traceSignature=sig;
+  write('traceInfo',!events.length?'本次服务尚无这条对话的随行任务记录。只显示本机或发起设备可见的步骤。':
+    current.timeline.trimmed?'仅显示最近 80 条事件，新事件在上方。':'最近一次随行任务 · 最新事件在上方');
+  $('traceRows').replaceChildren(...events.slice().reverse().map(e=>{
+    const row=make('div');row.append(make('time','',new Date(e.at).toTimeString().slice(0,8)),make('span','',e.label));return row;
+  }));
+}
+$('hubTimeline').onclick=openTrace;
+$('traceSheet').addEventListener('close',()=>{if(!$('traceSheet').open){traceId=traceSignature='';$('traceRows').replaceChildren();write('traceInfo','');}});
 function openInbox(){
   if(mode!=='chat'||first)return;
   closeFind();clearHub();show('inbox');renderInbox();
@@ -2188,6 +2218,7 @@ const shortcuts = [
   ['inbox','待办收件箱',openInbox],
   ['tabs','会话标签',showChatTabs],
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
+  ['timeline','任务时间线',openTrace,()=>!!current&&!snapshot.readOnly],
   ['find','查找对话',openFind,()=>!!current],
   ['handoff','交接导出',openHandoff,canExport],
   ['prompts','常用指令',openRecipes,editableDraft],

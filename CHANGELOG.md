@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.2.0 · 任务时间线
+
+按发生顺序查看任务步骤、工具状态及等待确认的过程，结束后仍能回看。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.2.0)
+
 ## V3.1.0 · 待办收件箱
 
 在一个列表中找到等待审批、需要回答、执行失败和刚结束的任务。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.1.0)

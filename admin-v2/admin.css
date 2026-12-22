@@ -193,3 +193,7 @@ dialog .actions{justify-content:flex-end;margin-top:22px}
 .rootOption input{flex:none;width:18px;height:18px;accent-color:#08796d}
 .rootOption small{display:block;overflow-wrap:anywhere;color:#536864;margin-top:4px}
 #devices .link{font-size:13px}
+
+#appVersion{display:inline-flex;align-items:center;border:1px solid #cfe7df;border-radius:8px;padding:3px 7px;font:600 12px/1.2 "Segoe UI",sans-serif;color:#086657;letter-spacing:.1px;background:#eff9f5;white-space:nowrap}
+#appVersion[hidden]{display:none}
+@media(max-width:400px){.topbar .brand{gap:5px;font-size:16px}.topbar .preview{padding:7px;font-size:13px}.topbar .preview svg{display:none}#appVersion{padding:3px 5px;font-size:11px}}

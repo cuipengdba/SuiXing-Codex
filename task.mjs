@@ -86,6 +86,11 @@ export class Task{
   constructor(jobs,t,owner,bridge,expected,authorized){
     Object.assign(this,{jobs,t,owner,bridge,expected,authorized,queue:[],outputs:new Set(),lines:new Map()});
   }
+  record(label){
+    const events=this.t.trace.events;
+    events.push({label,at:Date.now()});
+    if(events.length>80){events.shift();this.t.trace.trimmed=true}
+  }
   message(role,text){
     const m={role,text:String(text||'').slice(0,120000),at:Date.now()};
     this.t.messages.push(m);this.t.updatedAt=this.t.lastEventAt=m.at;return m;
@@ -110,6 +115,8 @@ export class Task{
   }
   async start(input){
     const b=this.bridge,t=this.t;
+    t.trace={owner:this.owner,generation:this.expected.generation,events:[]};
+    this.record(t.remote?'核对原对话':'启动新任务');
     this.review=t.review=new Review(t,this.jobs.spaces);
     b.on('offline',()=>this.finish('连接中断，请稍后重试。'));
     b.on('event',m=>this.event(m));b.on('request',m=>this.request(m));
@@ -147,7 +154,7 @@ export class Task{
       model:t.model||undefined,effort:t.effort||undefined});
     if(this.done)return;
     if(!r?.turn?.id)fault('没有收到本轮任务编号，请刷新检查结果。',409);
-    this.turn=r.turn.id;
+    this.turn=r.turn.id;this.record('已开始执行');
     t.liveStep='正在处理指令';t.lastEventAt=Date.now();
     const waiting=this.starting;this.starting=null;
     for(const event of waiting)this.event(event);
@@ -178,6 +185,7 @@ export class Task{
         this.message('status','已跳过敏感、无法完整展示或超出上限的提问，请让 Codex 用普通文字询问。');
         return;
       }
+      this.record('等待回答');
       this.queue.push({kind:'question',id:randomUUID(),rpc:m.id,turn:this.turn,...batch,expires:Date.now()+300000});
       this.t.status='approval';this.jobs.save();
       return;
@@ -195,6 +203,7 @@ export class Task{
     if(!info||this.queue.length>=16){
       b.respond(m.id,{decision:'decline'});this.message('status','无法完整显示操作内容，已拒绝本次授权。');return;
     }
+    this.record(command?'等待核对命令':'等待核对文件');
     this.queue.push({id:randomUUID(),rpc:m.id,itemId:p.itemId,label,...info,expires:Date.now()+300000});
     this.t.status='approval';this.jobs.save();
   }
@@ -210,6 +219,7 @@ export class Task{
     this.queue.shift();
     this.t.status=this.queue.length?'approval':'running';
     this.message('status',cancel?'已跳过本次提问。':'已向 Codex 提交回答。');
+    this.record(cancel?'已跳过问题':'已提交回答');
     this.bridge.respond(batch.rpc,response);this.jobs.save();
   }
   approve(id,allow){
@@ -220,6 +230,7 @@ export class Task{
     if(allow)this.ensureSession();
     this.queue.shift();this.t.status=this.queue.length?'approval':'running';
     this.message('status',allow?'已允许本次操作。':'已拒绝本次操作。');
+    this.record(allow?'已同意本次操作':'已拒绝本次操作');
     this.bridge.respond(a.rpc,{decision:allow?'accept':'decline'});this.jobs.save();
   }
   refuse(a,decision='decline'){
@@ -231,6 +242,7 @@ export class Task{
     this.queue=this.queue.filter(a=>!old.includes(a));
     if(respond)for(const a of old)this.refuse(a);
     this.t.status=this.queue.length?'approval':'running';
+    this.record('确认请求已失效');
     this.message('status',note);this.jobs.save();
   }
   tick(){
@@ -261,6 +273,16 @@ export class Task{
     if((p.turnId||p.turn?.id)!==this.turn||(p.turn?.id&&p.turn.id!==this.turn))return;
     const item=p.item;
     this.activity.update(m.method,p);
+    if(m.method==='turn/plan/updated')this.record('任务计划更新');
+    if(m.method==='item/started'||m.method==='item/completed'){
+      const type=new Map([['commandExecution','本地命令'],['fileChange','文件变更'],['webSearch','网页检索'],
+        ['mcpToolCall','工具调用'],['agentMessage','回答'],['collabAgentToolCall','协作任务']]).get(item?.type);
+      if(type){
+        const failed=item.success===false||['failed','interrupted','declined'].includes(item.status)||
+          (Number.isInteger(item.exitCode)&&item.exitCode!==0);
+        this.record(type+(m.method==='item/started'?' · 开始':failed?' · 未完成':' · 结束'));
+      }
+    }
     this.t.lastEventAt=Date.now();
     if(m.method==='item/started'){
       this.t.liveStep=({commandExecution:'正在执行本地操作',fileChange:'正在修改项目文件',agentMessage:'正在撰写回答'})[item?.type]||'正在处理指令';
@@ -300,6 +322,7 @@ export class Task{
     const {t,jobs}=this;
     for(const a of this.queue)this.refuse(a);
     this.queue=[];
+    if(t.trace)this.record(this.stopping?'已停止':error?'任务未完成':'本轮完成');
     if(this.stopping)t.lastError=this.message('status','任务已停止。');
     else if(error)t.lastError=this.message('error',error);
     t.status=error&&!this.stopping?'error':'idle';t.updatedAt=t.lastEventAt=Date.now();t.revision=randomUUID();

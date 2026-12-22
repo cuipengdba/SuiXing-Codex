@@ -7,7 +7,7 @@ import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 import {inspectFile} from './preview.mjs';
 import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
-import {backup,diagnostics} from './maintenance.mjs';
+import {backup,diagnostics,version as appVersion} from './maintenance.mjs';
 const base=import.meta.dirname;
 const pcCookie='sx_community_admin';
 const generation=new WeakMap();
@@ -203,7 +203,7 @@ export function listener(services,pc){
         case '/api/state':{
           const draftScope=bridge.ready?createHmac('sha256',secret)
             .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly])).digest('hex'):null;
-          return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
+          return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),appVersion,draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
         }
         case '/api/fork-receipt':
           if(policy.readOnly)fault('此设备只有查看权限。',403);
