@@ -15,6 +15,12 @@
 | 通知 | 页面在线时可主动开启完成提醒，正文不含任务信息 | 不提供浏览器被系统关闭后的后台推送 |
 | 访问与撤销 | 可用移动网络、Wi-Fi 或自有 HTTPS 入口 | 默认仅本机。临时隧道经过 Cloudflare，重启需重新配对。固定入口需自有 HTTPS 代理或 Cloudflare 命名隧道 |
 
+## V4.2.3 临时网址和配对
+
+- 在 Windows 上用安装版开启 Cloudflare 临时访问。保持同一个网址，验证通过后从公网打开配对页。未配对请求读取对话状态返回 401，请求电脑管理接口返回 404。
+- 用 Edge 和 WebKit 在 390、924 和 1440 像素宽度下模拟临时网址等待和验证通过。验证完成只自动出码一次，手动生成后不会重复出码。
+- 在 iPhone 14 Pro 尺寸的 WebKit 中，用隔离会话重现未授权设备普通发送遇到占用的情况。电脑启用直发权限后，原配对仍有效。刷新、重新选择原会话并输入文字，两次追问均在同一条记录收到模拟回答。更改授权前请另存草稿。以上测试不覆盖实体手机的网络切换与语音功能。
+
 ## V4.2.2 手机接续工作区
 
 在 Windows 的 Codex 0.179.0 上使用隔离的测试账户、本机模拟模型和 iPhone 14 Pro 尺寸的 WebKit 验证。以下测试不涉及真实用户会话或真实模型回答。
@@ -125,7 +131,7 @@ Android 模拟器请使用主分支的测试脚本。它会等待输入框可编
 ## 升级与支持
 
 - V4.1 沿用 V0.1 以来的本机目录与对话索引格式。升级前使用管理页备份设置和索引，另行备份项目资料。应用不转移登录凭据。新能力取决于本机 Codex 版本，如果缺少运行状态或审批内容，会限制相关操作。
-- [V4.1.1 下载](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1) · [V4.1.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.0/SuiXing-Codex-4.1.0-win-x64.msi) · [升级和回退步骤](QUICKSTART.md) · [从源码构建与验证](../packaging/windows/README.md)
+- [V4.2.3 下载](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.3) · [V4.2.2 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.2.2/SuiXing-Codex-4.2.2-win-x64.msi) · [升级和回退步骤](QUICKSTART.md) · [从源码构建与验证](../packaging/windows/README.md)
 - 社区发布包未签名。请从本仓库的 Release 下载，核对配套 SHA256SUMS.txt。若电脑策略阻止安装，请联系管理员。
 - 出现安全问题请停止手机访问并撤销设备，通过 [安全报告说明](../SECURITY.md) 联系维护者。请勿发送配对材料、工作文件和真实聊天。维护者优先处理未授权访问和数据损坏，评估受影响版本，发布修复及升级或回退说明。
 

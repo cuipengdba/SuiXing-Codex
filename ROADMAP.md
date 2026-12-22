@@ -1,8 +1,16 @@
-# 随行Codex · V4.1
+# 随行Codex · V4.2
+
+## V4.2.1 至 V4.2.3 · 临时访问与原会话接续
+
+- [V4.2.3](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.3) 通过临时网址验证本机配对服务，等待网址生效后再自动出码。
+- [V4.2.2](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.2) 接续时限定当前工作区，发送受阻时保留草稿并说明如何开启直发。
+- [V4.2.1](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.1) 在电脑配对卡片提供「开启临时访问并配对」。
 
 ## V4.2.0 · 从常用图标回到电脑
 
 支持固定手机网址、按设备保存和撤销授权、断网后重新验证、Windows 登录自启。旧的临时域名无法保留。首次使用固定入口时，请按[设置步骤](docs/QUICKSTART.md)重新配对一次。
+
+## V4.1 · 电脑原会话直发
 
 [电脑原会话直发](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1) 解决桌面端答完后仍占用原会话的问题。手机经单独授权后可以给同一条记录投递文字消息。原窗口一直打开，测试中两次追问都留在同一会话。详见[使用说明](docs/QUICKSTART.md)和[验证范围](docs/COMPATIBILITY.md)。
 

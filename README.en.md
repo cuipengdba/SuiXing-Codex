@@ -2,26 +2,24 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v4.1.1](https://img.shields.io/badge/Version-v4.1.1-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi)
+[![Version v4.2.3](https://img.shields.io/badge/Version-v4.2.3-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.3)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.2.3/SuiXing-Codex-4.2.3-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.2.3/SuiXing-Codex-4.2.3-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.3) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v4.2.0 · Reuse your phone shortcut**
+**v4.2.3 · Pair after the temporary URL is verified**
 
-With your own HTTPS proxy or named Cloudflare tunnel, pair once in your usual browser or home screen app. The same approved device can reconnect after a service restart or in-place upgrade. Choose 30 days of inactivity or a fixed seven-day limit. The Windows installer also supports opt-in launch at sign-in. Temporary links still change. [Setup guide in Chinese](docs/QUICKSTART.md)
+Choose 「开启临时访问并配对」 on the PC. Keep the dashboard open while the app checks the same URL. If verification succeeds within 15 minutes, a pairing code appears automatically and stays valid for five minutes. [Setup guide in Chinese](docs/QUICKSTART.md)
 
-**v4.1.1 · Release highlights**
+**Continue a conversation that is still open on the PC**
 
-Send a follow-up directly to the original desktop conversation while the PC keeps it open. [Mobile guide (Chinese)](docs/MOBILE.md)
+Enable desktop history for the project and grant 「允许发送到电脑原会话」 to a trusted phone. After the current turn ends, type a follow-up and tap 「发送到电脑原会话」 above the input box. This sends text using the desktop model, permissions and approval settings. If a regular send is blocked by another writer or a workspace check, the phone keeps the draft. [Mobile guide in Chinese](docs/MOBILE.md)
 
-[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.0)
-
-V4.1 passed two consecutive follow-ups on the same thread in an isolated test using local Codex and synthetic responses. Physical phone testing remains outstanding.
+[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [V4.2.2 rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.2)
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 
