@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.4.0 · 长回答分段朗读
+
+查看正在朗读的文字，跳到上一段、下一段或指定段落，暂停后可以继续。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.4.0)
+
 ## V1.3.0 · 引用追问与常用指令
 
 把回答的节选引用到草稿，选择常用指令，也可以把自己的草稿存为当前标签页的模板。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.3.0)

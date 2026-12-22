@@ -175,3 +175,76 @@ test('听写与朗读互斥，退出时停止，浏览器缺少朗读能力仍�
   assert.equal(fallback.events.notice.length,1);
   assert(fallback.voice.supported);
 });
+
+test('播放时前后跳句，取消回调和无效句号不会错播或重复播',() => {
+  const {voice,events} = setup();
+  const source = {};
+  voice.read(source,'第一句。第二句。第三句。');
+  const first = events.spoken[0];
+  voice.seek(3);
+  assert.equal(voice.state().index,3);
+  assert.equal(voice.state().preview,'第三句。');
+  first.onend();
+  first.onerror({error:'interrupted'});
+  for (const position of [0,-1,4,'1',1.2,NaN]) voice.seek(position,true);
+  assert.equal(voice.state().paused,false);
+  assert.equal(events.spoken.length,2);
+  voice.changeRate(1.5);
+  voice.seek(2);
+  assert.equal(events.spoken.at(-1).rate,1.5);
+  events.spoken[1].onend();
+  events.spoken[2].onend();
+  events.spoken[3].onend();
+  assert.deepEqual(events.spoken.map(u => u.text),['第一句。','第三句。','第二句。','第三句。']);
+  assert.equal(voice.state().preview,'');
+  assert.equal(voice.state().index,0);
+  assert.equal(voice.segments(0,1).length,0);
+  assert.equal(events.cancelled,2);
+  assert.deepEqual(events.notice,[]);
+});
+
+test('暂停、中断状态下跳句保持静音，必须显式继续或点选一句',() => {
+  const {voice,events} = setup();
+  const source = {};
+  assert(voice.prepare(source,'第一句。第二句。\n~~~\n跳过\n~~~\n第三句。'));
+  assert.equal(voice.state().paused,true);
+  const parts = voice.segments(1,2);
+  assert.deepEqual([...parts],['第二句。','第三句。']);
+  parts[0] = '篡改';
+  voice.seek(3);
+  assert.equal(events.spoken.length,0);
+  voice.seek(2,true);
+  assert.equal(events.spoken[0].text,'第二句。');
+  voice.toggle();
+  events.spoken[0].onend();
+  assert.equal(voice.state().index,2);
+  voice.seek(1);
+  assert.equal(events.spoken.length,1);
+  voice.toggle();
+  assert.equal(events.spoken[1].text,'第一句。');
+  voice.interrupt();
+  voice.seek(3);
+  events.spoken[1].onerror({error:'audio-hardware'});
+  assert.equal(voice.state().interrupted,true);
+  assert.equal(events.spoken.length,2);
+  voice.toggle();
+  assert.equal(events.spoken[2].text,'第三句。');
+  assert.equal(voice.state().interrupted,false);
+  voice.reset();
+  voice.seek(1,true);
+  events.spoken[2].onend();
+  assert.equal(events.spoken.length,3);
+  assert.equal(voice.state().source,null);
+});
+
+test('选段不能打断听写，不支持朗读或只含代码时不会创建播放队列',() => {
+  const {voice,events} = setup();
+  voice.listen('草稿');
+  assert(!voice.prepare({},'一段话。'));
+  assert(voice.state().listening);
+  voice.cancel();
+  assert(!voice.prepare({},'~~~\n代码\n~~~'));
+  assert.equal(voice.state().total,0);
+  assert.equal(events.spoken.length,0);
+  assert(!setup({speechSynthesis:undefined}).voice.prepare({},'一段话。'));
+});

@@ -90,7 +90,7 @@
     <text x="720" y="162" class="center sub">Start on your PC. Continue on your phone.</text>
     <g transform="translate(1260 41)">
       <rect width="116" height="40" rx="20" fill="#ffffff" fill-opacity=".78" stroke="#beded6"/>
-      <text x="58" y="27" class="center label green weight">V1.3.0</text>
+      <text x="58" y="27" class="center label green weight">V1.4.0</text>
     </g>
   </g>
   <ellipse cx="720" cy="779" rx="674" ry="28" fill="#317b72" opacity=".09"/>

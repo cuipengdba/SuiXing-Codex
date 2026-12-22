@@ -22,6 +22,8 @@
     <symbol id="pauseVoice" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
     <symbol id="playVoice" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></symbol>
     <symbol id="endVoice" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+    <symbol id="skipVoice" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7zM19 5v14"/></symbol>
+    <symbol id="listVoice" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></symbol>
     <symbol id="plane" viewBox="0 0 48 48">
       <path fill="#133f43" d="M3.5 19.7 42 4.3c1.6-.7 3.1.9 2.5 2.6L30 44.1c-.6 1.6-2.9 1.7-3.6.2l-7.6-15.4L3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
       <path fill="#31c9aa" d="M42 4.3c.9-.4 1.9 0 2.3.8L18.8 28.9 3.4 23.2c-1.7-.6-1.7-2.8.1-3.5Z"/>
@@ -157,15 +159,21 @@
         <button id="checkReceipt">查询</button><button id="retrySend">原样重试</button><button id="clearPending">清除</button>
       </div>
       <div id="handoff" hidden><strong id="controlBadge"></strong><span id="desktopHint"></span><button id="reload">刷新</button></div>
-      <div id="reader" class="voiceBar" hidden>
-        <svg class="icon"><use href="#speaker"/></svg>
-        <span id="readPosition"></span>
-        <select id="readRate" aria-label="朗读语速，从下一句生效">
-          <option value="0.8">0.8×</option><option value="1" selected>1×</option>
-          <option value="1.2">1.2×</option><option value="1.5">1.5×</option><option value="2">2×</option>
-        </select>
-        <button id="toggleReader" class="iconBtn" aria-label="暂停朗读"><svg class="icon"><use href="#pauseVoice"/></svg></button>
-        <button id="stopReader" class="iconBtn" aria-label="停止朗读"><svg class="icon"><use href="#endVoice"/></svg></button>
+      <div id="reader" role="group" aria-label="回答朗读" hidden>
+        <button id="readPick" aria-haspopup="dialog" aria-controls="readChoices">
+          <span id="readPosition"></span><span id="readPreview"></span>
+          <svg class="icon"><use href="#listVoice"/></svg>选段
+        </button>
+        <div class="voiceBar">
+          <select id="readRate" aria-label="朗读语速，从下一句生效">
+            <option value="0.8">0.8×</option><option value="1" selected>1×</option>
+            <option value="1.2">1.2×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+          <button id="readPrev" class="iconBtn" aria-label="上一句"><svg class="icon"><use href="#skipVoice"/></svg></button>
+          <button id="toggleReader" class="iconBtn" aria-label="暂停朗读"><svg class="icon"><use href="#pauseVoice"/></svg></button>
+          <button id="readNext" class="iconBtn" aria-label="下一句"><svg class="icon"><use href="#skipVoice"/></svg></button>
+          <button id="stopReader" class="iconBtn" aria-label="停止朗读"><svg class="icon"><use href="#endVoice"/></svg></button>
+        </div>
       </div>
       <form id="compose">
         <div id="attachments" hidden></div>
@@ -227,6 +235,18 @@
       <pre id="diffBody" tabindex="0"></pre>
       <div id="diffPages">
         <button id="prevDiff">上一段</button><span id="diffPage"></span><button id="nextDiff">下一段</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="readChoices" class="sheet" aria-labelledby="readTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><svg class="icon"><use href="#speaker"/></svg><h2 id="readTitle">选段朗读</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip">点选一句开始朗读。长句会拆分，代码和网址会跳过。</p>
+      <div id="readLines"></div>
+      <div id="readPages" hidden>
+        <button id="readBack">上一页</button>
+        <span id="readRange" role="status"></span>
+        <button id="readMore">下一页</button>
       </div>
     </div>
   </dialog>

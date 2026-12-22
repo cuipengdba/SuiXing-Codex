@@ -64,7 +64,8 @@
       return {
         listening:!!input, stopping:!!input?.stopping, transcript:input?.text || '',
         source:player?.source || null, paused:!!player?.paused, interrupted:!!player?.interrupted, rate,voiceURI,
-        index:player ? player.index + 1 : 0, total:player?.chunks.length || 0
+        index:player ? player.index + 1 : 0, total:player?.chunks.length || 0,
+        preview:player?.chunks[player.index] || ''
       };
     }
     function update() { changed(state()); }
@@ -131,11 +132,17 @@
       }
     }
 
+    function silence(run) {
+      if (!run.utterance) return;
+      // Both synchronous cancel events and delayed callbacks must be inert.
+      run.utterance = null;
+      try { synth.cancel(); } catch {}
+    }
     function stop() {
       if (!player) return;
+      const run = player;
       player = null;
-      // Invalidate callbacks before cancel(), which may synchronously emit end.
-      try { synth.cancel(); } catch {}
+      silence(run);
       update();
     }
     // Cancel queued audio on backgrounding or output changes. A manual resume
@@ -144,8 +151,7 @@
       if (input) finish(input,true,true);
       if (!player || player.interrupted) return;
       player.paused = player.interrupted = true;
-      player.utterance = null;
-      try { synth.cancel(); } catch {}
+      silence(player);
       update();
     }
     function playPart(run) {
@@ -166,6 +172,8 @@
         utterance.onend = () => {
           if (run !== player || run.utterance !== utterance) return;
           run.utterance = null;
+          // Some engines end an utterance instead of suspending it on pause.
+          if (run.paused) return;
           run.index++;
           if (run.index === run.chunks.length) { player = null; update(); }
           else playPart(run);
@@ -178,6 +186,7 @@
           stop(); notice('朗读中断，请检查设备上的中文语音设置。');
         };
         update();
+        if (run !== player || run.utterance !== utterance || run.paused) return;
         if (synth.paused) synth.resume();
         synth.speak(utterance);
       } catch {
@@ -195,15 +204,44 @@
         update();
       } catch { stop(); notice('当前设备无法暂停或继续朗读。'); }
     }
-    function read(source,text) {
+    function start(source,text,paused) {
       if (input) return notice('请先结束听写，再朗读回答。');
       if (!synth || !env.SpeechSynthesisUtterance) return notice('当前浏览器不支持朗读，可尝试系统的朗读功能。');
-      if (player?.source === source) return toggle();
       const chunks = spokenChunks(text);
       if (!chunks.length) return notice('跳过代码和链接后，没有可朗读的文字。');
       stop();
-      player = {source,chunks,index:0,paused:false,utterance:null};
-      playPart(player);
+      player = {source,chunks,index:0,paused,utterance:null};
+      if (paused) update();
+      else playPart(player);
+    }
+    function read(source,text) {
+      if (player?.source === source) return toggle();
+      start(source,text,false);
+    }
+    // Opening the picker must never speak. Only an explicit choice can
+    // start playback while the reader is paused or interrupted.
+    function prepare(source,text) {
+      if (!source) return false;
+      if (player?.source !== source) start(source,text,true);
+      else if (!player.paused) {
+        player.paused = true;
+        silence(player);
+        update();
+      }
+      return !!player && player.source === source;
+    }
+    function segments(offset,count) {
+      if (!player || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(count) || count < 1) return [];
+      return player.chunks.slice(offset,offset + count);
+    }
+    function seek(position,play = false) {
+      const run = player;
+      if (!run || !Number.isInteger(position) || position < 1 || position > run.chunks.length) return;
+      silence(run);
+      run.index = position - 1;
+      if (play) run.paused = run.interrupted = false;
+      if (run.paused) update();
+      else playPart(run);
     }
     function changeRate(value) {
       if (![0.8,1,1.2,1.5,2].includes(value)) return;
@@ -215,7 +253,7 @@
     }
     return {
       supported:!!Recognition && env.isSecureContext !== false,
-      state,listen,complete,cancel,read,toggle,stop,changeRate,voices,chooseVoice,interrupt,
+      state,listen,complete,cancel,read,toggle,stop,prepare,segments,seek,changeRate,voices,chooseVoice,interrupt,
       reset() { cancel(); stop(); }
     };
   }

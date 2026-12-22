@@ -138,6 +138,8 @@ async function api(path, body) {
 }
 let micConfirmed = false, readingButton = null;
 let heldMic = null, autoRead = false, waitingAnswer = null;
+let readChoice = null;
+const readPageSize = 24;
 const voice = globalThis.CodexVoice?.create({
   env:window, changed:voiceChanged, notice:toast, help:reason => explainMic(reason),
   commit(target,text) {
@@ -169,11 +171,15 @@ function voiceChanged(state) {
   write('speechPreview',state.transcript);
   $('speechPreview').scrollTop = $('speechPreview').scrollHeight;
   if (readingButton && readingButton !== state.source) readLabel(readingButton,false,false);
+  if (readChoice && readChoice.source !== state.source) clearReadChoices(false);
   readingButton = state.source;
   visible('reader',!!state.source);
+  write('readPreview',state.preview);
+  write('readPosition',state.source ? (state.paused ? '已暂停 ' : '朗读中 ') + state.index + '/' + state.total : '');
+  $('readPrev').disabled = state.index <= 1;
+  $('readNext').disabled = state.index >= state.total;
   if (state.source) {
     readLabel(state.source,true,state.paused);
-    write('readPosition',(state.paused ? '已暂停 ' : '朗读中 ') + state.index + '/' + state.total);
     $('toggleReader').setAttribute('aria-label',state.paused ? '继续朗读' : '暂停朗读');
     $('toggleReader').replaceChildren(icon(state.paused ? 'playVoice' : 'pauseVoice'));
     $('readRate').value = String(state.rate);
@@ -236,8 +242,61 @@ $('acceptMic').onclick = () => {
 };
 $('finishMic').onclick = () => voice?.complete();
 $('cancelMic').onclick = () => voice?.cancel();
+function clearReadChoices(cancel) {
+  const choice = readChoice;
+  readChoice = null;
+  $('readLines').replaceChildren();
+  write('readRange','');
+  if ($('readChoices').open) $('readChoices').close();
+  if (cancel && choice?.fresh && readingButton === choice.source) voice.stop();
+}
+function showReadPage(offset) {
+  const choice = readChoice;
+  if (!choice || choice.source !== readingButton || offset < 0) return;
+  const {index,total} = voice.state();
+  if (offset >= total) return;
+  choice.offset = offset;
+  const lines = voice.segments(offset,readPageSize);
+  const buttons = lines.map((text,i) => {
+    const position = offset + i + 1;
+    const button = make('button');
+    button.append(make('span','readNumber',String(position)),make('span','',text));
+    if (position === index) button.setAttribute('aria-current','true');
+    button.onclick = () => {
+      if (readChoice !== choice || choice.offset !== offset || readingButton !== choice.source ||
+          !$('readChoices').open || document.hidden || !choice.source.isConnected) return;
+      clearReadChoices(false);
+      voice.seek(position,true);
+    };
+    return button;
+  });
+  $('readLines').replaceChildren(...buttons);
+  $('readLines').scrollTop = 0;
+  visible('readPages',total > readPageSize);
+  $('readBack').disabled = !offset;
+  $('readMore').disabled = offset + lines.length >= total;
+  write('readRange', (offset + 1) + '–' + (offset + lines.length) + ' / ' + total);
+  buttons[index - offset - 1]?.scrollIntoView?.({block:'nearest'});
+}
+function chooseReading(source,text) {
+  if (!source?.isConnected || mode !== 'chat' || document.hidden || readChoice) return;
+  const fresh = source !== readingButton;
+  waitingAnswer = null;
+  if (!voice?.prepare(source,text)) return;
+  readChoice = {source,fresh};
+  show('readChoices');
+  showReadPage(Math.floor((voice.state().index - 1) / readPageSize) * readPageSize);
+}
+$('readChoices').addEventListener('close',() => {
+  if (!$('readChoices').open && readChoice) clearReadChoices(true);
+});
+$('readBack').onclick = () => { if (readChoice) showReadPage(readChoice.offset - readPageSize); };
+$('readMore').onclick = () => { if (readChoice) showReadPage(readChoice.offset + readPageSize); };
+$('readPick').onclick = () => chooseReading(readingButton);
+$('readPrev').onclick = () => voice?.seek(voice.state().index - 1);
+$('readNext').onclick = () => voice?.seek(voice.state().index + 1);
 $('toggleReader').onclick = () => voice?.toggle();
-$('stopReader').onclick = () => voice?.stop();
+$('stopReader').onclick = () => { waitingAnswer = null; voice?.stop(); };
 $('readRate').onchange = () => {
   voice?.changeRate(Number($('readRate').value));
   saveSpeechOptions();
@@ -1058,9 +1117,21 @@ function piece(item) {
     const read = make('button','copy voiceRead');
     read.title = '用浏览器或系统语音朗读';
     readLabel(read,false,false);
-    read.onclick = () => { waitingAnswer = null; voice.read(read,item.text); };
+    const readThread = selected;
+    read.onclick = () => {
+      if (mode !== 'chat' || readThread !== selected || document.hidden || !read.isConnected) return;
+      waitingAnswer = null; voice.read(read,item.text);
+    };
     node.reader = read;
     node.append(read);
+    if (item.text.length > 76 || /[。！？!?；;\n]\s*\S/.test(item.text)) {
+      const pick = make('button','copy voicePick');
+      pick.append(icon('listVoice'),'选段');
+      pick.setAttribute('aria-controls','readChoices');
+      pick.setAttribute('aria-haspopup','dialog');
+      pick.onclick = () => { if (readThread === selected) chooseReading(read,item.text); };
+      node.append(pick);
+    }
   }
   if (role === 'assistant' && navigator.clipboard && item.text) {
     const button = make('button','copy');
