@@ -36,6 +36,10 @@ The desktop can keep a conversation open for writing after it finishes a reply. 
 - **To keep a single conversation**, close it on the desktop, wait for the desktop to release it, refresh on the phone and check the latest message before sending again.
 - **To continue while away from your computer**, choose the option to fork with history and copy the draft. Review the text and attachments before sending. The new conversation has its own ID and shares the project files. Avoid simultaneous edits to the same files.
 
+[Draft retained](docs/assets/phone-v4-occupied.png) · [Follow up in a fork](docs/assets/phone-v4-branch.png) · [Resume the original](docs/assets/phone-v4-resumed.png)
+
+These examples use the installed V4.0 app with an isolated Codex profile, a mobile WebKit viewport and simulated replies.
+
 ## Pick up a project on your phone
 
 | Project workspace | Slash commands | Expanded editor |
