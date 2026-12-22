@@ -6,7 +6,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 import {inspectFile} from './preview.mjs';
-import {searchProject} from './project-search.mjs';
+import {searchProject,sourcePage} from './project-search.mjs';
 import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
 import {backup,diagnostics,version as appVersion} from './maintenance.mjs';
 const base=import.meta.dirname;
@@ -226,7 +226,7 @@ export function listener(services,pc){
       }
     }else{
       // Read-only search uses a POST body to keep private search text out of URL logs.
-      if(key==='/api/search'){
+      if(key==='/api/search'||key==='/api/source'){
         const input=await body(req);check();
         const folder=policy.root(input.rootId);
         const withinThread=()=>{
@@ -236,7 +236,8 @@ export function listener(services,pc){
             (!t.dir||input.dir===t.dir||input.dir.startsWith(t.dir+'/'));
         };
         if(!withinThread())fault('搜索仅限当前工作目录。',403);
-        return finish(searchProject(spaces,d.id,folder,input,()=>authorized()&&!res.destroyed&&withinThread()));
+        const read=key==='/api/search'?searchProject:sourcePage;
+        return finish(read(spaces,d.id,folder,input,()=>authorized()&&!res.destroyed&&withinThread()));
       }
       // A viewer may only open an existing desktop thread in its private
       // in-memory view. All other authenticated writes (including future

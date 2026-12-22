@@ -523,6 +523,27 @@
       <input hidden type="file" accept="image/*" capture="environment" id="cameraInput">
     </div>
   </dialog>
+  <dialog id="sourceReader" class="sheet" aria-labelledby="sourceTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="sourceTitle">按行阅读</h2><button class="iconBtn" data-dismiss aria-label="关闭阅读"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p id="sourcePath"></p>
+      <div id="lineNavigation">
+        <button id="linePrev">上一页</button>
+        <form id="lineForm">
+          <input type="number" id="lineJump" aria-label="跳转行号" inputmode="numeric" min="1" required>
+          <button id="lineGo">跳转</button>
+        </form>
+        <button id="lineNext">下一页</button>
+      </div>
+      <p id="linePosition"></p>
+      <div id="sourceLines"></div>
+      <p id="lineHint" role="status" class="tip"></p>
+      <div id="lineActions">
+        <button id="lineClear">清除选择</button><button class="primary" id="lineQuote">加入草稿</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="projectSearch" class="sheet" aria-labelledby="searchProjectTitle">
     <div class="sheetBody">
       <div class="sheetTitle"><h2 id="searchProjectTitle">搜索项目文件</h2><button class="iconBtn" data-dismiss aria-label="关闭搜索"><svg class="icon"><use href="#cross"/></svg></button></div>

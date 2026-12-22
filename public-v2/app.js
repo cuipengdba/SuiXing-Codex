@@ -3363,9 +3363,14 @@ function searchResult(view,ticket,row) {
   a.append(make('strong','',row.path),make('small','',row.line?'第 '+row.line+' 行':'文件名 · '+bytes(row.size)));
   if (row.line) a.append(make('code','',row.excerpt));
   globalThis.SxTransfer?.attach(a);
+  if (row.line) a.setAttribute('aria-label','阅读 '+row.path+' 第 '+row.line+' 行');
   const preview=a.onclick;
   a.onclick=e=>{
     if (!validProjectSearch(view)||view.ticket!==ticket) return e.preventDefault();
+    if (row.line) {
+      e.preventDefault();
+      return openSourceReader(view.rootId,row.path,row.line,row.sha256);
+    }
     preview?.(e);
   };
   return a;
@@ -3396,6 +3401,126 @@ $('searchProjectForm').onsubmit=async e=>{
     write('searchReport',err.message);
   } finally {if (valid()) $('searchGo').disabled=false;}
 };
+let sourceView=null;
+function canReadSource(rootId,path) {
+  if (mode!=='chat'||first||!rootById(rootId)||selected&&!current) return false;
+  const d=draft();
+  return d.rootId===rootId&&underMention(path,d.dir)&&path!==d.dir;
+}
+function sourceValid(s) {
+  return s&&s===sourceView&&$('sourceReader').open&&scope===s.scope&&screen===s.screen&&
+    selected===s.thread&&canReadSource(s.rootId,s.path)&&draft()===s.draft&&s.dir===s.draft.dir;
+}
+function clearSourceReader() {
+  sourceView=null;
+  $('sourceLines').replaceChildren();
+  $('lineJump').value='';
+  for (const id of ['sourcePath','lineHint','linePosition','lineQuote']) write(id,'');
+}
+function openSourceReader(rootId,path,line,sha256) {
+  if (!canReadSource(rootId,path)) return;
+  clearSourceReader();
+  const d=draft(),dir=d.dir;
+  sourceView={rootId,path,dir,scope,screen,thread:selected,draft:d,sha256,from:0,to:0};
+  write('sourcePath',dir?path.slice(dir.length+1):path);
+  show('sourceReader');
+  return loadSource(line);
+}
+function updateSource(s,message='') {
+  const blocked=s.busy||!s.page||s.changed;
+  const {first=0,total=0,lines=[]}=s.page||{};
+  const start=Math.min(s.from,s.to||s.from), end=Math.max(s.from,s.to);
+  $('lineJump').disabled=$('lineGo').disabled=!!blocked;
+  $('linePrev').disabled=!!blocked||first<=1;
+  $('lineNext').disabled=!!blocked||first+lines.length>total;
+  visible('lineActions',!snapshot.readOnly);
+  $('lineClear').disabled=!!blocked||!start;
+  $('lineQuote').disabled=!!blocked||!start||!editableDraft()||end-start>=60;
+  write('lineQuote',start?'引用 '+(end-start+1)+' 行到草稿':'加入草稿');
+  for (const row of $('sourceLines').children) {
+    if (!snapshot.readOnly) row.setAttribute('aria-pressed',String(start>0&&row.number>=start&&row.number<=end));
+  }
+  write('lineHint',message||(snapshot.readOnly?'只读设备可翻页查看。':
+    !start?'点一行选择起点，再点另一行选择终点。可跨页，最多 60 行。':
+    end-start>=60?'所选范围超过 60 行，请重新选择。':
+    s.to?'已选第 '+start+'–'+end+' 行。再点一行重新选择。':'已选第 '+start+' 行。点另一行扩展范围。'));
+}
+async function readSource(s,range,apply) {
+  if (!sourceValid(s)||s.busy||s.changed) return;
+  const {rootId,path,dir,thread,sha256}=s;
+  s.busy=true;
+  updateSource(s,range.to?'正在核对文件版本…':'正在读取…');
+  try {
+    const data=await api('source',{rootId,path,dir,thread,sha256,...range});
+    if (!sourceValid(s)) return;
+    s.busy=false;
+    const message=apply(data);
+    if (sourceValid(s)) updateSource(s,message);
+  } catch(err) {
+    if (!sourceValid(s)) return;
+    s.busy=false;
+    if (err.status===401) return notifyError(err);
+    if ([403,404,409].includes(err.status)) {
+      s.changed=true;
+      $('sourceLines').replaceChildren();
+      write('linePosition','');
+    }
+    updateSource(s,err.message);
+  }
+}
+function loadSource(line) {
+  const s=sourceView;
+  if (!sourceValid(s)||!Number.isSafeInteger(line)||line<1||line>(s.page?.total??Infinity)) return;
+  return readSource(s,{line},page=>{
+    const {lines,first,total,sha256}=page;
+    s.page=page;
+    s.sha256=sha256;
+    $('lineJump').value=String(line);
+    $('lineJump').max=String(total);
+    write('linePosition','第 '+first+'–'+(first+lines.length-1)+' 行 · 共 '+total+' 行');
+    const rows=lines.map((text,i)=>{
+      const number=first+i;
+      const node=make(snapshot.readOnly?'div':'button',number===line?'lineTarget':'');
+      node.number=number;
+      node.append(make('span','',String(number)),make('code','',text));
+      if (!snapshot.readOnly) node.onclick=()=>{
+        if (!sourceValid(s)||s.page!==page||s.busy||s.changed||snapshot.readOnly) return;
+        if (s.from&&!s.to) s.to=number;
+        else {s.from=number;s.to=0;}
+        updateSource(s);
+      };
+      return node;
+    });
+    $('sourceLines').replaceChildren(...rows);
+    rows[line-first].scrollIntoView?.({block:'center'});
+  });
+}
+$('linePrev').onclick=()=>{if (sourceView?.page) return loadSource(Math.max(1,sourceView.page.first-60));};
+$('lineNext').onclick=()=>{
+  const p=sourceView?.page;
+  if (p) return loadSource(p.first+p.lines.length);
+};
+$('lineForm').onsubmit=e=>{e.preventDefault();return loadSource(Number($('lineJump').value));};
+$('lineClear').onclick=()=>{
+  const s=sourceView;
+  if (!sourceValid(s)||s.busy||s.changed) return;
+  s.from=s.to=0;
+  updateSource(s);
+};
+$('lineQuote').onclick=()=>{
+  const s=sourceView;
+  if (!sourceValid(s)||!s.from||!editableDraft()||$('lineQuote').disabled) return;
+  const line=Math.min(s.from,s.to||s.from),to=Math.max(s.from,s.to), before=$('prompt').value;
+  return readSource(s,{line,to},({lines})=>{
+    if (!editableDraft()||$('prompt').value!==before) return '草稿已变化，请核对后再引用。';
+    const path=s.dir?s.path.slice(s.dir.length+1):s.path;
+    const note='引用 '+path+':'+line+(to===line?'':'-'+to)+'\n'+lines.map(text=>'> '+text).join('\n');
+    if (note.length+before.length+(before&&!before.endsWith('\n')?1:0)>16000) return '草稿超过 16000 字符，请减少引用行数。';
+    closeDialogs();
+    appendPrompt(note);
+  });
+};
+$('sourceReader').addEventListener('close',()=>{if (!$('sourceReader').open) clearSourceReader();});
 $('useDir').onclick = () => {
   const d = draft();
   if (mention || snapshot.readOnly || selected || d.posting || uploading(d) || !rootById(browseRoot)) return;

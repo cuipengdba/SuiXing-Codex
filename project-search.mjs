@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {fault} from './jobs.mjs';
 
@@ -24,10 +25,12 @@ async function readText(file,check) {
     chunks.push(part);
   }
   if (bytes!==file.size) return null;
+  const raw=Buffer.concat(chunks);
   let text;
-  try {text=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));}
+  try {text=new TextDecoder('utf-8',{fatal:true}).decode(raw);}
   catch {return null;}
-  return /[\x00-\x08\x0b\x0e-\x1f]/.test(text)?null:text;
+  if (/[\x00-\x08\x0b\x0e-\x1f]/.test(text)) return null;
+  return {text,sha256:createHash('sha256').update(raw).digest('hex')};
 }
 function excerpt(line,start,size) {
   const from=Math.max(0,start-56),to=from+size+100;
@@ -73,10 +76,11 @@ export function searchProject(spaces,device,rootId,{dir='',word,kind='all'},allo
         if (!textOnly(e.name)||file.size>maxSize) {skipped++;continue;}
         bytes+=file.size;
         if (bytes>8*1024*1024){limited=true;break scan;}
-        let text;
-        try {text=await readText(file,check);}
+        let doc;
+        try {doc=await readText(file,check);}
         catch {check();skipped++;continue;}
-        if (text===null){skipped++;continue;}
+        if (!doc){skipped++;continue;}
+        const {text,sha256}=doc;
         if (!text.toLowerCase().includes(needle)) continue;
         let n=0;
         for (const line of text.split(/\r\n?|\n/)) {
@@ -84,11 +88,39 @@ export function searchProject(spaces,device,rootId,{dir='',word,kind='all'},allo
           if (n%1024===0 && performance.now()>=until){limited=true;break scan;}
           const i=line.toLowerCase().indexOf(needle);
           if (i<0) continue;
-          hits.push({...row,line:n,excerpt:excerpt(line,i,needle.length)});
+          hits.push({...row,line:n,sha256,excerpt:excerpt(line,i,needle.length)});
           if (hits.length>=48){limited=true;break scan;}
         }
       }
     }
     return {hits,files,skipped,limited};
+  });
+}
+
+const lineLimit=1200, pageSize=60;
+export function sourcePage(spaces,device,rootId,{dir='',path,line=1,to,sha256},allowed) {
+  if (typeof path!=='string'||path.includes('\\')||typeof dir!=='string'||dir.includes('\\')||
+      (dir&&!path.startsWith(dir+'/'))) fault('只能读取当前目录中的文件。',403);
+  if (!Number.isSafeInteger(line)||line<1||to!==undefined&&
+      (!Number.isSafeInteger(to)||to<line||to-line>=60||!sha256)) fault('请选择连续的 1 到 60 行。',400);
+  return guarded(device,allowed,async check=>{
+    const file=spaces.file(rootId,path);
+    if (!textOnly(file.name)||file.size>maxSize) fault('只支持不超过 512 KiB 的文本文件。',400);
+    const doc=await readText(file,check);
+    if (!doc) fault('文件内容变化或不属于 UTF-8 文本。',409);
+    if (sha256!==undefined&&sha256!==doc.sha256) fault('文件已改动，请关闭后重新搜索或预览。',409);
+    const all=doc.text.split(/\r\n?|\n/);
+    if (all.length>1&&all.at(-1)==='') all.pop();
+    if (line>all.length||to>all.length) fault('该行不存在，请刷新文件。',400);
+    if (to!==undefined) {
+      const lines=all.slice(line-1,to);
+      if (lines.some(s=>s.length>lineLimit)||lines.join('\n').length>6000)
+        fault('无法引用折叠的长行，选中内容最多 6000 字符。',400);
+      return {lines};
+    }
+    const first=Math.floor((line-1)/pageSize)*pageSize+1;
+    const lines=all.slice(first-1,first-1+pageSize).map(text=>text.length<=lineLimit?text:
+      text.slice(0,lineLimit).toWellFormed()+'…〔长行已折叠〕');
+    return {sha256:doc.sha256,first,total:all.length,lines};
   });
 }

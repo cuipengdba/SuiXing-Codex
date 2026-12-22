@@ -91,6 +91,12 @@ globalThis.SxTransfer=(()=>{
       if(info.text)box.append(make('pre','sxText',info.text));
       else if(info.kind!=='photo')box.append(make('p','tip','该格式或文件大小仅支持摘要预览。'));
       box.append(make('small','sxHash','SHA-256 '+info.sha256));
+      const rootId=url.searchParams.get('rootId'), path=url.searchParams.get('path');
+      if (info.kind==='text'&&info.size<=524288&&path&&canReadSource(rootId,path)) {
+        const read=make('button','sxLink','按行阅读'+(snapshot.readOnly?'':'与引用'));
+        read.onclick=()=>{if (dlg.open&&scope===screen) openSourceReader(rootId,path,1,info.sha256);};
+        box.append(read);
+      }
       const action=make('button','sxPrimary','校验并准备下载');
       const load=async()=>{
         action.disabled=true;status.textContent='正在下载和核对 SHA-256…';

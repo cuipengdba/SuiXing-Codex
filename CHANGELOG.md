@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.4.0 · 按行阅读和引用代码
+
+从搜索结果跳到源文件，按行阅读并把选中片段引用到当前草稿。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.4.0)
+
 ## V3.3.0 · 项目全文搜索
 
 在工作目录中跨文件搜索文件名和正文，点命中项打开文件。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.3.0)
