@@ -18,7 +18,7 @@ header{background:white;border-bottom:1px solid var(--edge)}
 .folderButtons{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 #setup{margin-bottom:18px;background:#f9fffc}
 #setup .caption,#localNote,#workspaceBusy{margin-top:6px}
-#workspaceBusy{color:#745728}
+#workspaceBusy,#pairingWarning{color:#745728}
 code{font:14px/1.5 Consolas,monospace;overflow-wrap:anywhere}
 .command{display:flex;align-items:center;gap:6px;justify-content:space-between;padding:5px 10px;border:1px solid var(--edge);border-radius:10px;background:#f2f8f5;color:var(--green)}
 .command code{user-select:all;min-width:0}
@@ -187,6 +187,26 @@ dialog .actions{justify-content:flex-end;margin-top:22px}
 #privatePanel,#auditPanel{margin-top:14px;font-size:13px;line-height:1.7}
 #privatePanel summary,#auditPanel summary{cursor:pointer;color:#096b5e;font-weight:600}
 #privateOrigin{padding:10px;width:100%;border-radius:9px;border:1px solid #d1e1dd;margin-top:8px;font-size:14px}
+#fixedProblem{margin-top:6px;color:#914c22;overflow-wrap:anywhere}
+#fixedSummary{overflow-wrap:anywhere}
+#startupPanel{margin-top:8px}
+#startupToggle{width:100%;justify-content:space-between;padding-inline:0;text-align:left}
+#startupToggle::after{flex:none}
+#fixedEditor[open]{width:min(510px,94%);display:flex;flex-direction:column;max-height:92vh;max-height:92dvh}
+#fixedBody{overflow:auto;overscroll-behavior:contain;margin:3px -7px 0;padding:0 7px 5px}
+#fixedBody :is(input,select){display:block;width:100%;min-width:0;padding:9px 10px;min-height:42px;border:1px solid #b7cdc4;color:var(--ink);background:white;border-radius:10px;font:inherit}
+#fixedBody :disabled{background:#f4f8f6;color:var(--gray)}
+#fixedBody select:focus-visible{outline:3px solid #29937d;outline-offset:3px}
+#fixedBody .caption{margin:6px 0 0}
+#fixedBody .fieldLabel{margin-top:12px}
+#fixedBody .command{margin-top:8px}
+#fixedBody .alert{margin:8px 0;color:#834817;font-size:14px;padding:9px 12px}
+#removeFixed{margin-top:8px;text-align:left;font-size:13px}
+#fixedEditor .actions{margin-top:12px;flex-wrap:wrap}
+@media(max-width:490px){
+  #fixedBody :is(input,select){font-size:16px}
+  #fixedPanel .row .link{font-size:13px}
+}
 #auditList{max-height:165px;overflow:auto}
 #scopeEditor[open]{display:flex;flex-direction:column;width:min(560px,94%);max-height:90vh;max-height:90dvh}
 #scopeBody{overflow:auto;overscroll-behavior:contain;margin:6px -6px 0;padding-inline:6px}

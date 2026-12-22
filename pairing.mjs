@@ -1,6 +1,7 @@
 import {randomBytes,randomInt,randomUUID,timingSafeEqual,createHash} from 'node:crypto';
 import QRCode from 'qrcode';
 import {fault} from './jobs.mjs';
+import {binding,forget,restore,save} from './device-store.mjs';
 const token=()=>randomBytes(32).toString('base64url');
 const hash=s=>createHash('sha256').update(s).digest();
 const same=(a,b)=>timingSafeEqual(hash(a),hash(b));
@@ -11,20 +12,60 @@ export function readCookie(headers,key){
   return x.length===1?x[0].slice(key.length+1):'';
 }
 export class Pairing{
+  #context=null;
+  #file=null;
   constructor(revoke){this.records=new Map();this.revoke=revoke;this.failures=[];this.challenge=null}
+  get persistent(){return !!this.#context}
+  get cookieAge(){return this.#context?.days===30?30*86400:maxAge}
+  resume(options){
+    try{
+      const ctx=binding(options);
+      if(this.#context?.key!==ctx.key||this.#file!==ctx.file){
+        this.suspend();
+        if(this.#file&&this.#file!==ctx.file)forget(this.#file);
+        this.#file=ctx.file;
+        this.records=restore(ctx);
+        this.#context=ctx;
+      }
+      this.clean();
+      return [...this.records.values()].filter(d=>!d.pending).length;
+    }catch{
+      this.suspend();
+      fault('无法恢复固定入口授权，请在电脑检查设置。',503);
+    }
+  }
+  persist(){
+    if(!this.#context)return;
+    try{save(this.#context,this.records)}
+    catch{
+      this.suspend();
+      fault('设备授权保存失败，已暂停授权，请在电脑检查。',503);
+    }
+  }
+  suspend(){
+    this.challenge=null;
+    this.#context=null;
+    const ids=[...this.records.keys()];
+    this.records.clear();
+    for(const id of ids)this.revoke?.(id);
+  }
+  reset(file=this.#file){
+    this.suspend();
+    try{
+      if(this.#file)forget(this.#file);
+      if(file&&file!==this.#file)forget(file);
+      this.#file=null;
+    }catch{fault('未能清除保存的设备授权，请检查存储目录。',503)}
+  }
   clean(){
     const now=Date.now();
     this.failures=this.failures.filter(t=>now-t<60000);
     if(this.challenge?.expires<now)this.challenge=null;
     for(const d of this.records.values())if(d.expires<=now)this.remove(d.id);
   }
-  reset(){
-    this.challenge=null;
-    for(const d of this.records.values())this.remove(d.id);
-  }
   async issue(url){
     this.clean();
-    if(!url)fault('远程连接还未就绪。',409);
+    if(!url||this.#context&&this.#context.origin!==url)fault('远程连接还未就绪。',409);
     const code=String(randomInt(1e12)).padStart(12,'0'),secret=token();
     const challenge={code,secret,expires:Date.now()+5*60000,attempts:0};
     this.challenge=challenge;
@@ -47,25 +88,38 @@ export class Pairing{
       expires:Date.now()+2*60000,lastSeen:Date.now()};
     this.records.set(d.id,d);return {value,check:d.check};
   }
-  lookup(value){
+  lookup(value,active=true){
     this.clean();
-    if(value.length!==43)return null;
+    if(typeof value!=='string'||value.length!==43)return null;
     const h=hash(value);
-    for(const r of this.records.values())if(timingSafeEqual(r.digest,h)){r.lastSeen=Date.now();return r}
+    for(const r of this.records.values())if(timingSafeEqual(r.digest,h)){
+      if(!active&&this.#context)return r;
+      r.lastSeen=Date.now();
+      // Only trusted, active devices refresh the optional inactivity window.
+      if(!r.pending&&this.#context?.days===30&&r.lastSeen+this.cookieAge*1000-r.expires>=300000){
+        r.expires=r.lastSeen+this.cookieAge*1000;
+        this.persist();
+      }
+      return r;
+    }
     return null;
   }
   decide(id,allow){
     this.clean();const d=this.records.get(id);if(!d?.pending||typeof allow!=='boolean')fault('配对申请已过期。',409);
-    if(allow){d.pending=false;d.expires=Date.now()+maxAge*1000;delete d.check}
+    if(allow){d.pending=false;d.lastSeen=Date.now();d.expires=d.lastSeen+this.cookieAge*1000;delete d.check;this.persist()}
     else this.remove(id);
   }
   remove(id){
-    if(this.records.delete(id))this.revoke?.(id);
+    const d=this.records.get(id);
+    if(!this.records.delete(id))return;
+    try{this.revoke?.(id)}finally{if(!d.pending)this.persist()}
   }
   info(){
     this.clean();const c=this.challenge;
-    const arr=[...this.records.values()].map(({digest,...rest})=>rest);
-    return {link:c&&c.qr?{qr:c.qr,code:c.code,expires:c.expires}:null,
+    const arr=[...this.records.values()].map(({id,device,expires,lastSeen,pending,check,roots,scopeVersion,readOnly,desktopRelay})=>
+      ({id,device,expires,lastSeen,pending,...(pending?{check}:{roots:roots?.slice(),scopeVersion,readOnly,desktopRelay,persistent:this.persistent})}));
+    return {persistent:this.persistent,pairingDays:this.cookieAge/86400,
+      link:c&&c.qr?{qr:c.qr,code:c.code,expires:c.expires}:null,
       pending:arr.filter(d=>d.pending),devices:arr.filter(d=>!d.pending)};
   }
 }

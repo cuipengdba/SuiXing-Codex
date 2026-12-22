@@ -11,6 +11,7 @@ $oldVersion = '0.2.0'
 $version = $env:SX_VERSION
 $hash = $env:SX_SHA256
 $pinned = @{
+    '4.1.1' = '2a1f9f92a04ed842175efcc0db79f30b4e6639abb2bfcbd5a31d81cf8f7e5ef3'
     '4.1.0' = '9df5925533da40746fed8a190bfc6e38d8f6e60c99021337c5f6fc18182afe5c'
     '4.0.0' = 'c020ebade7d15de07ec25ae6d9c0a7310bb2801b483a07656b10c739896cd6d5'
     '3.0.0' = '64cd7ec67092e4523f74691575ba1a4185a18d0f59560e4aa06bff9526265228'
@@ -32,6 +33,9 @@ $localData = [Environment]::GetFolderPath('LocalApplicationData')
 $install = Join-Path $localData 'Programs\SuiXingCodexDesktop'
 $store = Join-Path $localData 'SuixingCodexCommunity-v01'
 $exe = Join-Path $install 'SuiXing.exe'
+$withStartup = [version]$version -ge [version]'4.2.0'
+$runKey = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'
+$runName = 'SuiXingCodexDesktop'
 $shortcuts = @(
     (Join-Path ([Environment]::GetFolderPath('Desktop')) '打开随行Codex.lnk'),
     (Join-Path ([Environment]::GetFolderPath('Programs')) '打开随行Codex.lnk')
@@ -148,6 +152,62 @@ function Invoke-SxInstaller([string]$action,[string]$msi) {
     if ($proc.ExitCode -ne 0) {throw "$action failed with exit $($proc.ExitCode)"}
 }
 
+function Invoke-SxStartup([ValidateSet('--startup-status','--startup-on','--startup-off','--background')][string]$action,[int]$expected=0) {
+    # Never -Wait for the descendants of a logon launcher. The server should outlive it.
+    $p = Start-Process -FilePath $exe -WorkingDirectory $install -ArgumentList $action -WindowStyle Hidden -PassThru
+    if (!$p.WaitForExit(55000) -or $p.ExitCode -ne $expected) {
+        throw "Unexpected launcher result for $action (wanted $expected, got $($p.ExitCode))"
+    }
+}
+
+function Confirm-SxLogon {
+    $hostFile = Join-Path $store 'host.json'
+    Invoke-SxStartup '--startup-status' 10
+    Invoke-SxStartup '--background' 10
+    if (Test-Path -LiteralPath $hostFile) {throw 'Started after opt-out'}
+    Invoke-SxStartup '--startup-on'
+    Invoke-SxStartup '--startup-status'
+    $registered = [Microsoft.Win32.Registry]::GetValue($runKey,$runName,$null)
+    if ($registered -cne ('"' + $exe + '" --background')) {throw 'Unexpected startup command'}
+    Invoke-SxStartup '--startup-off'
+    Invoke-SxStartup '--startup-status' 10
+    if ($null -ne [Microsoft.Win32.Registry]::GetValue($runKey,$runName,$null)) {throw 'Opt-out failed'}
+    Invoke-SxStartup '--startup-on'
+
+    # This workflow is restricted to empty hosted runners. Nothing is paired
+    # and no authentication, model or remote access is needed for this check.
+    Invoke-SxStartup '--background'
+    $instance = Get-Content -LiteralPath $hostFile -Raw | ConvertFrom-Json
+    $child = Get-Process -Id $instance.pid
+    if ($child.Path -ne (Join-Path $install 'tools\node.exe') -or
+        $instance.instance -cnotmatch '^[a-f0-9]{32}$' -or $instance.port -lt 1024 -or $instance.port -gt 65535) {
+        throw 'Unexpected background process'
+    }
+    Invoke-SxStartup '--background'
+    $second = Get-Content -LiteralPath $hostFile -Raw | ConvertFrom-Json
+    if ($second.instance -cne $instance.instance -or $second.pid -ne $instance.pid -or
+        @(Get-ChildItem -LiteralPath $store -Filter 'open-*.key').Count) {
+        throw 'Duplicate process or unexpected logon ticket'
+    }
+    $origin = "http://127.0.0.1:$($instance.port)"
+    $params = @{Headers=@{'X-Panel'='1';Origin=$origin};NoProxy=$true;MaximumRedirection=0;TimeoutSec=10}
+    if ((Invoke-RestMethod -Uri "$origin/_local/instance" @params).instance -cne $instance.instance) {
+        throw 'Background identity mismatch'
+    }
+    $key = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+    $file = Join-Path $store "open-$($instance.instance).key"
+    $stream = [IO.File]::Open($file,'CreateNew','Write','None')
+    try { $stream.Write([Text.Encoding]::ASCII.GetBytes($key)) } finally { $stream.Dispose() }
+    $params.WebSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+    $null = Invoke-RestMethod -Uri "$origin/unlock" -Method Post -ContentType 'application/json' -Body (@{key=$key} | ConvertTo-Json) @params
+    $state = Invoke-RestMethod -Uri "$origin/admin/status" @params
+    if ($state.network -ne 'local' -or $state.devices.Count -or $state.publicUrl) {throw 'Unexpected mobile access'}
+    $null = Invoke-RestMethod -Uri "$origin/admin/shutdown" -Method Post -ContentType 'application/json' -Body '{}' @params
+    if (!$child.WaitForExit(15000) -or (Test-Path -LiteralPath $hostFile)) {throw 'Background server did not stop'}
+    Invoke-SxStartup '--startup-status'
+    Write-Host 'Verified opt-in, opt-out, silent logon, instance reuse, and independent shutdown'
+}
+
 function Confirm-SxVersion([string]$expected) {
     $products = @(Get-SxProducts)
     if ($products.Count -ne 1 -or (Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne "$expected.0") {
@@ -171,10 +231,16 @@ function Confirm-SxRemoved {
         if (Test-Path -LiteralPath $item) {throw 'Launcher or shortcut still present'}
     }
     if ((Get-Content -LiteralPath $marker -Raw) -cne 'synthetic') {throw 'Personal store removed'}
+    if ($withStartup -and $null -ne [Microsoft.Win32.Registry]::GetValue($runKey,$runName,$null)) {
+        throw 'Logon item remains after uninstall'
+    }
     Write-Host 'Uninstall verified, synthetic data retained'
 }
 
 if (@(Get-SxProducts).Count -ne 0) {throw 'Runner already has an installed product'}
+if ($withStartup -and $null -ne [Microsoft.Win32.Registry]::GetValue($runKey,$runName,$null)) {
+    throw 'Runner already has a logon item'
+}
 foreach ($item in @($install,$store) + $shortcuts) {
     if (Test-Path -LiteralPath $item) {throw 'Runner has existing application data'}
 }
@@ -184,6 +250,7 @@ if ([version]$version -ge [version]'3.0.0') { $oldVersion = '2.0.0' }
 if ([version]$version -ge [version]'4.0.0') { $oldVersion = '3.0.0' }
 if ([version]$version -ge [version]'4.1.0') { $oldVersion = '4.0.0' }
 if ([version]$version -ge [version]'4.1.1') { $oldVersion = '4.1.0' }
+if ($withStartup) { $oldVersion = '4.1.1' }
 $old = Get-SxRelease $oldVersion $pinned[$oldVersion]
 $new = Get-SxRelease $version $hash
 $null = New-Item -ItemType Directory -Path $store
@@ -195,6 +262,7 @@ $initial = Confirm-SxVersion $oldVersion
 Invoke-SxInstaller '/i' $new
 $updated = Confirm-SxVersion $version
 if ($updated -eq $initial) {throw 'ProductCode unchanged after upgrade'}
+if ($withStartup) { Confirm-SxLogon }
 Invoke-SxInstaller '/x' $new
 Confirm-SxRemoved
 Invoke-SxInstaller '/i' $old

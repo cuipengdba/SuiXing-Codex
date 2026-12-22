@@ -29,6 +29,9 @@ Thumbs.db
 desktop.ini
 *.lnk
 host.json
+fixed-access.json
+trusted-phones.json
+trusted-phones.json.pending
 workspaces.json
 threads*.json
 auth.json

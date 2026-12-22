@@ -55,7 +55,7 @@ function download(res,file,authorized){
   pipeline(stream,guard,res,err=>{if(err)res.destroy()});
 }
 export function listener(services,pc){
-  const {jobs,queue,bridge,pairs,tunnel,secret,shutdown,spaces}=services;
+  const {jobs,queue,bridge,pairs,tunnel,secret,shutdown,spaces,fixed,startup}=services;
   const audit=services.audit??=new DeviceAudit();
   const computer={device:'电脑'};
   // The admin and the mobile listeners share a revocation counter.
@@ -71,6 +71,8 @@ export function listener(services,pc){
       if(proof)return json(proof);
     }
     const origin=pc?'http://'+services.adminHost:tunnel.publicUrl;
+    if(!pc&&!origin&&fixed?.enabled&&req.headers.host===new URL(fixed.info().origin).host)
+      fault('固定手机网址正在验证，稍后自动重试。',503);
     if(!origin||req.headers.host!==new URL(origin).host||!req.url.startsWith('/')||req.url.startsWith('//'))fault('服务未开放。',403);
     if(!pc&&req.headers['x-forwarded-proto']!=='https')fault('请使用 HTTPS。',403);
     if(pc&&(req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']||req.headers.forwarded))fault(blocked,403);
@@ -111,15 +113,35 @@ export function listener(services,pc){
       if(req.headers['x-panel']!=='1'&&!downloadPaths.has(key))fault(blocked,403);
     }
     if(pc&&key.startsWith('/admin/')){
-      if(!write&&key==='/admin/status')return json({...basic(),bundled:services.bundled===true,network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...pairs.info(),...jobs.admin(),
+      if(!write&&key==='/admin/status')return json({...basic(),bundled:services.bundled===true,network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...(fixed?.deviceInfo()??pairs.info()),...jobs.admin(),
+        fixed:fixed?.info(),startup:{available:startup?.available===true,enabled:startup?.enabled===true},
         networkMode:tunnel.networkMode,privateOrigin:tunnel.privateOrigin,verifiedAt:tunnel.verifiedAt,phonePort:tunnel.port,audit:audit.list(),diagnostics:diagnostics(services)});
       if(!write)fault('无此功能。',404);
       const v=await body(req);
       switch(key){
-        case '/admin/code':await pairs.issue(tunnel.publicUrl);break;
+        case '/admin/startup':
+          if(!startup||typeof v.enabled!=='boolean')fault('当前安装方式不支持登录自启。',409);
+          await startup.set(v.enabled);break;
+        case '/admin/fixed':
+        case '/admin/fixed-pause':
+        case '/admin/fixed-resume':
+        case '/admin/fixed-remove': {
+          if(!fixed)fault('当前版本不支持保存固定入口。',409);
+          if(busy())fault('请先等待任务结束。',409);
+          if(key==='/admin/fixed')fixed.configure(v);
+          else if(key==='/admin/fixed-pause')fixed.pause();
+          else if(key==='/admin/fixed-resume')fixed.resume();
+          else fixed.remove();
+          audit.record(fixed.enabled?'connect':'disconnect',computer);
+          break;
+        }
+        case '/admin/code':
+          if(fixed?.configured&&!fixed.verified)fault('请等固定网址和账户验证通过。',409);
+          await pairs.issue(tunnel.publicUrl);break;
         case '/admin/cancel-code':pairs.challenge=null;break;
         case '/admin/decision':{
           pairs.clean();
+          if(v.allow===true&&fixed?.configured&&!fixed.verified)fault('请等固定网址和账户验证通过。',409);
           const device=pairs.records.get(v.id);
           if(!device?.pending)fault('配对请求已过期。',409);
           if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces,v.readOnly,undefined,v.desktopRelay);
@@ -133,17 +155,23 @@ export function listener(services,pc){
           // Legacy project-only edits may not enable new access modes.
           if((v.readOnly!==undefined||v.desktopRelay!==undefined)&&v.scopeVersion===undefined)fault('请刷新管理页后再调整权限。',409);
           assignRoots(device,v.roots,spaces,v.readOnly,v.scopeVersion,v.desktopRelay);
+          pairs.persist();
           queue?.revoke(device.id);jobs.revoke?.(device.id);
           audit.record('scope',device,device.roots.length);break;
         }
         case '/admin/revoke':{
-          const device=pairs.records.get(v.id);
+          const grants=fixed?.stored()??pairs;
+          const device=grants.records.get(v.id);
+          if(!device&&fixed?.configured)fault('未找到该设备，请刷新后核对。',409);
+          grants.remove(v.id);
           if(device)audit.record('revoke',device);
-          pairs.remove(v.id);break;
+          break;
         }
         case '/admin/private':
+          if(fixed?.configured)fault('请先忘记固定入口，再切换连接方式。',409);
           tunnel.startPrivate(v.origin);audit.record('connect',computer);break;
         case '/admin/network':
+          if(fixed?.configured)fault('请先忘记固定入口，再切换连接方式。',409);
           if(typeof v.enabled!=='boolean')fault('参数无效。');
           if(v.enabled)tunnel.start();else tunnel.stop();
           audit.record(v.enabled?'connect':'disconnect',computer);break;
@@ -151,12 +179,15 @@ export function listener(services,pc){
         case '/admin/root-share':
         case '/admin/root-remove': {
           if(busy())fault('请等待任务结束后再修改工作区。',409);
+          const before=fixed?.configured&&JSON.stringify(spaces.list());
           let root;
           if(key==='/admin/root-add')root=spaces.add(v.path,v.desktop);
           else if(key==='/admin/root-share')root=spaces.share(v.id,v.desktop);
           else spaces.remove(v.id);
+          if(before&&before===JSON.stringify(spaces.list()))return json({ok:true,root});
           access.version++;
           queue?.clear();
+          fixed?.rootsChanged();
           jobs.invalidate();
           return json({ok:true,root});
         }
@@ -171,18 +202,25 @@ export function listener(services,pc){
       }return json();
     }
     if(!key.startsWith('/api/'))fault('未找到页面。',404);
-    const d=pc?{id:'desktop',pending:false}:pairs.lookup(readCookie(req.headers,cookie));
+    if(!pc&&fixed?.configured&&!fixed.verified)fault('固定入口正在恢复，请稍后重试。',503);
+    const phoneCookie=pc?'':readCookie(req.headers,cookie);
+    const active=req.headers['x-sx-active']==='1'&&req.headers['x-panel']==='1';
+    const d=pc?{id:'desktop',pending:false}:pairs.lookup(phoneCookie,active);
+    const setPhone=(v,age)=>res.setHeader('Set-Cookie',cookie+'='+v+'; Path=/; SameSite=Strict; Secure; HttpOnly; Max-Age='+age);
+    if(!pc&&active&&d&&!d.pending&&pairs.persistent&&pairs.cookieAge>maxAge){
+      setPhone(phoneCookie,Math.max(1,Math.ceil((d.expires-Date.now())/1000)));
+    }
     const policy=new DevicePolicy(spaces,jobs,d,pc);
     if(key==='/api/session'&&!write){
       if(!d||d.pending)return json({authenticated:false,pending:!!d?.pending,check:d?.check});
       return json({authenticated:true,computer:pc,...basic(),workspace:policy.workspace(),readOnly:policy.readOnly});
     }
-    const setPhone=(v,age)=>res.setHeader('Set-Cookie',cookie+'='+v+'; Path=/; SameSite=Strict; Secure; HttpOnly; Max-Age='+age);
     if(!pc&&write&&key==='/api/pair'){
       const v=await body(req);
       if(!tunnel.publicUrl||tunnel.publicUrl!==origin)fault('连接已关闭。',403);
       if(d)return json(d.pending?{ok:true,pending:true,check:d.check}:{ok:true,authenticated:true});
-      const r=pairs.pair(v.code,req.headers['user-agent']||'');setPhone(r.value,maxAge);
+      if(fixed?.configured&&!fixed.verified)fault('请等固定入口恢复后重试。',503);
+      const r=pairs.pair(v.code,req.headers['user-agent']||'');setPhone(r.value,pairs.cookieAge);
       audit.record('pair',pairs.lookup(r.value));
       return json({ok:true,pending:true,check:r.check});
     }
@@ -194,12 +232,12 @@ export function listener(services,pc){
     if(!d||d.pending)fault('请先在电脑上完成配对。',401);
     const version=access.version;
     const authorized=()=>!access.closing&&version===access.version&&policy.current()&&
-      (pc||tunnel.publicUrl===origin&&pairs.records.get(d.id)===d&&!d.pending&&d.expires>Date.now());
+      (pc||(!fixed?.configured||fixed.verified)&&tunnel.publicUrl===origin&&pairs.records.get(d.id)===d&&!d.pending&&d.expires>Date.now());
     const check=()=>{if(!authorized())fault('授权已变化，请刷新后重试。',403)};
     const finish=async (promise,threadId)=>{const result=await promise;check();if(threadId)policy.thread(threadId);return json(result)};
     check();
-    const currentScope=()=>bridge.ready?createHmac('sha256',secret)
-      .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly,policy.desktopRelay])).digest('hex'):null;
+    const currentScope=()=>bridge.ready?createHmac('sha256',!pc&&pairs.persistent?phoneCookie:secret)
+      .update(JSON.stringify([origin,d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly,policy.desktopRelay])).digest('hex'):null;
     const query=url.searchParams;
     const rootId=query.get('rootId'),dir=query.get('dir')??'';
     if(key==='/api/desktop-relay'){

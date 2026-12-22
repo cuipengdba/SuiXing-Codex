@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 [assembly:AssemblyTitle("随行Codex")]
 [assembly:AssemblyProduct("随行Codex")]
@@ -22,6 +23,37 @@ internal static class Entry {
     static readonly string Node=Path.Combine(Here,"tools","node.exe");
     static readonly string Store=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"),"SuixingCodexCommunity-v01");
     static readonly string Host=Path.Combine(Store,"host.json");
+    const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName="SuiXingCodexDesktop";
+    const int Disabled=10, Unavailable=11;
+    // Only the MSI launcher in its per-user location may manage this one value.
+    // Never read a command from the UI, replace a foreign value, or override
+    // the Windows startup app preferences.
+    static int Startup(string action) {
+        var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if(String.IsNullOrEmpty(local))return Unavailable;
+        var exe=Path.Combine(local,"Programs","SuiXingCodexDesktop","SuiXing.exe");
+        if(!String.Equals(Assembly.GetExecutingAssembly().Location,exe,StringComparison.OrdinalIgnoreCase)||
+            (File.GetAttributes(Path.GetDirectoryName(exe))&FileAttributes.ReparsePoint)!=0||
+            (File.GetAttributes(exe)&FileAttributes.ReparsePoint)!=0)return Unavailable;
+        string command="\""+exe+"\" --background";
+        bool enable=action=="--startup-on",disable=action=="--startup-off";
+        if(command.Length>260&&!disable)return Unavailable;
+        using(var key=enable?Registry.CurrentUser.CreateSubKey(RunKey):Registry.CurrentUser.OpenSubKey(RunKey,disable)){
+            if(key==null)return disable?0:Disabled;
+            var existing=key.GetValue(RunName,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+            if(existing!=null&&(key.GetValueKind(RunName)!=RegistryValueKind.String||
+                !String.Equals(existing as string,command,StringComparison.Ordinal)))return Unavailable;
+            if(disable){
+                if(existing!=null)key.DeleteValue(RunName,false);
+                return 0;
+            }
+            if(existing!=null)return 0;
+            if(!enable)return Disabled;
+            key.SetValue(RunName,command,RegistryValueKind.String);
+            return 0;
+        }
+    }
     static readonly JavaScriptSerializer JS=new JavaScriptSerializer();
     sealed class Instance {
         public int pid {get;set;}
@@ -70,7 +102,7 @@ internal static class Entry {
         string exe=Discover();
         if(!String.IsNullOrEmpty(exe))start.EnvironmentVariables["SUIXING_CODEX_BIN"]=exe;
         using(var p=Process.Start(start)){
-            for(int i=0;i<100;i++){
+            for(int i=0;i<200;i++){
                 Thread.Sleep(150);
                 Instance h=ReadHost();
                 if(h!=null&&h.pid==p.Id)return h;
@@ -117,14 +149,20 @@ internal static class Entry {
     [STAThread]
     static int Main(string[] args){
         bool check=args.Length==1&&args[0]=="--check";
-        Application.EnableVisualStyles();
+        bool background=args.Length==1&&args[0]=="--background";
+        bool startup=args.Length==1&&(args[0]=="--startup-on"||args[0]=="--startup-off"||args[0]=="--startup-status");
+        if(args.Length!=0&&!check&&!background&&!startup)return 4;
         try{
+            if(startup)return Startup(args[0]);
             using(var m=new Mutex(false,@"Local\SuiXingCodexDesktopLauncher")){
                 try { if(!m.WaitOne(30000))return 2; }catch(AbandonedMutexException){}
                 try{
+                    // A delayed logon invocation may arrive after opt-out.
+                    if(background&&Startup("--startup-status")!=0)return Disabled;
                     Directory.CreateDirectory(Store);
                     if((File.GetAttributes(Store)&FileAttributes.ReparsePoint)!=0)throw new Exception("个人数据文件夹必须是普通本地目录。");
                     var h=ReadHost()??StartLocal();
+                    if(background)return 0;
                     var origin="http://127.0.0.1:"+h.port;
                     string key=WriteTicket(h);
                     if(check)return Verify(origin,key);
@@ -133,7 +171,7 @@ internal static class Entry {
             }
             return 0;
         }catch(Exception){
-            if(!check)MessageBox.Show("暂时无法打开随行Codex。请确认已设置默认浏览器、安装文件完整，且个人文件夹和本地应用数据目录可写。若问题持续，请先退出本工具再修复安装。","随行Codex",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            if(args.Length==0)MessageBox.Show("暂时无法打开随行Codex。请确认已设置默认浏览器、安装文件完整，且个人文件夹和本地应用数据目录可写。若问题持续，请先退出本工具再修复安装。","随行Codex",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             return 1;
         }
     }

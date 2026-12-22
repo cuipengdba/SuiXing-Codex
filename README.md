@@ -14,6 +14,10 @@
 
 [**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
 
+**v4.2.0 · 固定手机网址**
+
+从 V4.2.0 开始，可在控制台设置自己的 HTTPS 入口，在同一浏览器或主屏幕图标中配对一次。升级、重启或断网恢复后，原授权有效时可直接进入。可选择登录 Windows 后自动启动。[配置固定入口](docs/QUICKSTART.md)
+
 **v4.1.1 · 电脑原会话直发**
 
 桌面端仍占用原对话时，现在可以从手机发文字追问。电脑保持打开，消息和回答写入同一条会话。 [手机操作指南](docs/MOBILE.md)

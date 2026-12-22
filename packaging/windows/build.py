@@ -297,19 +297,32 @@ def verify(tmp, version, msi):
     powershell(tmp, """
         $wi = New-Object -ComObject WindowsInstaller.Installer
         $db = $wi.OpenDatabase($env:SX_MSI, 0)
-        $query = $db.OpenView('SELECT `Action`,`Sequence` FROM `InstallExecuteSequence`')
+        $query = $db.OpenView('SELECT `Action`,`Sequence`,`Condition` FROM `InstallExecuteSequence`')
         $query.Execute()
         $sequence = @{}
-        while ($row = $query.Fetch()) { $sequence[$row.StringData(1)] = $row.IntegerData(2) }
+        while ($row = $query.Fetch()) {
+            $sequence[$row.StringData(1)] = $row.IntegerData(2)
+            if ($row.StringData(1) -ceq 'RemoveUserStartup' -and
+                $row.StringData(3) -cne 'Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE') {
+                throw 'Startup cleanup must run on explicit uninstall only'
+            }
+        }
         $query.Close()
         if ($sequence.InstallInitialize -lt 1 -or $sequence.RemoveExistingProducts -le $sequence.InstallInitialize -or
             $sequence.RemoveExistingProducts -ge $sequence.InstallFiles) { throw 'Upgrade rollback missing' }
-    """, SX_MSI=str(msi))
+        if ($env:SX_STARTUP -eq '1' -and
+            ($sequence.RemoveUserStartup -le $sequence.InstallInitialize -or
+             $sequence.RemoveUserStartup -ge $sequence.RemoveFiles)) { throw 'Missing startup cleanup' }
+    """, SX_MSI=str(msi), SX_STARTUP='1' if tuple(map(int, version.split('.'))) >= (4, 2, 0) else '0')
     shortcuts = product.findall('.//{*}Shortcut')
     require(len(shortcuts) == 2 and all(x.get('Target') == '[#LauncherFile]' for x in shortcuts),
             'Unexpected shortcuts')
     actions = product.findall('{*}CustomAction')
-    require(len(actions) == 1 and actions[0].get('FileKey') == 'LauncherFile' and not actions[0].get('ExeCommand'),
+    expected_actions = {'LaunchPanel': ''}
+    if tuple(map(int, version.split('.'))) >= (4, 2, 0):
+        expected_actions['RemoveUserStartup'] = '--startup-off'
+    require(len(actions) == len(expected_actions) and all(a.get('FileKey') == 'LauncherFile' for a in actions)
+            and {a.get('Id'): a.get('ExeCommand', '') for a in actions} == expected_actions,
             'Unexpected custom action')
     manifest = json.loads(read(tmp / 'build/manifest.json'))
     payload = tmp / 'expanded/File'

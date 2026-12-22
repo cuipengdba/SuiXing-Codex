@@ -11,6 +11,10 @@
 
 [**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.1.1) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
+**v4.2.0 · Reuse your phone shortcut**
+
+With your own HTTPS proxy or named Cloudflare tunnel, pair once in your usual browser or home screen app. The same approved device can reconnect after a service restart or in-place upgrade. Choose 30 days of inactivity or a fixed seven-day limit. The Windows installer also supports opt-in launch at sign-in. Temporary links still change. [Setup guide in Chinese](docs/QUICKSTART.md)
+
 **v4.1.1 · Release highlights**
 
 Send a follow-up directly to the original desktop conversation while the PC keeps it open. [Mobile guide (Chinese)](docs/MOBILE.md)

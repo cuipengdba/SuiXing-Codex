@@ -66,7 +66,7 @@ export class Tunnel{
   expire(){
     // After system sleep, do not trust stale status while a new probe runs.
     if(this.session&&this.verifiedAt!==null&&Date.now()-this.verifiedAt>interval+deadline+5000)
-      this.stop('私有 HTTPS 连接验证已过期，请重新连接并配对。');
+      this.stop(this.networkMode==='fixed'?'固定网址暂时离线，等待重新验证。':'私有 HTTPS 连接验证已过期，请重新连接并配对。');
   }
   stop(note){
     const p=this.p;this.p=null;p?.kill();
@@ -78,12 +78,12 @@ export class Tunnel{
     this.networkNote=note||'远程连接已关闭。';
     this.drop();
   }
-  startPrivate(value){
+  startPrivate(value,activate=null){
     const origin=privateOrigin(value);
     if(this.p||this.session)reject('请先关闭当前手机访问。',409);
-    this.networkMode='private';this.privateOrigin=origin;
+    this.networkMode=activate?'fixed':'private';this.privateOrigin=origin;
     this.state='connecting';this.networkNote='正在验证私有 HTTPS 入口，尚未开放手机访问。';
-    this.session={host:new URL(origin).host};
+    this.session={host:new URL(origin).host,activate};
     return this.checkPrivate();
   }
   probeReply(req){
@@ -105,11 +105,15 @@ export class Tunnel{
     if(this.session!==s)return false;
     s.probe=s.proof=s.controller=null;
     if(!ok||Date.now()-started>deadline){
-      this.stop('未验证私有 HTTPS 连接，手机授权已撤销。请核对证书、手机端口及反代请求头后重新连接。');
+      this.stop(s.activate?'固定网址未通过验证，已暂停访问，稍后自动重试。':'未验证私有 HTTPS 连接，手机授权已撤销。请核对证书、手机端口及反代请求头后重新连接。');
       return false;
     }
+    if(s.activate){
+      try{if(!s.activate())throw Error()}
+      catch{this.stop('尚未确认当前账户或配对记录，已暂停访问。');return false}
+    }
     this.verifiedAt=Date.now();this.url=this.privateOrigin;this.state='online';
-    this.networkNote='私有 HTTPS 入口已从本机验证。手机还需能访问该网络。';
+    this.networkNote=s.activate?'固定网址已验证。升级或重启后，授权有效的手机可继续使用。':'私有 HTTPS 入口已从本机验证。手机还需能访问该网络。';
     s.timer=setTimeout(()=>this.checkPrivate(),interval);s.timer.unref();
     if(!this.installQr){
       try{

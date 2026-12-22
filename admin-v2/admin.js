@@ -91,6 +91,9 @@ function chooseAccess(device,first){
   const editor=byId('scopeEditor');
   const selected=new Set(device.roots||statusData.roots.map(r=>r.id));
   put('scopeTitle',first?'允许连接前选择项目':'调整这台设备的项目权限');
+  const persisted=statusData.persistent&&statusData.fixed?.configured;
+  show('scopeExpiry',persisted);
+  put('scopeExpiry',persisted?'固定网址会保留授权，'+termLabel(statusData.fixed.days)+'。可随时在电脑上撤销。':'');
   const viewOnly=byId('viewOnly'),relay=byId('desktopRelay');
   viewOnly.checked=device.readOnly===true;
   relay.checked=!first && device.desktopRelay===true;
@@ -119,11 +122,142 @@ function chooseAccess(device,first){
   editor.showModal();
   byId('scopeBody').scrollTop=0;
 }
+function termLabel(days){
+  return days===30?'连续 30 天不使用才过期':'配对后 7 天到期';
+}
+function fixedState(data){
+  const f=data?.fixed;
+  return JSON.stringify([!!f?.configured,!!f?.enabled,f?.provider,f?.origin,f?.days,f?.port||data?.phonePort,
+    !f?.configured&&['connecting','online'].includes(data?.network),!!data?.startup?.enabled]);
+}
+function fixedInfo(data){
+  const f=data.fixed, boot=data.startup;
+  show('fixedPanel',!!f || !!boot?.available);
+  show('editFixed',!!f);
+  put('editFixed',f?.configured?'查看设置':'设置');
+  put('fixedSummary',!f ? '' : f.configured ? !f.origin ? '配置异常，请在设置中移除后重新添加。' :
+    [!endpoint&&shortUrl(f.origin),f.provider==='cloudflare'?'Cloudflare 命名隧道':'HTTPS 反向代理',
+      '端口 '+(f.port||data.phonePort),termLabel(f.days)].filter(Boolean).join(' · ') :
+    '使用自己的固定 HTTPS 网址。升级、重启后可继续使用原图标和有效配对。');
+  put('fixedProblem',f?.problem||'');
+  show('pairingWarning',!!f?.configured);
+  show('startupPanel',!!boot?.available);
+  byId('startupToggle').setAttribute('aria-pressed',String(!!boot?.enabled));
+  put('startupHint',!boot?.enabled?'关闭时，重启电脑后需手动打开随行Codex。':
+    f?.configured&&f.enabled?'登录后会在后台启动，并自动恢复固定入口。':'程序会在后台启动。临时或已暂停的入口不会自动开启。');
+  if(byId('fixedEditor').open && editorState!==fixedState(data)){
+    byId('fixedToken').value='';
+    byId('fixedEditor').close();
+    if(!updatingFixed)toast('连接配置已变化，请重新打开设置。');
+  }
+}
+let editorState, updatingFixed=false;
+function fixedEditable(){
+  const f=statusData?.fixed;
+  return !!f && !f.enabled && (!f.configured || !!f.origin) && !['connecting','online'].includes(statusData.network);
+}
+function sameTunnel(){
+  const f=statusData?.fixed;
+  return !!f?.configured && f.provider===byId('fixedProvider').value &&
+    shortUrl(byId('fixedOrigin').value.trim())===f.origin;
+}
+function showFixedInputs(){
+  const editable=fixedEditable(), named=byId('fixedProvider').value==='cloudflare';
+  const reuse=sameTunnel();
+  put('fixedHelp',named ? '在 Cloudflare 创建命名隧道，设置你管理的域名，将服务指向以下地址。流量经 Cloudflare 中转。' :
+    '将反向代理转发到以下地址。保留原始 Host、X-Panel 和 X-SX-Active，设置 X-Forwarded-Proto 为 https。');
+  if(!named || !editable)byId('fixedToken').value='';
+  show('fixedTokenBox',named && editable);
+  put('fixedTokenHint',(reuse?'同一隧道可留空。':'仅粘贴此隧道的令牌，不要粘贴安装命令。')+'请勿截屏或发送给他人。');
+  byId('fixedToken').placeholder=reuse?'留空沿用已保存的令牌':'在本机填写隧道令牌';
+}
+function fixedError(text){
+  put('fixedError',text);show('fixedError',true);
+  byId('fixedError').scrollIntoView?.({block:'nearest'});
+}
+async function changeFixed(route,body,message){
+  updatingFixed=true;
+  try{
+    const onError=text=>fixedError(body.token&&text.includes(body.token)?'请检查隧道令牌后重试。':text);
+    if(await post(route,body,message,onError))byId('fixedEditor').close();
+  }finally{updatingFixed=false}
+}
+function openFixed(){
+  if(busy || !statusData?.fixed)return;
+  const f=statusData.fixed, editable=fixedEditable();
+  editorState=fixedState(statusData);
+  byId('fixedProvider').value=f.configured?f.provider:'cloudflare';
+  byId('fixedDays').value=f.configured ? String(f.days) : '30';
+  byId('fixedOrigin').value=f.origin||'';
+  byId('fixedToken').value='';
+  put('fixedTarget','http://127.0.0.1:'+(f.port||statusData.phonePort));
+  put('fixedNote',f.configured&&!f.origin ? f.problem : editable ?
+    (f.configured?'更换固定网址、连接方式或配对期限后，所有设备需要重新配对。':'固定入口验证通过后，请在手机上使用新网址配对一次。') :
+    f.configured?'如需修改，请先在首页暂停手机访问。暂停会保留有效配对。':'请先在首页关闭当前手机访问，再设置固定网址。');
+  for(const id of ['fixedProvider','fixedOrigin','fixedToken','fixedDays'])byId(id).disabled=!editable;
+  showFixedInputs();
+  show('fixedError',false);
+  show('removeFixed',f.configured && !f.enabled);
+  show('saveFixed',editable);
+  put('cancelFixed',editable?'取消':'关闭');
+  byId('fixedEditor').showModal();
+  byId('fixedBody').scrollTop=0;
+}
+byId('editFixed').onclick=openFixed;
+byId('fixedEditor').onclose=()=>{byId('fixedToken').value=''};
+byId('cancelFixed').onclick=()=>byId('fixedEditor').close();
+byId('fixedProvider').onchange=showFixedInputs;
+byId('fixedOrigin').oninput=showFixedInputs;
+byId('copyTarget').onclick=async()=>{
+  try {
+    await navigator.clipboard.writeText(byId('fixedTarget').textContent);
+    put('fixedHelp','已复制手机服务转发目标。');
+  } catch {put('fixedHelp','请选中下方地址手动复制。')}
+};
+byId('saveFixed').onclick=async()=>{
+  if(!fixedEditable() || busy || editorState!==fixedState(statusData)) return;
+  const provider=byId('fixedProvider').value, days=Number(byId('fixedDays').value);
+  const origin=byId('fixedOrigin').value.trim();
+  if(!shortUrl(origin)||!/^https:\/\/(\[[a-f0-9:]+\]|[a-z0-9.-]+)(?::[1-9][0-9]{0,4})?\/?$/i.test(origin))return fixedError('请填写完整的 HTTPS 网址，仅包含域名或地址与可选端口。');
+  if(/(^|\.)trycloudflare\.com$/i.test(new URL(origin).hostname))return fixedError('临时网址会变化，请使用你长期控制的 HTTPS 域名。');
+  const f=statusData.fixed;
+  const changing=f.configured && (!sameTunnel() || days!==f.days);
+  const note=(changing?'修改后所有设备需要重新配对。\n\n':'')+
+    (provider==='cloudflare'?'知道该网址的人可以访问配对页，连接、消息和文件会经 Cloudflare 中转。':'请确认仅转发手机入口，并且你控制此 HTTPS 网址。')+
+    '\n\n'+termLabel(days)+'。'+(statusData.startup?.enabled?'登录 Windows 后将自动恢复访问。':'手动启动程序后将自动恢复访问。');
+  if(!await confirmWith('保存并开启固定网址？',note,'保存并开启')){
+    byId('fixedToken').value='';
+    return;
+  }
+  if(!byId('fixedEditor').open || !fixedEditable() || busy || editorState!==fixedState(statusData))return;
+  const token=provider==='cloudflare'?byId('fixedToken').value.trim():'';
+  byId('fixedToken').value='';
+  if(provider==='cloudflare' && !sameTunnel() && !token)return fixedError('请在电脑上填写此隧道的令牌。');
+  show('fixedError',false);
+  await changeFixed('fixed',{provider,origin,days,token},'已保存，正在验证固定入口。');
+};
+byId('removeFixed').onclick=async()=>{
+  if(!statusData?.fixed?.configured || statusData.fixed.enabled || busy)return;
+  if(!await confirmWith('忘记固定网址并撤销所有设备？','将从本机移除固定入口配置和保存的授权。下次使用需要重新设置网址并为每台设备配对。','忘记并撤销'))return;
+  if(!byId('fixedEditor').open || editorState!==fixedState(statusData))return;
+  byId('fixedToken').value='';
+  await changeFixed('fixed-remove',{},'已忘记固定网址并撤销设备授权。');
+};
+byId('startupToggle').onclick=async()=>{
+  if(!statusData?.startup?.available || busy)return;
+  const enabled=!statusData.startup.enabled;
+  const ok=enabled ? await confirmWith('登录 Windows 后自动启动？',
+    '本用户登录后，随行Codex 会在后台启动。已启用的固定手机入口将自动恢复，临时和已暂停的入口不会自动开启。','允许自动启动') :
+    await confirmWith('关闭自动启动？','当前连接保持不变。下次登录 Windows 后需手动打开随行Codex。','关闭自动启动');
+  if(ok && statusData?.startup?.available && statusData.startup.enabled!==enabled)await post('startup',{enabled});
+};
 function connectionInfo(data){
   put('proxyTarget','手机服务转发目标  http://127.0.0.1:'+data.phonePort);
   const priv=data.networkMode==='private';
-  show('privatePanel',!['online','connecting'].includes(data.network));
-  put('routeNote',priv?'已验证自有 HTTPS 入口。上次验证 '+time(data.verifiedAt):'Wi-Fi 和移动网络均经 Cloudflare 中转。网址变化后请重新配对并更新主屏幕图标。');
+  fixedInfo(data);
+  show('privatePanel',!data.fixed?.configured && !['online','connecting'].includes(data.network));
+  put('routeNote',data.fixed?.configured?'请从配对时的主屏幕图标或原浏览器打开，保留网站数据。':
+    priv?'已验证自有 HTTPS 入口。上次验证 '+time(data.verifiedAt):'Wi-Fi 和移动网络均经 Cloudflare 中转。网址变化后请重新配对并更新主屏幕图标。');
   const events={pair:'申请配对',allow:'允许连接',deny:'拒绝连接',scope:'调整权限',revoke:'撤销设备',logout:'主动退出',expire:'已过期',connect:'开启入口',disconnect:'关闭入口'};
   const lines=(data.audit||[]).map(e=>make('div','caption',time(e.at)+' · '+e.device+' · '+(events[e.action]||'状态变化')+(e.count?' · '+e.count+' 个项目':'')));
   byId('auditList').replaceChildren(...(lines.length?lines:[make('p','caption','暂无记录。关闭服务后清空。')]));
@@ -154,11 +288,12 @@ function drawRequests(list) {
 }
 function drawDevices(list) {
   put('total', String(list.length));
-  const key = JSON.stringify(list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots,d.readOnly,d.desktopRelay,d.scopeVersion]));
+  const suspended=statusData?.fixed?.configured && !statusData.persistent;
+  const key = JSON.stringify([suspended,list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots,d.readOnly,d.desktopRelay,d.scopeVersion])]);
   if (deviceKey === key) return;
   deviceKey = key;
   if (!list.length) {
-    byId('devices').replaceChildren(make('p','small','暂无授权设备。配对后可在这里撤销访问。'));
+    byId('devices').replaceChildren(make('p','small',suspended?'暂无已保存的有效配对。':'暂无授权设备。配对后可在这里撤销访问。'));
     return;
   }
   byId('devices').replaceChildren(...list.map((d,i) => {
@@ -168,7 +303,8 @@ function drawDevices(list) {
     info.append(make('strong','',label), make('div','caption','上次访问 '+time(d.lastSeen)+' · '+time(d.expires)+' 到期'));
     const relay=!d.readOnly && d.desktopRelay===true;
     const permissions=make('div','deviceAccess');
-    permissions.append(button('项目权限 · '+(d.roots?.length??statusData.roots.length)+(d.readOnly?' · 只读':' · 可操作'),'link',()=>chooseAccess(d,false)),
+    const scopeLabel='项目权限 · '+(d.roots?.length??statusData.roots.length)+(d.readOnly?' · 只读':' · 可操作');
+    permissions.append(suspended?make('span','caption','已暂停 · '+scopeLabel):button(scopeLabel,'link',()=>chooseAccess(d,false)),
       make('span',relay?'relayOn':'caption',relay?'原会话发送已开启':'原会话发送未开启'));
     info.append(permissions);
     row.append(info,button('撤销','link',async()=>{
@@ -189,13 +325,17 @@ function folderInfo(root) {
 function normalizedPath(path) {
   return path.replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
 }
+function scopeWarning(){
+  return statusData?.fixed?.configured && (statusData.devices?.length||statusData.pending?.length)?
+    '\n\n工作区范围变化后，固定网址的所有设备都需要重新配对。':'';
+}
 async function shareRoot(root) {
   const enable = !root.desktop;
   const title = enable ? '在手机上开放桌面对话？' : '关闭此目录的桌面对话？';
   const detail = enable
     ? '获此项目授权的设备将能查看并接续此目录和子目录的桌面对话，包括其中的历史消息。'
     : '手机将隐藏已接入的桌面对话。文件访问与任务权限仍然保留。';
-  if (await confirmWith(title, root.path + '\n\n' + detail + '目录重叠时按更具体的目录设置。', enable ? '允许接续' : '关闭接续')) {
+  if (await confirmWith(title, root.path + '\n\n' + detail + '目录重叠时按更具体的目录设置。'+scopeWarning(), enable ? '允许接续' : '关闭接续')) {
     await post('root-share', {id:root.id,desktop:enable}, enable ? '已开放此目录的桌面对话' : '已关闭此目录的桌面对话');
   }
 }
@@ -208,7 +348,7 @@ async function removeRoot(root) {
     detail += '\n\n上级目录 ' + parent.path + ' 的授权仍然有效。移除后手机还可访问文件、执行任务，'
       + (parent.desktop ? '还可以查看并接续此目录的桌面对话。' : '桌面对话将按上级目录的设置关闭。');
   }
-  if (await confirmWith('移除这个工作区？',root.path + '\n\n' + detail,'移除工作区')) {
+  if (await confirmWith('移除这个工作区？',root.path + '\n\n' + detail + scopeWarning(),'移除工作区')) {
     await post('root-remove',{id:root.id},'已移除工作区');
   }
 }
@@ -325,7 +465,7 @@ async function saveProjects() {
   if (!selected.length) return;
   const paths = selected.map(p=>p.path).join('\n');
   const confirmed = await confirmWith('授权这 ' + selected.length + ' 个目录和桌面对话？',
-    '获此项目授权的设备都可浏览、下载和上传文件，执行任务，并查看、接续这些目录及子目录的历史对话。已单独添加的子目录优先使用自己的设置。\n\n' + paths,
+    '获此项目授权的设备都可浏览、下载和上传文件，执行任务，并查看、接续这些目录及子目录的历史对话。已单独添加的子目录优先使用自己的设置。\n\n' + paths + scopeWarning(),
     '授权并添加');
   if (!confirmed || busy || !statusData?.ready || statusData.running) return;
   busy = batchRunning = true;
@@ -427,6 +567,15 @@ function controls() {
   const disabled = busy || !statusData || stopped;
   for (const b of document.querySelectorAll('main button')) b.disabled = disabled;
   byId('generate').disabled = disabled || !endpoint || statusData.network!=='online';
+  byId('networkToggle').disabled=disabled || !!statusData?.fixed?.configured && !statusData.fixed.origin;
+  byId('startupToggle').disabled=disabled || !statusData?.startup?.available;
+  byId('editFixed').disabled=disabled || !statusData?.fixed;
+  byId('saveFixed').disabled=disabled || !fixedEditable() || !statusData?.ready;
+  byId('removeFixed').disabled=disabled || !!statusData?.fixed?.enabled;
+  byId('cancelFixed').disabled=busy;
+  if(byId('fixedEditor').open){
+    for(const id of ['fixedProvider','fixedOrigin','fixedToken','fixedDays'])byId(id).disabled=disabled || !fixedEditable();
+  }
   byId('shutdown').disabled = disabled || !!statusData?.running;
   byId('backup').disabled = disabled || !!statusData?.running || !statusData?.diagnostics?.canSave;
   const cannotEdit = disabled || !!statusData?.running;
@@ -454,9 +603,10 @@ function render(data) {
   show('bundledSetup',setup && bundled);
   put('localNote', bundled
     ? '使用本机已登录的 Codex。安装包已包含 Node.js 和 Cloudflare 官方工具，无需另装其他依赖。默认仅限本机，确认开启后才会开放公网配对页。'
-    : '首次启动仅限本机，可先点「打开对话」试用。需要手机访问时，请先检查下方工作区范围，再开启 Cloudflare 临时隧道。');
-  show('localNote',data.network==='local');
-  const needsTunnel = ['local','offline'].includes(data.network);
+    : '首次启动仅限本机，可先点「打开对话」试用。需要手机访问时，请先检查下方工作区范围，再设置固定网址或开启临时访问。');
+  const fixed=data.fixed?.configured;
+  show('localNote',!fixed && data.network==='local');
+  const needsTunnel = !fixed && ['local','offline'].includes(data.network);
   show('prepareTunnel',needsTunnel && !bundled);
   show('pairText',!needsTunnel || bundled);
   const approval = data.tasks?.some(task=>task.status==='approval');
@@ -464,9 +614,10 @@ function render(data) {
   statusBadge('hostStatus', !data.ready ? 'Codex 未就绪' : approval ? '等待审批' : active ? '任务运行中' : 'Codex 已就绪', data.ready && !approval ? 'good' : 'wait');
   if (data.tasks?.length) byId('hostStatus').setAttribute('href','#liveTasks');
   else byId('hostStatus').removeAttribute('href');
-  const state = {online:['已连接','good'], connecting:['正在连接','wait'], offline:['暂不可用','wait'],local:['仅本机','']}[data.network] || ['未知',''];
+  const state = fixed&&!data.fixed.enabled?['已暂停','']:
+    {online:['已连接','good'], connecting:['正在连接','wait'], offline:['暂不可用','wait'],local:['仅本机','']}[data.network] || ['未知',''];
   statusBadge('network',...state);
-  endpoint = data.network==='online' ? shortUrl(data.publicUrl) : '';
+  endpoint = data.network==='online' && (!fixed || data.fixed.enabled && data.persistent) ? shortUrl(data.publicUrl) : '';
   put('url',endpoint);
   const entry = byId('installQr');
   const qrAvailable=!!endpoint && /^data:image\/png;base64,/.test(data.installQr || '');
@@ -494,8 +645,9 @@ function render(data) {
   ].join(' · '));
   put('pairTitle',data.devices?.length ? '配对另一台手机' : '配对手机');
   put('codeHint',endpoint ? '每个配对码仅可使用一次' : data.network==='connecting' ? '正在准备手机网址，请稍候。' : '请先开启手机访问，再生成配对码。');
-  put('networkToggle',data.network==='online'||data.network==='connecting'?'关闭手机访问':data.networkMode==='private'?'开启 Cloudflare 临时入口':data.network==='offline'?'重新连接':'开启手机访问');
-  byId('networkToggle').className = needsTunnel ? 'solid' : 'link';
+  put('networkToggle',fixed?(data.fixed.enabled?'暂停手机访问':'恢复手机访问'):
+    data.network==='online'||data.network==='connecting'?'关闭手机访问':data.networkMode==='private'?'开启 Cloudflare 临时入口':data.network==='offline'?'重新连接':'开启临时访问');
+  byId('networkToggle').className = needsTunnel || (fixed&&!data.fixed.enabled) ? 'solid' : 'link';
   drawDevices(data.devices || []);
   renderPair();
   controls();
@@ -523,6 +675,9 @@ function disconnect() {
   byId('appVersion').hidden=true;
   put('diagnostics','电脑服务未连接。');
   byId('scopeEditor').close();byId('deviceRoots').replaceChildren();
+  byId('fixedEditor').close();byId('fixedToken').value='';
+  show('fixedPanel',false);
+  show('pairingWarning',false);
   put('codeHint','');
   show('connectionError',true);
   const restart = bundled ? '服务已停止。再次使用时，请双击「打开随行Codex」。' : '服务已停止。再次使用时，请双击「启动随行Codex.cmd」或在项目根目录运行 npm start。';
@@ -591,6 +746,7 @@ byId('rootForm').onsubmit = async event => {
     return rootError('该文件夹已添加。请直接在工作区列表中设置桌面对话。');
   }
   const desktop = byId('rootDesktop').checked;
+  if(scopeWarning()&&!await confirmWith('添加这个工作区？',path+scopeWarning(),'确认添加'))return;
   show('rootError',false);
   if (await post('root-add',{path,desktop},'',rootError)) {
     byId('chooseRoot').close();
@@ -601,13 +757,20 @@ byId('generate').onclick = () => post('code',{});
 byId('cancelCode').onclick = () => post('cancel-code',{},'配对码已作废');
 byId('networkToggle').onclick = async () => {
   if (!statusData) return;
+  if(statusData.fixed?.configured){
+    const initial=fixedState(statusData), pause=statusData.fixed.enabled;
+    const ok=pause ? await confirmWith('暂停固定网址的手机访问？','手机会断开连接。固定网址和有效配对将保留，暂停期间仍会计算有效期。','暂停访问') :
+      await confirmWith('恢复固定网址的手机访问？','验证成功后，仍在有效期内的设备可再次访问。以后启动随行Codex 时也会恢复此入口。','恢复访问');
+    if(ok && initial===fixedState(statusData))await post(pause?'fixed-pause':'fixed-resume',{});
+    return;
+  }
   const enabled = !['online','connecting'].includes(statusData.network);
   const tunnelIntro = bundled ? '确认后，程序会启动内置的 Cloudflare 官方工具 cloudflared 并生成临时 HTTPS 网址。' :
     '请先在本机运行 scripts/setup-tunnel.ps1 下载并校验官方 cloudflared。确认后，程序会启动该工具并生成临时 HTTPS 网址。';
   const ok = enabled ? await confirmWith('允许通过公网访问手机配对页？',
     tunnelIntro + '任何拿到网址的人都能打开配对页，请只允许自己的设备配对。\n\nWi-Fi 和移动网络下的配对、消息和文件都会经 Cloudflare 中转。重启服务或隧道后，临时网址会变化，需要重新配对并更新主屏幕图标。','确认开启手机访问')
-    : await confirmWith('关闭手机访问？','手机将无法使用当前网址。重新开启后网址会变，需要重新配对。','关闭访问');
-  if (ok) await post('network',{enabled});
+    : await confirmWith('关闭手机访问？','手机将断开连接，当前设备授权会失效。重新开启后需要重新配对。','关闭访问');
+  if (ok && statusData && !statusData.fixed?.configured) await post('network',{enabled});
 };
 byId('copyCommand').onclick = async () => {
   try {
@@ -627,7 +790,9 @@ byId('copyUrl').onclick = async () => {
   }
 };
 byId('shutdown').onclick = async () => {
-  if (await confirmWith('停止随行Codex 服务？','手机将断开连接。再次使用时需要在电脑上重新启动服务并配对。','停止服务')) await post('shutdown',{});
+  const note=statusData?.fixed?.configured?'手机将断开连接。固定网址和有效配对将保留，已启用的固定入口会在下次启动时恢复。':
+    '手机将断开连接。再次打开服务后需开启手机访问并重新配对。';
+  if (await confirmWith('停止随行Codex 服务？',note,'停止服务')) await post('shutdown',{});
 };
 setInterval(() => { if (statusData) renderPair(); },1000);
 poll();

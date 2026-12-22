@@ -107,7 +107,7 @@
           </div>
           <p id="networkNote" class="small"></p>
           <details id="privatePanel">
-            <summary>已有私网或自有 HTTPS 入口</summary>
+            <summary>仅本次使用自有 HTTPS 入口</summary>
             <p class="caption" id="proxyTarget"></p>
             <p class="caption">仅限你控制的反向代理。保留原始 Host，传递 X-Forwarded-Proto 为 https。不要公开电脑管理端口。服务重启后请核对目标端口。</p>
             <input type="url" id="privateOrigin" placeholder="https://codex.example.org" aria-label="自己的 HTTPS 入口" autocomplete="off">
@@ -116,6 +116,18 @@
           <p id="localNote" class="caption" hidden>首次启动仅限本机，可先点「打开对话」试用。需要手机访问时，请先检查下方工作区范围，再开启 Cloudflare 临时隧道。</p>
           <div class="address" id="address" hidden><span id="url"></span><button id="copyUrl" class="link" aria-label="复制手机网址" title="复制手机网址"><svg><use href="#copy"/></svg></button></div>
           <p id="routeNote" class="caption" hidden>Wi-Fi 和移动网络均经 Cloudflare 中转。网址变化后请重新配对并更新主屏幕图标。</p>
+        </section>
+        <section id="fixedPanel" hidden>
+          <div class="row">
+            <h2><svg><use href="#lock"/></svg>固定手机网址</h2>
+            <button class="link" id="editFixed" aria-haspopup="dialog">设置</button>
+          </div>
+          <p class="small" id="fixedSummary"></p>
+          <p id="fixedProblem" role="status" class="caption"></p>
+          <div id="startupPanel" hidden>
+            <button class="toggle" id="startupToggle" aria-pressed="false" aria-describedby="startupHint">登录 Windows 后自动启动</button>
+            <p class="caption" id="startupHint"></p>
+          </div>
         </section>
         <section>
           <div class="row"><h2><svg><use href="#phone"/></svg>已授权设备</h2><span id="total" class="count">0</span></div>
@@ -135,6 +147,7 @@
         </div>
         <p class="small">默认仅开放「手机任务」文件夹。获项目授权的设备可在对应目录收发文件、执行任务。开启「桌面对话」后，手机还能查看并接续该目录已保存的本机 Codex 对话。</p>
         <p id="desktopNote" class="caption"></p>
+        <p id="pairingWarning" class="caption" hidden>增删工作区或开关「桌面对话」后，所有设备需要重新配对。</p>
         <p id="workspaceBusy" class="caption" hidden>请等当前任务结束后再修改工作区。</p>
         <div id="roots"></div>
       </section>
@@ -151,7 +164,7 @@
       <summary>如何像 App 一样从 iPhone 主屏幕打开？</summary>
       <img id="installQr" hidden width="174" height="174" alt="手机网址二维码，不含配对码">
       <p>开启手机访问后，扫描此处的网址二维码，在 Safari 中轻点「分享」→「添加到主屏幕」→「添加」。从主屏幕打开「随行Codex」，然后在电脑上生成配对码。在手机填写 12 位配对码，核对两端的 4 位数字后允许连接。</p>
-      <p>每次授权最长 7 天。重启服务后，请扫描新网址、重新添加图标并配对。</p>
+      <p>固定网址首次配对后，升级或重启可保留有效授权。更换网址、清除浏览器数据、授权过期或被撤销后需要重新配对。临时网址每次启动都会变化，需要重新添加图标并配对。</p>
     </details>
     <details id="maintenance">
       <summary>版本、连接诊断与升级备份</summary>
@@ -166,9 +179,43 @@
     </details>
     <footer><span>远程使用时，请保持电脑开机、联网且不休眠。</span><button class="link" id="shutdown" disabled><svg><use href="#power"/></svg>停止服务</button></footer>
   </main>
+  <dialog id="fixedEditor" aria-labelledby="fixedTitle">
+    <h2 id="fixedTitle">固定手机网址</h2>
+    <div id="fixedBody">
+      <p class="small" id="fixedNote"></p>
+      <label class="fieldLabel" for="fixedProvider">连接方式</label>
+      <select id="fixedProvider">
+        <option value="cloudflare">Cloudflare 命名隧道</option>
+        <option value="proxy">已有 HTTPS 反向代理</option>
+      </select>
+      <p class="caption" id="fixedHelp"></p>
+      <div class="command" id="targetBox"><code id="fixedTarget"></code><button type="button" class="link" id="copyTarget" aria-label="复制手机服务转发目标" title="复制手机服务转发目标"><svg><use href="#copy"/></svg></button></div>
+      <p class="caption">仅转发上方手机服务端口，不要转发电脑管理页。</p>
+      <label class="fieldLabel" for="fixedOrigin">手机使用的 HTTPS 网址</label>
+      <input id="fixedOrigin" type="url" placeholder="https://codex.example.org" autocomplete="off" spellcheck="false" maxlength="280" inputmode="url" autocapitalize="none">
+      <div id="fixedTokenBox">
+        <label class="fieldLabel" for="fixedToken">隧道令牌</label>
+        <input id="fixedToken" type="password" aria-describedby="fixedTokenHint" autocomplete="new-password" spellcheck="false" autocapitalize="none">
+        <p id="fixedTokenHint" class="caption"></p>
+      </div>
+      <label class="fieldLabel" for="fixedDays">配对有效期</label>
+      <select id="fixedDays">
+        <option value="30">连续 30 天不使用才过期</option>
+        <option value="7">配对后 7 天到期</option>
+      </select>
+      <p class="caption">仅授权自己信任的设备。切换 Codex 账户或修改工作区设置后，需要重新配对。</p>
+      <p id="fixedError" class="alert" role="alert" hidden></p>
+      <button class="link danger" id="removeFixed" type="button" hidden>忘记固定网址并撤销所有设备</button>
+    </div>
+    <div class="actions">
+      <button class="outline" id="cancelFixed" type="button">取消</button>
+      <button class="solid" id="saveFixed" type="button">保存并开启</button>
+    </div>
+  </dialog>
   <dialog id="scopeEditor" aria-labelledby="scopeTitle">
     <h2 id="scopeTitle">选择设备可访问的项目</h2>
     <div id="scopeBody">
+      <p class="small" id="scopeExpiry" hidden></p>
       <label class="rootOption"><input type="checkbox" id="viewOnly"><span><strong>将这台设备设为只读</strong><small>只读时可查看对话、预览并下载文件。未勾选时还可发送、上传、排队、停止和审批任务。</small></span></label>
       <div class="relayOption">
         <label><input type="checkbox" id="desktopRelay" aria-describedby="relayNote relayWarning" autocomplete="off"><strong>允许发送到电脑原会话</strong></label>

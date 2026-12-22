@@ -209,7 +209,13 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => visible('toast',false),4400);
 }
+// A background poll by itself must never renew the inactivity window.
+let lastInteraction=document.hidden?0:Date.now();
+function noteInteraction(){if(!document.hidden)lastInteraction=Date.now()}
+for(const name of ['pointerdown','keydown','touchstart','visibilitychange'])
+  document.addEventListener(name,noteInteraction,{passive:true,capture:true});
 async function api(path, body) {
+  const activity=!document.hidden&&Date.now()-lastInteraction<60000?lastInteraction:0;
   const abort = new AbortController();
   const binary = body instanceof File;
   const timeout = setTimeout(() => abort.abort(), binary ? 240000 : body ? 30000 : 15000);
@@ -217,9 +223,11 @@ async function api(path, body) {
     const response = await fetch('/api/' + path,{
       method:body ? 'POST':'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
       signal:abort.signal,
-      headers:body ? {'X-Panel':'1','Content-Type':binary ? 'application/octet-stream' : 'application/json'}:{'X-Panel':'1'},
+      headers:{'X-Panel':'1',...(activity?{'X-SX-Active':'1'}:{}),
+        ...(body?{'Content-Type':binary?'application/octet-stream':'application/json'}:{})},
       body:binary ? body : body ? JSON.stringify(body):undefined
     });
+    if(response.ok&&activity===lastInteraction)lastInteraction=0;
     const data = await response.json().catch(() => null);
     if (response.ok && !data) throw new Error('响应不完整。');
     if (!response.ok || data.ok === false) {

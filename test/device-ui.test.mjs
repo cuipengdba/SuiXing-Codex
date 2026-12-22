@@ -10,18 +10,144 @@ function adminPermissions(){
   const node=()=>({
     items:[],append(...items){this.items.push(...items)},replaceChildren(...items){this.items=items},
     addEventListener(name,fn){this['on'+name]=fn},
-    showModal(){this.open=true},close(){this.open=false},
+    get children(){return this.items},
+    setAttribute(name,value){this[name]=value},removeAttribute(name){delete this[name]},
+    showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
     querySelectorAll(){return this.items.map(row=>row.items[0]).filter(item=>item.checked)}
   });
   const ui=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],node()]));
   const requests=[];
-  const ctx=vm.createContext({document:{createElement:node,getElementById:id=>ui[id]},requests,
+  const ctx=vm.createContext({document:{createElement:node,getElementById:id=>ui[id],querySelectorAll:()=>[]},requests,URL,
     setInterval(){},setTimeout(){},clearTimeout(){},AbortController,fetch:()=>new Promise(()=>{})});
   vm.runInContext(code,ctx);
   const run=script=>vm.runInContext(script,ctx);
   run("statusData={roots:[{id:'r'}]};post=(route,data)=>requests.push({route,data})");
   return {ui,requests,run};
 }
+
+function adminNetwork(){
+  const view=adminPermissions();
+  view.run(`let answer=true,question=[];
+    confirmWith=async(...args)=>{question=args;return answer};
+    render({network:'local',ready:true,bundled:true,phonePort:12345,
+      fixed:{configured:false,enabled:false,provider:'proxy',days:30},
+      startup:{available:true,enabled:false}})`);
+  return view;
+}
+
+test('临时入口在线时固定设置只读，关闭后可创建命名隧道，令牌仅提交一次',async()=>{
+  const {ui,requests,run}=adminNetwork();
+  run("render({...statusData,network:'online',publicUrl:'https://demo.'+'trycloudflare.com'})");
+  ui.editFixed.onclick();
+  assert.equal(ui.fixedOrigin.disabled,true);
+  assert.equal(ui.fixedTokenBox.hidden,true);
+  assert.equal(ui.saveFixed.hidden,true);
+  await ui.saveFixed.onclick();
+  assert.equal(requests.length,0);
+  ui.cancelFixed.onclick();
+  await ui.networkToggle.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'network',data:{enabled:false}});
+  run("render({...statusData,network:'local',publicUrl:''})");
+  ui.editFixed.onclick();
+  assert.equal(ui.fixedTarget.textContent,'http://127.0.0.1:12345');
+  assert.equal(ui.fixedTokenBox.hidden,false);
+  ui.fixedOrigin.value='https://demo.'+'trycloudflare.com';
+  await ui.saveFixed.onclick();
+  assert.match(ui.fixedError.textContent,/临时网址/);
+  ui.fixedOrigin.value='https://panel.example.org';
+  const sample='test-only-'.repeat(5);
+  ui.fixedToken.value=sample;
+  run('answer=false');
+  await ui.saveFixed.onclick();
+  assert.equal(requests.length,1);
+  assert.equal(ui.fixedToken.value,'');
+  run('answer=true');
+  ui.fixedToken.value=sample;
+  await ui.saveFixed.onclick();
+  assert.equal(ui.fixedToken.value,'');
+  assert.equal(ui.fixedEditor.open,false);
+  assert.equal(run('question.join("")').includes(sample),false);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[1])),{route:'fixed',data:{
+    provider:'cloudflare',origin:'https://panel.example.org',days:30,token:sample
+  }});
+});
+
+test('固定入口支持暂停和恢复，只有暂停并确认后才能忘记网址并撤销所有设备',async()=>{
+  const {ui,requests,run}=adminNetwork();
+  run(`render({...statusData,network:'online',persistent:true,networkMode:'fixed',publicUrl:'https://panel.example.org',
+    fixed:{enabled:true,configured:true,provider:'proxy',origin:'https://panel.example.org',days:7,port:12346}})`);
+  assert.equal(ui.privatePanel.hidden,true);
+  assert.equal(ui.pairingWarning.hidden,false);
+  assert.match(ui.fixedSummary.textContent,/7 天到期/);
+  ui.editFixed.onclick();
+  assert.equal(ui.removeFixed.hidden,true);
+  assert.equal(ui.saveFixed.hidden,true);
+  ui.cancelFixed.onclick();
+  await ui.networkToggle.onclick();
+  run("render({...statusData,network:'local',publicUrl:'',fixed:{...statusData.fixed,enabled:false}})");
+  assert.match(ui.fixedSummary.textContent,/panel.example.org/);
+  assert.equal(ui.privatePanel.hidden,true);
+  await ui.networkToggle.onclick();
+  ui.editFixed.onclick();
+  assert.equal(ui.fixedTarget.textContent,'http://127.0.0.1:12346');
+  assert.equal(ui.removeFixed.hidden,false);
+  run('answer=false');
+  await ui.removeFixed.onclick();
+  assert.match(run('question[0]'),/撤销所有设备/);
+  assert.equal(requests.length,2);
+  run('answer=true');
+  await ui.removeFixed.onclick();
+  assert.deepEqual(requests.map(r=>r.route),['fixed-pause','fixed-resume','fixed-remove']);
+});
+
+test('命名隧道仅同网址可复用令牌，切换代理或设置变化清空输入',async()=>{
+  const {ui,requests,run}=adminNetwork();
+  run(`render({...statusData,fixed:{enabled:false,configured:true,provider:'cloudflare',
+    origin:'https://panel.example.org',days:30,port:12346,problem:'请输入令牌'}})`);
+  assert.equal(ui.fixedProblem.textContent,'请输入令牌');
+  ui.editFixed.onclick();
+  await ui.saveFixed.onclick();
+  assert.equal(requests[0].data.token,'');
+  ui.editFixed.onclick();
+  ui.fixedOrigin.value='https://other.example.org';
+  ui.fixedOrigin.oninput();
+  await ui.saveFixed.onclick();
+  assert.equal(requests.length,1);
+  assert.equal(ui.fixedError.hidden,false);
+  ui.fixedToken.value='sample';
+  ui.fixedProvider.value='proxy';ui.fixedProvider.onchange();
+  assert.equal(ui.fixedToken.value,'');
+  assert.equal(ui.fixedTokenBox.hidden,true);
+  await ui.saveFixed.onclick();
+  assert.match(run('question[1]'),/重新配对/);
+  assert.equal(requests[1].data.provider,'proxy');
+  assert.equal(requests[1].data.token,'');
+  ui.editFixed.onclick();
+  ui.fixedToken.value='sample';
+  run("render({...statusData,fixed:{...statusData.fixed,enabled:true},network:'connecting'})");
+  assert.equal(ui.fixedEditor.open,false);
+  assert.equal(ui.fixedToken.value,'');
+});
+
+test('登录 Windows 后启动独立确认，说明自动恢复的范围且不可用时不显示',async()=>{
+  const {ui,requests,run}=adminNetwork();
+  assert.equal(ui.startupToggle['aria-pressed'],'false');
+  run('answer=false');
+  await ui.startupToggle.onclick();
+  assert.match(run('question[1]'),/固定手机入口将自动恢复/);
+  assert.equal(requests.length,0);
+  run('answer=true');
+  await ui.startupToggle.onclick();
+  run('render({...statusData,startup:{available:true,enabled:true}})');
+  assert.equal(ui.startupToggle['aria-pressed'],'true');
+  await ui.startupToggle.onclick();
+  run('render({...statusData,startup:{available:false,enabled:false}})');
+  assert.equal(ui.startupPanel.hidden,true);
+  await ui.startupToggle.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)),[
+    {route:'startup',data:{enabled:true}},{route:'startup',data:{enabled:false}}
+  ]);
+});
 
 test('电脑确认配对和编辑权限分别提交只读选择，重新打开不会沿用上一台设备的选择',async()=>{
   const {ui,requests,run}=adminPermissions();

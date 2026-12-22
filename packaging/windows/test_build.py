@@ -68,6 +68,23 @@ class ReleaseTests(unittest.TestCase):
             components = guids
         self.assertEqual(len(codes), 4)
 
+    def test_logon_removal_only_on_uninstall(self):
+        (self.tmp / 'build').mkdir()
+        build.write(self.tmp / 'stage/SuiXing.exe', 'placeholder')
+        build.run(self.tmp, sys.executable, build.HERE / 'makewxs.py', '4.2.0', stdout=subprocess.PIPE)
+        product = ET.parse(self.tmp / 'build/product.wxs').find('{*}Product')
+        actions = {a.get('Id'): a for a in product.findall('{*}CustomAction')}
+        self.assertEqual(set(actions), {'LaunchPanel', 'RemoveUserStartup'})
+        cleanup = actions['RemoveUserStartup']
+        self.assertEqual(cleanup.get('FileKey'), 'LauncherFile')
+        self.assertEqual(cleanup.get('ExeCommand'), '--startup-off')
+        self.assertEqual(cleanup.get('Impersonate'), 'yes')
+        self.assertEqual(cleanup.get('Execute'), 'deferred')
+        sequence = product.find('{*}InstallExecuteSequence/{*}Custom[@Action="RemoveUserStartup"]')
+        self.assertEqual(sequence.get('Before'), 'RemoveFiles')
+        self.assertEqual(sequence.text, 'Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE')
+        self.assertFalse(any(r.get('Key', '').endswith(r'\Run') for r in product.findall('.//{*}RegistryValue')))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -76,7 +76,7 @@ write('''</Feature>
     <Control Id="Heading1" Type="Text" X="21" Y="74" Width="350" Height="17" Text="{\\Sub}在手机上继续这台电脑的 Codex 对话"/>
     <Control Id="Content" Type="Text" X="21" Y="94" Width="348" Height="40" Text="使用电脑上已有的 Codex 和你的登录状态。升级前请先在管理页停止服务。安装后将自动打开管理页。"/>
     <Control Id="Heading2" Type="Text" X="21" Y="137" Width="350" Height="16" Text="{\\Sub}免装 Node.js 和隧道工具，首次启动仅在本机运行"/>
-    <Control Id="Privacy" Type="Text" X="21" Y="157" Width="348" Height="36" Text="由你选择要共享的项目。只有确认开启手机访问后，才会通过 Cloudflare 建立临时公网连接。"/>
+    <Control Id="Privacy" Type="Text" X="21" Y="157" Width="348" Height="36" Text="由你选择共享的项目和手机访问方式。可在管理页开启登录后启动，升级保留你的选择。"/>
     <Control Id="Line2" Type="Line" X="0" Y="194" Width="390" Height="1"/>
     <Control Id="Install" Type="PushButton" X="190" Y="204" Width="107" Height="22" Default="yes" Text="安装并打开">
         <Publish Property="SXRUN" Value="1" Order="1">1</Publish>
@@ -96,7 +96,11 @@ write('''</Feature>
 </UI>
 <UIRef Id="WixUI_Common"/>
 <CustomAction Id="LaunchPanel" FileKey="LauncherFile" ExeCommand="" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
-<InstallExecuteSequence><Custom Action="LaunchPanel" After="InstallFinalize">SXRUN = 1 AND NOT Installed AND NOT REMOVE AND UILevel = 5</Custom></InstallExecuteSequence>
+<CustomAction Id="RemoveUserStartup" FileKey="LauncherFile" ExeCommand="--startup-off" Execute="deferred" Impersonate="yes" Return="ignore" />
+<InstallExecuteSequence>
+    <Custom Action="LaunchPanel" After="InstallFinalize">SXRUN = 1 AND NOT Installed AND NOT REMOVE AND UILevel = 5</Custom>
+    <Custom Action="RemoveUserStartup" Before="RemoveFiles">Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+</InstallExecuteSequence>
 </Product></Wix>''')
 Path('build/product.wxs').write_text('\n'.join(source),encoding='utf8')
 Path('build/manifest.json').write_text(json.dumps(files,ensure_ascii=False),encoding='utf8')
