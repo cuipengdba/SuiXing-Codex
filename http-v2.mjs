@@ -196,14 +196,15 @@ export function listener(services,pc){
     const check=()=>{if(!authorized())fault('授权已变化，请刷新后重试。',403)};
     const finish=async (promise,threadId)=>{const result=await promise;check();if(threadId)policy.thread(threadId);return json(result)};
     check();
+    const currentScope=()=>bridge.ready?createHmac('sha256',secret)
+      .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly])).digest('hex'):null;
     const query=url.searchParams;
     const rootId=query.get('rootId'),dir=query.get('dir')??'';
     if(!write){
       const id=query.get('id'),cursor=query.get('cursor');
       switch(key){
         case '/api/state':{
-          const draftScope=bridge.ready?createHmac('sha256',secret)
-            .update(JSON.stringify([d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly])).digest('hex'):null;
+          const draftScope=currentScope();
           return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),appVersion,draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
         }
         case '/api/fork-receipt':
@@ -259,7 +260,14 @@ export function listener(services,pc){
           return json(result);
         }
         case '/api/queue-control':return json(queue.control(v.id,d.id,v.action));
-        case '/api/send':policy.send(v);return finish(jobs.send(v,d.id,authorized));
+        case '/api/send':{
+          policy.send(v);
+          if(v.parallelRoot!==undefined){
+            policy.root(v.parallelRoot);
+            if(!v.parallelScope||v.parallelScope!==currentScope())fault('项目授权已变化，请刷新后重新选择。',403);
+          }
+          return finish(jobs.send(v,d.id,authorized));
+        }
         case '/api/answer':policy.thread(v.id);jobs.answer(v.id,v.questionId,v.answers,v.cancel,d.id);return json();
         case '/api/approve':policy.thread(v.id);jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();
         case '/api/stop':policy.thread(v.id);jobs.stop(v.id,d.id);return json();

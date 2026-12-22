@@ -717,3 +717,24 @@ test('timeline is bounded, attributed, and survives completion without exposing 
   assert((await jobs.get(id,'desktop')).timeline);
   assert(!fs.readFileSync(storage,'utf8').includes('本轮完成'));
 });
+
+test('parallel plans require new, non-nested and available workspace roots; each receipt replays independently',async t=>{
+  const {jobs,root,spaces,workers}=await fixture(t);
+  const child=spaces.add(path.join(root,'章节'));
+  const other=path.join(path.dirname(root),'second');fs.mkdirSync(other);
+  const peer=spaces.add(other);
+  const body={text:'test',rootId:'default',requestId:randomUUID(),parallelRoot:peer.id};
+  await assert.rejects(jobs.send({...body,parallelRoot:'default'},'phone'),status(409));
+  await assert.rejects(jobs.send({...body,parallelRoot:child.id},'phone'),status(409));
+  await assert.rejects(jobs.send({...body,id:'not-new'},'phone'),status(400));
+  await assert.rejects(jobs.send({...body,dir:'章节'},'phone'),status(400));
+  await assert.rejects(jobs.send({...body,requestId:undefined},'phone'),status(400));
+  assert.equal(workers.length,0);
+  const a=await jobs.send(body,'phone');
+  const b=await jobs.send({...body,rootId:peer.id,parallelRoot:'default',requestId:randomUUID()},'phone');
+  assert.notEqual(a.id,b.id);
+  await assert.rejects(jobs.send({...body,requestId:randomUUID()},'phone'),status(409));
+  await assert.rejects(jobs.send({...body,rootId:child.id,requestId:randomUUID()},'phone'),status(409));
+  assert.equal((await jobs.send(body,'phone')).id,a.id);
+  assert.equal(workers.length,2);
+});

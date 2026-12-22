@@ -1,5 +1,9 @@
 # 版本记录
 
+## V3.6.0 · 双目录并行任务
+
+把同一问题分别交给两个已授权目录中的 Codex，可分别选择模型。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.6.0)
+
 ## V3.5.0 · 批量代码审阅
 
 跨文件积累带行号的意见，逐条复核后一起交给 Codex。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v3.5.0)

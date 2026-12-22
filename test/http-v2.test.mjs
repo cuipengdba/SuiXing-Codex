@@ -498,3 +498,18 @@ test('numbered pages and selections use one immutable text version and require a
   fs.writeFileSync(filename,'x'.repeat(524289));
   assert.equal((await source({})).status,400);
 });
+
+test('parallel sends validate both device roots and the current scope at dispatch',async t=>{
+  const {phone,pair,pairs,jobs,spaces,project}=setup(t);
+  const peer=spaces.add(project);
+  const {token,id}=await pair(false);
+  const data={rootId:'default',parallelRoot:peer.id,parallelScope:'expired',text:'test'};
+  assert.equal((await phone('/api/send',{token,data})).status,403);
+  data.parallelScope=(await phone('/api/state',{token})).value.draftScope;
+  assert.equal((await phone('/api/send',{token,data})).status,200);
+  jobs.sent=null;
+  pairs.records.get(id).roots=['default'];
+  data.parallelScope=(await phone('/api/state',{token})).value.draftScope;
+  assert.equal((await phone('/api/send',{token,data})).status,403);
+  assert.equal(jobs.sent,null);
+});

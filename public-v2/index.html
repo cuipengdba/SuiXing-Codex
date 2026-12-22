@@ -258,6 +258,38 @@
       <div class="actions"><button type="button" id="skipQuestions">跳过本次</button><button type="button" class="primary" id="answerQuestions">提交回答</button></div>
     </div>
   </dialog>
+  <dialog id="parallelPanel" class="sheet" aria-labelledby="parallelTitle">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="parallelTitle">并行试方案</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <section id="parallelSetup">
+        <p class="tip">同一问题，分两条新对话独立执行。请准备两个独立项目副本或工作树。不会复制文件或携带当前草稿。</p>
+        <textarea id="parallelText" rows="3" maxlength="16000" placeholder="写下两个方案共同的任务…" aria-label="两个方案的共同指令"></textarea>
+        <div class="parallelSide">
+          <label for="parallelRootA">方案 A</label>
+          <select id="parallelRootA"></select>
+          <small id="parallelPathA"></small>
+          <div class="parallelModel">
+            <select id="parallelModelA" aria-label="方案 A 模型"></select>
+            <select id="parallelEffortA" aria-label="方案 A 推理强度"></select>
+          </div>
+        </div>
+        <div class="parallelSide">
+          <label for="parallelRootB">方案 B</label>
+          <select id="parallelRootB"></select>
+          <small id="parallelPathB"></small>
+          <div class="parallelModel">
+            <select id="parallelModelB" aria-label="方案 B 模型"></select>
+            <select id="parallelEffortB" aria-label="方案 B 推理强度"></select>
+          </div>
+        </div>
+      </section>
+      <div id="parallelResults" aria-live="polite"></div>
+      <p id="parallelHint" role="status" class="tip"></p>
+      <button id="parallelStart" class="primary">核对并发送两项任务</button>
+      <button id="parallelCheck" class="primary" hidden>仅核对回执</button>
+      <button id="parallelAgain" hidden>清除本页记录，准备新方案</button>
+    </div>
+  </dialog>
   <dialog id="taskBoard" class="sheet" aria-labelledby="boardHeading">
     <div class="sheetBody">
       <div class="sheetTitle">
@@ -425,6 +457,7 @@
       <button id="hubProjects" class="hubRow" aria-controls="projectsPanel"><svg class="icon"><use href="#folder"/></svg>项目工作台<span id="hubRootCount"></span><svg class="icon"><use href="#chevron"/></svg></button>
       <div class="hubGrid">
         <button id="hubDesktop"><svg class="icon"><use href="#pc"/></svg>电脑对话</button>
+        <button id="hubParallel" aria-controls="parallelPanel"><svg class="icon"><use href="#forkIcon"/></svg>并行试方案</button>
         <button id="hubBoard"><svg class="icon"><use href="#listVoice"/></svg>任务总览</button>
         <button id="hubSearch"><svg class="icon"><use href="#search"/></svg>项目搜索</button>
         <button id="hubFiles"><svg class="icon"><use href="#folder"/></svg>电脑文件</button>

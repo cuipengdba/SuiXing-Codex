@@ -4,7 +4,10 @@ import {fault} from './jobs.mjs';
 
 const key=full=>path.resolve(full).toLowerCase();
 const finished=row=>row.status==='sent'||row.status==='failed';
-const sameArea=(a,b)=>a===b||a.startsWith(b+path.sep)||b.startsWith(a+path.sep);
+export function overlappingWorkspaces(left,right){
+  const a=key(left),b=key(right);
+  return a===b||a.startsWith(b+path.sep)||b.startsWith(a+path.sep);
+}
 const signature=body=>createHash('sha256').update(JSON.stringify(body)).digest('hex');
 
 function target(jobs,body){
@@ -20,12 +23,12 @@ function target(jobs,body){
 }
 
 export function conflicts(active,workspace,files=[],except){
-  const folder=key(workspace),paths=new Set(files.map(key));
+  const paths=new Set(files.map(key));
   let shared=false;
   for(const job of active.values()){
     if(job===except)continue;
     if(job.attachmentPaths?.some(file=>paths.has(key(file))))return '其他任务正使用同一附件，请等待其结束。';
-    if(sameArea(folder,key(job.t.workspace)))shared=true;
+    if(overlappingWorkspaces(workspace,job.t.workspace))shared=true;
   }
   return shared?'其他任务正在使用相同或嵌套目录，可能同时写入文件。':'';
 }

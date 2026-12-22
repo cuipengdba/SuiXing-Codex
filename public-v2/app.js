@@ -108,6 +108,7 @@ const allowedResponses = () => {
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  clearParallel();
   clearMention();
   resetNotices();
   clearRecipes();
@@ -145,6 +146,7 @@ function saveDrafts() {
 }
 function restoreDrafts(s) {
   scope = s.draftScope || '';
+  restoreParallel();
   if (!scope) return;
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
@@ -895,6 +897,7 @@ function controls() {
   $('settings').title = isRunning ? '任务结束后可切换模型' : label;
   renderQueue();
   renderBoard();
+  renderParallel();
   renderHub();
   refreshChatTabs();
   renderProjects();
@@ -1095,6 +1098,210 @@ function clearBoard() {
   $('boardRoot').value = '';
   write('boardHint','');
 }
+// A pair is two normal sends, never an all-or-nothing operation. Keep their
+// IDs before dispatch so a browser reload can only look up existing receipts.
+const parallelKey='sx.parallel.v1', parallelSides=['A','B'];
+let parallelRun=null, parallelFormKey='';
+function clearParallel() {
+  parallelRun=null;
+  if ($('parallelPanel').open) $('parallelPanel').close();
+  clearParallelForm();
+  try { sessionStorage.removeItem(parallelKey); } catch {}
+}
+function clearParallelForm() {
+  parallelFormKey='';
+  $('parallelText').value='';
+  $('parallelResults').replaceChildren();
+  write('parallelHint','');
+  for (const side of parallelSides) {
+    for (const key of ['Root','Model','Effort']) {
+      const el=$('parallel'+key+side);
+      el.replaceChildren();el.value='';
+    }
+    write('parallelPath'+side,'');
+  }
+}
+function parallelAllowed() {
+  return mode==='chat' && !snapshot.readOnly && !!scope &&
+    (scope===snapshot.draftScope || snapshot.ready===false && snapshot.draftScope==null);
+}
+function parallelCurrent(run) {
+  return run && run===parallelRun && parallelAllowed() && scope===run.scope &&
+    run.rows.every(r=>r.path && rootById(r.rootId)?.path===r.path);
+}
+function storeParallel(run) {
+  if (!parallelCurrent(run)) return false;
+  const rows=run.rows.map(({requestId,rootId,path,id,model,effort,failed})=>
+    ({requestId,rootId,path,id,model,effort,failed}));
+  try { sessionStorage.setItem(parallelKey,JSON.stringify({scope,rows}));return true; }
+  catch { return false; }
+}
+function restoreParallel() {
+  let record;
+  try { record=JSON.parse(sessionStorage.getItem(parallelKey)); } catch {}
+  if (!parallelAllowed() || record?.scope!==scope || !Array.isArray(record.rows) || record.rows.length!==2 ||
+      !record.rows.every(r=>typeof r?.requestId==='string' && /^[a-z0-9_-]{16,96}$/i.test(r.requestId) &&
+        typeof r.model==='string' && typeof r.effort==='string' && (!r.id || typeof r.id==='string') &&
+        (!r.failed || typeof r.failed==='string') && r.path && rootById(r.rootId)?.path===r.path) ||
+      record.rows[0].requestId===record.rows[1].requestId) return clearParallel();
+  parallelRun={scope,rows:record.rows.map(({requestId,rootId,path,id,model,effort,failed})=>
+    ({requestId,rootId,path,id,model,effort,failed}))};
+}
+function parallelChoices(side) {
+  const root=rootById($('parallelRoot'+side).value), model=$('parallelModel'+side).value;
+  return {rootId:root?.id,path:root?.path,model,effort:$('parallelEffort'+side).value};
+}
+function parallelEfforts(side,preferred='') {
+  const dropdown=$('parallelEffort'+side), efforts=modelById($('parallelModel'+side).value)?.efforts || [];
+  dropdown.replaceChildren(new Option('强度 · 自动',''),...efforts.map(e=>new Option(effortLabel(e),e)));
+  dropdown.value=efforts.includes(preferred)?preferred:'';
+  dropdown.disabled=!efforts.length;
+}
+function parallelBlocked(rows) {
+  if (!online || !snapshot.ready || !parallelAllowed()) return '请等待电脑恢复连接。';
+  if (snapshot.roots.length<2) return '请先在电脑上授权两个独立项目目录。';
+  if (rows.some(r=>!r.path)) return '请分别选择两个项目，核对目录。';
+  const norm=p=>p.replaceAll('\\','/').replace(/\/+$/,'').toLowerCase()+'/';
+  const overlaps=(a,b)=>norm(a).startsWith(norm(b)) || norm(b).startsWith(norm(a));
+  if (overlaps(rows[0].path,rows[1].path)) return '两个目录不能相同或相互包含。';
+  if (rows.some(r=>r.model && !modelById(r.model) || r.effort && !modelById(r.model)?.efforts?.includes(r.effort)))
+    return '模型或推理强度已变化，请重新选择。';
+  if (active().length+2>snapshot.limit) return '至少需要两个空闲任务位置。';
+  if (snapshot.threads.some(t=>(busy(t.status) || t.desktopBusy || snapshot.activeIds?.includes(t.id)) &&
+      rows.some(r=>overlaps(r.path,t.workspace || rootById(t.rootId)?.path || r.path)))) return '目录有任务正在执行，请稍后再试。';
+  if (!globalThis.crypto?.randomUUID) return '当前浏览器无法生成安全请求编号。';
+  const text=$('parallelText').value;
+  if (!text.trim() || text.length>16000) return '请输入 1 至 16000 字符的共同指令。';
+  return '';
+}
+function renderParallel() {
+  visible('hubParallel',!snapshot.readOnly);
+  $('hubParallel').disabled=!parallelAllowed();
+  if (parallelRun && !parallelCurrent(parallelRun)) return clearParallel();
+  if (!$('parallelPanel').open) return;
+  if (!parallelAllowed()) return clearParallel();
+  const run=parallelRun;
+  visible('parallelSetup',!run);
+  visible('parallelStart',!run);visible('parallelAgain',!!run);
+  visible('parallelCheck',!!run?.rows.some(r=>!r.id&&!r.failed));
+  if (!run) {
+    const key=JSON.stringify([snapshot.roots,snapshot.models]);
+    if (key!==parallelFormKey) {
+      if (parallelFormKey) return clearParallel();
+      parallelFormKey=key;
+      for (const side of parallelSides) {
+        const root=$('parallelRoot'+side), model=$('parallelModel'+side);
+        root.replaceChildren(new Option('选择项目目录',''),...snapshot.roots.map(r=>new Option(r.name || r.path,r.id)));
+        model.replaceChildren(new Option('模型 · 自动',''),...(snapshot.models||[]).map(m=>new Option(m.name || m.id,m.id)));
+        root.value=model.value='';
+        parallelEfforts(side);
+      }
+    }
+    const rows=parallelSides.map(parallelChoices);
+    rows.forEach((r,i)=>write('parallelPath'+parallelSides[i],r.path || ''));
+    const reason=parallelBlocked(rows);
+    $('parallelStart').disabled=!!reason;
+    write('parallelHint',reason || '两项任务都可能改动各自的文件，并分别消耗额度。');
+    return;
+  }
+  const locking=run.rows.some(r=>r.inflight);
+  $('parallelAgain').disabled=locking;
+  $('parallelCheck').disabled=locking || !online || !snapshot.ready;
+  const accepted=run.rows.filter(r=>r.id).length;
+  write('parallelHint',locking?'正在核对两项独立请求…':'电脑已接收 '+accepted+' / 2 项。核对不会重发。关闭此页不会停止已接收的任务。');
+  const cards=run.rows.map((r,i)=>{
+    const thread=byThread(r.id);
+    const status=thread && thread.rootId===r.rootId ? thread.status==='approval'?'等待确认':
+      busy(thread.status)?'执行中':thread.status==='error'?'执行未完成':'已结束':r.id?'已接收，等待同步':
+      r.failed || (r.inflight?'等待响应':'回执待核对，请先检查最近对话');
+    const item=make('div','parallelSide');
+    item.append(make('strong','','方案 '+parallelSides[i]+' · '+status),make('small','',r.path),
+      make('small','',(modelById(r.model)?.name || r.model || '模型自动')+' · '+(effortLabel(r.effort)||'强度自动')));
+    if (thread && thread.rootId===r.rootId) {
+      const button=make('button','','打开对话 →');
+      button.disabled=!online;
+      button.onclick=()=>{
+        if (!online || !parallelCurrent(run) || !$('parallelPanel').open || byThread(r.id)?.rootId!==r.rootId) return;
+        switchTo(r.id);
+      };
+      item.append(button);
+    }
+    return item;
+  });
+  $('parallelResults').replaceChildren(...cards);
+}
+function openParallel() {
+  if (!parallelAllowed() || $('parallelPanel').open) return;
+  clearHub(); clearParallelForm(); show('parallelPanel');renderParallel();
+  if (parallelRun) checkParallel();
+}
+async function resolveParallel(run,row,body) {
+  row.inflight=true;
+  try {
+    const answer=body ? await api('send',body) : await api('receipt?'+params({requestId:row.requestId}));
+    if (!parallelCurrent(run)) return;
+    if (answer.requestId===row.requestId && answer.status==='accepted' && typeof answer.id==='string' && answer.id)
+      row.id=answer.id;
+  } catch(err) {
+    if (!parallelCurrent(run)) return;
+    if (err.status===401) return notifyError(err);
+    if (err.status===403) return clearParallel();
+    if (body && [400,409].includes(err.status)) row.failed='未接收 · '+err.message;
+  } finally {
+    row.inflight=false;
+    if (parallelCurrent(run)) {storeParallel(run);renderParallel();}
+  }
+}
+async function checkParallel() {
+  const run=parallelRun;
+  if (!parallelCurrent(run) || !online || !snapshot.ready || !$('parallelPanel').open || run.rows.some(r=>r.inflight)) return;
+  const pending=run.rows.filter(r=>!r.id && !r.failed);
+  if (!pending.length) return;
+  const results=pending.map(r=>resolveParallel(run,r));
+  renderParallel();
+  await Promise.all(results);
+  if (parallelCurrent(run)) refresh();
+}
+$('parallelCheck').onclick=checkParallel;
+$('parallelStart').onclick=async()=>{
+  if (parallelRun || !$('parallelPanel').open) return;
+  const rows=parallelSides.map(parallelChoices),text=$('parallelText').value.trim();
+  if (parallelBlocked(rows)) return renderParallel();
+  const paths=rows.map((r,i)=>parallelSides[i]+' · '+(modelById(r.model)?.name || r.model || '模型自动')+
+    ' · '+(effortLabel(r.effort)||'强度自动')+'\n'+r.path);
+  if (!confirm(paths.join('\n\n')+'\n\n将同一指令分两次发送，可能分别计费并修改文件。单侧失败不会撤销另一侧。确认开始？')) return;
+  if (parallelRun || !$('parallelPanel').open || parallelBlocked(rows)) return;
+  for (const row of rows) row.requestId=crypto.randomUUID();
+  const run=parallelRun={scope,rows};
+  if (rows[0].requestId===rows[1].requestId || !storeParallel(run)) {
+    parallelRun=null;return toast('无法在本标签页保存请求编号，两项任务均未发送。');
+  }
+  $('parallelText').value='';
+  const results=rows.map(({requestId,rootId,model,effort},i)=>resolveParallel(run,rows[i],{
+    requestId,id:null,rootId,parallelScope:scope,parallelRoot:rows[1-i].rootId,dir:'',model,effort,text,attachments:[]
+  }));
+  renderParallel();
+  await Promise.all(results);
+  if (parallelCurrent(run)) refresh();
+};
+$('parallelAgain').onclick=()=>{
+  if (!parallelCurrent(parallelRun) || !$('parallelPanel').open || parallelRun.rows.some(r=>r.inflight)) return;
+  if (!confirm('请先核对最近对话。清除回执后本页不再核对，已接收的任务会继续执行。确认清除？')) return;
+  clearParallel();openParallel();
+};
+for (const side of parallelSides) {
+  $('parallelRoot'+side).onchange=()=>{
+    const pref=projectDefault($('parallelRoot'+side).value);
+    $('parallelModel'+side).value=pref.model;
+    parallelEfforts(side,pref.effort);renderParallel();
+  };
+  $('parallelModel'+side).onchange=()=>{ parallelEfforts(side);renderParallel(); };
+  $('parallelEffort'+side).onchange=renderParallel;
+}
+$('parallelText').oninput=renderParallel;
+$('parallelPanel').addEventListener('close',()=>{ if (!$('parallelPanel').open) clearParallelForm(); });
+$('hubParallel').onclick=openParallel;
+
 function openBoard() {
   if (mode !== 'chat' || !snapshot.roots?.length) return;
   if ($('taskBoard').open) return renderBoard();
@@ -2290,6 +2497,7 @@ const shortcuts = [
   ['tabs','会话标签',showChatTabs],
   ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
   ['timeline','任务时间线',openTrace,()=>!!current&&!snapshot.readOnly],
+  ['parallel','并行试方案',openParallel,()=>!snapshot.readOnly&&snapshot.roots?.length>1],
   ['find','查找对话',openFind,()=>!!current],
   ['search','项目搜索',openProjectSearch,()=>!$('project').disabled],
   ['handoff','交接导出',openHandoff,canExport],

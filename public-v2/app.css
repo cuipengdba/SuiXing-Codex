@@ -283,6 +283,14 @@ dialog::backdrop{background:#0c292f4d}
 #openBoard,#boardQueue{display:flex;align-items:center;font-size:14px;min-height:40px;padding:0 9px;border-radius:12px;color:var(--accent);background:var(--soft)}
 #openBoard .icon{width:16px;height:16px}
 #queueSheet .sheetTitle .iconBtn,#taskBoard .sheetTitle .iconBtn{margin-left:0}
+#parallelText,.parallelSide{display:block;width:100%;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--soft);font-size:16px;line-height:1.45;margin:10px 0}
+#parallelText{resize:vertical}
+.parallelSide label,.parallelSide strong{display:block;font-weight:650;color:var(--accent)}
+.parallelSide select{min-width:0;max-width:100%;height:44px;margin-top:6px}
+.parallelSide small{display:block;overflow-wrap:anywhere;font-size:13px;margin-top:5px;color:var(--muted)}
+.parallelModel{display:grid;gap:6px;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.parallelSide button{font-weight:600;color:var(--accent);min-height:44px;width:100%;text-align:left}
+#parallelHint{margin:8px 0 12px}
 #taskBoard .sheetBody{display:flex;flex-direction:column;height:min(82dvh,730px,calc(var(--chat-height,100dvh) - 14px))}
 .boardTools{display:flex;align-items:center;gap:8px;flex:none;margin:4px 0 12px}
 #boardRoot{flex:1;min-width:0;height:44px}

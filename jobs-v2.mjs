@@ -6,7 +6,7 @@ import {Catalog} from './catalog.mjs';
 import {fault} from './jobs.mjs';
 import {Task} from './task.mjs';
 import {Receipts} from './receipts.mjs';
-import {conflicts} from './queue.mjs';
+import {conflicts,overlappingWorkspaces} from './queue.mjs';
 import {Review} from './review.mjs';
 import {Forks} from './fork.mjs';
 const now=()=>Date.now();
@@ -298,6 +298,8 @@ export class Jobs {
     });
   }
   async send(v,owner,stillAuthorized=()=>true,options={}){
+    if(v.parallelRoot!==undefined && (!v.requestId || v.id || !v.rootId || v.dir || v.attachments?.length ||
+      typeof v.parallelRoot!=='string' || !v.parallelRoot))fault('并行方案需要独立的新对话和项目目录。');
     if(options.queued&&(!v.requestId||v.id&&!v.revision))fault('排队需要有效的发送编号和对话版本。',409);
     if(v.requestId===undefined)return this.dispatch(v,owner,stillAuthorized);
     if(!stillAuthorized())fault('配对已失效。',401);
@@ -350,6 +352,13 @@ export class Jobs {
     if(effort&&!definition?.efforts.includes(effort))fault('当前模型不支持该推理强度。');
     const input=this.input(t,text,v.attachments||[]);
     const cwd=this.spaces.cwd(t.rootId,t.dir);
+    if(v.parallelRoot!==undefined){
+      const peer=this.spaces.cwd(v.parallelRoot,'');
+      const related=location=>overlappingWorkspaces(cwd,location);
+      if(related(peer))fault('两个目录不能相同或相互包含。',409);
+      if(conflicts(this.active,cwd)||this.threads.some(row=>row.desktopBusy&&this.visible(row)&&related(row.workspace)))
+        fault('目录正由其他任务使用，请等待结束后再试。',409);
+    }
     if(options.queued&&!options.canStart?.())fault('其他任务刚占用了相同文件或目录，请检查后重新提交。',409);
     const job=new Task(this,t,owner,this.create(cwd),expected,stillAuthorized);
     job.attachmentPaths=(v.attachments||[]).map(rel=>this.spaces.file(t.rootId,rel).full);
