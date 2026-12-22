@@ -412,6 +412,7 @@ navigator.mediaDevices?.addEventListener?.('devicechange',interruptSpeech);
 window.addEventListener('pagehide',interruptSpeech);
 
 function authorizeView(next, msg = '', check = '') {
+  closeSlash();
   clearHub();
   closeFind();
   waitingAnswer = heldMic = null; autoRead = false;
@@ -727,6 +728,7 @@ function switchTo(id) {
   refresh();
 }
 function clearThread() {
+  closeSlash();
   clearHub();
   clearHandoff();
   closeFind();
@@ -837,6 +839,7 @@ function controls() {
   renderQueue();
   renderBoard();
   renderHub();
+  renderSlash();
 }
 $('reload').onclick = $('syncNow').onclick = $('checkReceipt').onclick = refresh;
 $('retrySend').onclick = () => {
@@ -1014,6 +1017,7 @@ $('boardRefresh').onclick = refresh;
 $('taskBoard').addEventListener('close',() => { if (!$('taskBoard').open) clearBoard(); });
 const changingQueue = new Set();
 function queueReason() {
+  if (slashQuery() !== null) return '请先选择或取消快捷命令。';
   if (snapshot.readOnly) return '只读设备不能提交或调整队列。';
   const d = drafts.get(selected);
   if (!Array.isArray(snapshot.queue) || !online || !snapshot.ready) return '请先连接到电脑。';
@@ -1761,7 +1765,88 @@ $('compose').onsubmit = event => {
   if ($('send').disabled) return;
   submitDraft('send');
 };
+// A shortcut is a local navigation gesture, never an RPC method or shell string.
+const shortcuts = [
+  ['model','模型与推理强度',()=>$('settings').onclick(),()=>!$('settings').disabled],
+  ['files','电脑文件',openBrowser,()=>!$('project').disabled],
+  ['tasks','任务总览',openBoard,()=>!!snapshot.roots?.length],
+  ['find','查找对话',openFind,()=>!!current],
+  ['handoff','交接导出',openHandoff,canExport],
+  ['prompts','常用指令',openRecipes,editableDraft],
+  ['desktop','电脑对话',()=>openDrawer(true),()=>online && snapshot.roots?.some(r=>r.desktop!==false)],
+  ['recent','最近对话',()=>openDrawer(false)],
+  ['voice','语音设置',()=>$('voiceSettings').onclick()],
+  ['theme','显示设置',()=>$('displaySettings').onclick()],
+  ['hub','工作台',()=>$('openHub').onclick()]
+];
+let slashIndex = 0, slashSignature = '', slashMatches = [];
+function slashQuery() {
+  const input = $('prompt').value;
+  if (!/^\/[a-zA-Z\u3400-\u9fff]{0,24}$/.test(input)) return null;
+  const query = input.slice(1).toLowerCase();
+  return shortcuts.some(([name,label])=>name.startsWith(query)||label.includes(query)) ? query : null;
+}
+function closeSlash() {
+  visible('slashBox',false);
+  $('slashList').replaceChildren();
+  slashMatches = []; slashSignature = ''; slashIndex = 0;
+  $('prompt').setAttribute('aria-expanded','false');
+  $('prompt').setAttribute('aria-activedescendant','');
+}
+function renderSlash() {
+  const query = slashQuery();
+  if (query === null || !editableDraft()) {
+    if (slashSignature) closeSlash();
+    return;
+  }
+  $('send').disabled = true;
+  const matches = shortcuts.filter(([name,label,,enabled])=>
+    (name.startsWith(query)||label.includes(query)) && (!enabled || enabled()));
+  const signature = JSON.stringify([screen,selected,query,matches.map(a=>a[0])]);
+  if (signature === slashSignature) return;
+  slashSignature = signature; slashMatches = matches; slashIndex = 0;
+  visible('slashBox',true);
+  $('prompt').setAttribute('aria-controls','slashList');
+  $('prompt').setAttribute('aria-expanded','true');
+  write('slashCount',matches.length ? String(matches.length) : '当前不可用');
+  $('slashList').replaceChildren(...matches.map(([name,label],index)=>{
+    const row = make('button'); row.id = 'shortcut-'+name;
+    row.setAttribute('role','option');
+    row.append(make('span','','/'+name),make('strong','',label));
+    row.onclick = () => { if (slashSignature === signature) chooseSlash(index); };
+    return row;
+  }));
+  markSlash(0);
+}
+function markSlash(index) {
+  const count = slashMatches.length;
+  if (!count) return;
+  slashIndex = (index+count)%count;
+  const rows = $('slashList').children;
+  for (let n=0;n<count;n++) rows[n].setAttribute('aria-selected',String(n===slashIndex));
+  $('prompt').setAttribute('aria-activedescendant',rows[slashIndex].id);
+  rows[slashIndex].scrollIntoView?.({block:'nearest'});
+}
+function chooseSlash(index) {
+  const command = slashMatches[index];
+  if (!editableDraft() || slashQuery() === null || !command || (command[3] && !command[3]())) return;
+  cancelSlash();
+  $('prompt').blur();
+  command[2]();
+}
+function cancelSlash() {
+  if (editableDraft() && slashQuery()!==null) { setDraft(''); $('prompt').oninput(); }
+  closeSlash();
+}
+$('slashClose').onclick = cancelSlash;
+$('slashOpen').onclick = () => {
+  if (!editableDraft()) return;
+  $('picker').close();
+  if ($('prompt').value) return $('openHub').onclick();
+  setDraft('/'); $('prompt').oninput(); $('prompt').focus?.();
+};
 function submitDraft(path) {
+  if (slashQuery() !== null) return;
   const text = $('prompt').value.trim(), d = draft();
   if (!text) return;
   if (phone) $('prompt').blur();
@@ -1781,6 +1866,11 @@ $('prompt').oninput = () => {
   controls();
 };
 $('prompt').onkeydown = e => {
+  if (slashSignature && !e.isComposing && e.keyCode !== 229 && !e.shiftKey) {
+    if (e.key === 'Escape') { e.preventDefault(); return cancelSlash(); }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); return markSlash(slashIndex+(e.key==='ArrowUp' ? -1 : 1)); }
+    if (e.key === 'Enter') { e.preventDefault(); return chooseSlash(slashIndex); }
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && (!phone || e.ctrlKey || e.metaKey)) {
     e.preventDefault(); $('compose').requestSubmit();
   }

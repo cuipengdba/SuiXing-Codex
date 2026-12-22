@@ -180,6 +180,10 @@
           <button id="stopReader" class="iconBtn" aria-label="停止朗读"><svg class="icon"><use href="#endVoice"/></svg></button>
         </div>
       </div>
+      <div id="slashBox" hidden>
+        <div class="slashHeader"><strong>快捷命令</strong><span id="slashCount"></span><button id="slashClose" aria-label="取消命令">取消</button></div>
+        <div id="slashList" role="listbox" aria-label="选择快捷命令"></div>
+      </div>
       <form id="compose">
         <div id="attachments" hidden></div>
         <div id="dictation" hidden>
@@ -407,6 +411,7 @@
   <dialog id="picker" class="sheet" aria-label="添加附件">
     <div class="sheetBody">
       <div class="sheetTitle"><h2>添加附件</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <button id="slashOpen"><svg class="icon"><use href="#listVoice"/></svg>快捷命令</button>
       <button id="useRecipe"><svg class="icon"><use href="#edit"/></svg>常用指令</button>
       <button id="upload"><svg class="icon"><use href="#mobile"/></svg>选择照片或文件</button>
       <button id="cameraBtn"><svg class="icon"><use href="#camera"/></svg>拍照</button>

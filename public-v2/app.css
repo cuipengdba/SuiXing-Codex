@@ -436,3 +436,13 @@ select:disabled{opacity:.66}
 #hubDrafts button strong{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:550;font-size:15px}
 #hubDrafts button small{color:var(--accent);font-size:12px}
 @media(max-width:360px){#chat header{gap:4px;padding-left:6px;padding-right:6px}.hubGrid{gap:6px}.hubGrid button{font-size:13px}}
+
+#slashBox{margin:0 auto 6px;padding:6px 10px;border:1px solid var(--line);border-radius:17px;background:var(--panel,white);max-width:720px;width:100%}
+.slashHeader,#slashList button{display:flex;align-items:center;gap:10px;font-size:14px;min-height:40px}
+.slashHeader{padding-left:8px;color:var(--muted)}
+#slashClose{margin-left:auto;color:var(--accent);min-height:40px;padding:0 8px}
+#slashList{max-height:min(31dvh,224px);overflow:auto;overscroll-behavior:contain}
+#slashList button{padding:6px 10px;border-radius:9px;width:100%;text-align:left}
+#slashList span{font-family:ui-monospace,monospace;color:var(--accent);min-width:6em}
+#slashList strong{font-weight:500}
+#slashList [aria-selected=true]{background:var(--mint)}

@@ -2,20 +2,20 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v2.0.0](https://img.shields.io/badge/Version-v2.0.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.0.0/SuiXing-Codex-2.0.0-win-x64.msi)
+[![Version v2.1.0](https://img.shields.io/badge/Version-v2.1.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.1.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.1.0/SuiXing-Codex-2.1.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.0.0/SuiXing-Codex-2.0.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v2.1.0/SuiXing-Codex-2.1.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.1.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v2.0.0 · Release highlights**
+**v2.1.0 · Release highlights**
 
-Open the mobile workspace from the chat title to review your project, drafts and tasks and jump to search, handoff, voice and file tools. [Mobile guide (Chinese)](docs/MOBILE.md)
+Type / to find actions for files, models, conversations and tasks without sending a message. [Mobile guide (Chinese)](docs/MOBILE.md)
 
-[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v1.9.0)
+[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [Rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0)
 
 V2.0 passed [Safari on iPhone 14 Pro simulators (iOS 17.5 and 18.5)](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976802404), [Android 15 emulator WebView](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50976807708), [Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50977551525) and [installation, upgrade, manual rollback and uninstall](https://github.com/cuipengdba/SuiXing-Codex/actions/runs/50978097109). Mobile tests used synthetic data. Home Screen mode, audio interruptions and network changes still need physical device checks.
 

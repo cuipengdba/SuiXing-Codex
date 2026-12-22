@@ -1,5 +1,9 @@
 # 版本记录
 
+## V2.1.0 · 斜杠快捷命令
+
+在输入框输入 / 查找模型、文件、任务、对话和偏好设置，用键盘或手指进入相应功能。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.1.0)
+
 ## V2.0.0 · 手机工作台
 
 点顶部标题打开工作台，查看当前项目、会话状态和草稿，直接进入查找、交接、任务总览和常用工具。 [使用说明](docs/MOBILE.md) · [发行包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v2.0.0)
