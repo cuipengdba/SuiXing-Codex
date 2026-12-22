@@ -669,3 +669,19 @@ test('parallel sends validate both device roots and the current scope at dispatc
   assert.equal((await phone('/api/send',{token,data})).status,403);
   assert.equal(jobs.sent,null);
 });
+
+test('pair requests guard the current URL, pending phones and codes from other dashboards',async t=>{
+  const {pc,phone,unlock,pairs}=setup(t);
+  const token=await unlock();
+  const issue=expectedOrigin=>pc('/admin/code',{token,data:{expectedOrigin}});
+  const origin='https://panel.invalid';
+  assert.equal((await issue('https://other.invalid')).status,409);
+  assert(!pairs.challenge);
+  assert.equal((await issue(origin)).status,200);
+  const current=pairs.challenge;
+  assert.equal((await issue(origin)).status,409);
+  assert.equal(current,pairs.challenge);
+  assert.equal((await phone('/api/pair',{data:{code:current.code}})).status,200);
+  assert.equal((await issue(origin)).status,409);
+  assert(!pairs.challenge);
+});

@@ -81,9 +81,10 @@
           </div>
           <div id="pairText">
             <h2 id="pairTitle">配对手机</h2>
-            <p class="intro">用 iPhone 相机扫码，核对两端数字后在电脑上允许连接。</p>
-            <button class="solid" id="generate" disabled><svg><use href="#plus"/></svg>生成配对码</button>
-            <p class="hint" id="codeHint"></p>
+            <p class="intro" id="pairIntro">正在检查手机访问状态…</p>
+            <button class="solid" id="pairStart" aria-haspopup="dialog" aria-describedby="codeHint" hidden disabled><svg><use href="#globe"/></svg><span id="pairAction"></span></button>
+            <button class="solid" id="generate" hidden disabled><svg><use href="#plus"/></svg>生成配对码</button>
+            <p class="hint" id="codeHint" role="status"></p>
           </div>
         </div>
         <div id="pairScan" hidden>

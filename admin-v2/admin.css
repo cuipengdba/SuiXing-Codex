@@ -59,7 +59,10 @@ h2 svg{color:var(--green)}
 .visual{background:radial-gradient(ellipse,#d4f4e9 0%,transparent 70%);padding:20px 0}
 .visual svg{width:230px;max-width:100%;display:block;margin:auto}
 .intro{font-size:14px;color:var(--gray);max-width:280px;margin:7px 0 15px}
-#generate{min-width:160px}
+#generate,#pairStart{min-width:min(160px,100%);max-width:100%}
+#pairStart{padding-inline:14px}
+#codeHint{max-width:290px;overflow-wrap:anywhere}
+@media(max-width:490px){#codeHint{margin-inline:auto}}
 .hint,.caption,.small,footer,.security{color:var(--gray);font-size:14px}
 .small{margin-top:9px;overflow-wrap:anywhere}
 .hint{margin-top:7px}

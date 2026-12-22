@@ -17,6 +17,7 @@ let bundled = false;
 let version = 0;
 let requestKey, deviceKey, rootKey, taskKey, modelKey;
 let endpoint = '';
+let pairDeadline = 0;
 let projects = [], batchRunning = false, batchFinished = false;
 
 async function call(method, payload) {
@@ -544,6 +545,41 @@ function rootError(message) {
   put('rootError',message);
   show('rootError',true);
 }
+function pairOptions(data) {
+  const fixed=data.fixed?.configured;
+  const paused=fixed && !data.fixed.enabled && !!data.fixed.origin;
+  const temporary=!fixed && ['local','offline'].includes(data.network);
+  const canStart=paused || temporary || (fixed && !endpoint);
+  show('generate',!!endpoint);
+  show('pairStart',!!canStart);
+  put('pairAction',paused?'恢复手机访问':fixed?'查看固定网址设置':'开启临时访问并配对');
+  if(endpoint){
+    put('pairIntro','用手机相机扫码，核对两端数字后在电脑上允许连接。');
+    put('codeHint','每个配对码仅可使用一次，5 分钟内有效。');
+  }else if(fixed){
+    put('pairIntro',paused?'手机访问已暂停。恢复后，已授权的手机可继续使用。':'固定网址暂时不可用。');
+    put('codeHint',data.fixed.problem||(!paused?data.networkNote:''));
+  }else if(temporary){
+    put('pairIntro','确认开启后，这里会显示配对二维码。用手机相机扫码即可。');
+    put('codeHint',data.network==='offline'&&data.networkNote?data.networkNote:'通过 Cloudflare 临时访问，重启后需重新配对。');
+  }else{
+    put('pairIntro','正在建立手机连接…');
+    put('codeHint',pairDeadline?'连接成功后会自动显示配对码。':'连接成功后即可生成配对码。');
+  }
+}
+// A single confirmed click applies only to this attempt. Never renew or replace
+// an existing pairing code (including one issued from another open dashboard).
+function finishPairStart() {
+  if(!pairDeadline)return;
+  const d=statusData;
+  if(!d||stopped||Date.now()>=pairDeadline||d.fixed?.configured||d.networkMode!=='cloudflare'||
+     d.pending?.length||d.link||!['connecting','online'].includes(d.network)){
+    pairDeadline=0;return;
+  }
+  if(d.network==='connecting')return;
+  pairDeadline=0;
+  if(endpoint&&!busy)return post('code',{expectedOrigin:endpoint});
+}
 function renderPair() {
   const now = Date.now();
   const pending = (statusData?.pending || []).filter(r=>r.expires>now);
@@ -567,6 +603,7 @@ function controls() {
   const disabled = busy || !statusData || stopped;
   for (const b of document.querySelectorAll('main button')) b.disabled = disabled;
   byId('generate').disabled = disabled || !endpoint || statusData.network!=='online';
+  byId('pairStart').disabled = disabled;
   byId('networkToggle').disabled=disabled || !!statusData?.fixed?.configured && !statusData.fixed.origin;
   byId('startupToggle').disabled=disabled || !statusData?.startup?.available;
   byId('editFixed').disabled=disabled || !statusData?.fixed;
@@ -644,15 +681,20 @@ function render(data) {
     diag.canSave?'保存正常':'检查磁盘与权限'
   ].join(' · '));
   put('pairTitle',data.devices?.length ? '配对另一台手机' : '配对手机');
-  put('codeHint',endpoint ? '每个配对码仅可使用一次' : data.network==='connecting' ? '正在准备手机网址，请稍候。' : '请先开启手机访问，再生成配对码。');
+  pairOptions(data);
   put('networkToggle',fixed?(data.fixed.enabled?'暂停手机访问':'恢复手机访问'):
     data.network==='online'||data.network==='connecting'?'关闭手机访问':data.networkMode==='private'?'开启 Cloudflare 临时入口':data.network==='offline'?'重新连接':'开启临时访问');
   byId('networkToggle').className = needsTunnel || (fixed&&!data.fixed.enabled) ? 'solid' : 'link';
   drawDevices(data.devices || []);
   renderPair();
   controls();
+  void finishPairStart();
 }
 function disconnect() {
+  pairDeadline=0;
+  show('pairStart',false);
+  show('generate',false);
+  put('pairIntro','等待电脑服务重新连接…');
   statusData = null;
   endpoint = '';
   renderPair();
@@ -753,10 +795,24 @@ byId('rootForm').onsubmit = async event => {
     toast(desktop ? '已添加工作区并开放桌面对话' : '已添加工作区');
   }
 };
-byId('generate').onclick = () => post('code',{});
+byId('generate').onclick = () => {
+  if(!endpoint||busy||!statusData||statusData.network!=='online')return;
+  pairDeadline=0;
+  return post('code',{expectedOrigin:endpoint});
+};
+byId('pairStart').onclick=()=>{
+  if(!statusData||busy||endpoint||stopped)return;
+  if(statusData.fixed?.configured){
+    if(statusData.fixed.enabled||!statusData.fixed.origin)return openFixed();
+    return toggleNetwork(false);
+  }
+  if(['local','offline'].includes(statusData.network))return toggleNetwork(true);
+};
 byId('cancelCode').onclick = () => post('cancel-code',{},'配对码已作废');
-byId('networkToggle').onclick = async () => {
-  if (!statusData) return;
+byId('networkToggle').onclick = () => toggleNetwork(false);
+async function toggleNetwork(andPair) {
+  if (!statusData||busy||stopped) return;
+  pairDeadline=0;
   if(statusData.fixed?.configured){
     const initial=fixedState(statusData), pause=statusData.fixed.enabled;
     const ok=pause ? await confirmWith('暂停固定网址的手机访问？','手机会断开连接。固定网址和有效配对将保留，暂停期间仍会计算有效期。','暂停访问') :
@@ -767,11 +823,18 @@ byId('networkToggle').onclick = async () => {
   const enabled = !['online','connecting'].includes(statusData.network);
   const tunnelIntro = bundled ? '确认后，程序会启动内置的 Cloudflare 官方工具 cloudflared 并生成临时 HTTPS 网址。' :
     '请先在本机运行 scripts/setup-tunnel.ps1 下载并校验官方 cloudflared。确认后，程序会启动该工具并生成临时 HTTPS 网址。';
-  const ok = enabled ? await confirmWith('允许通过公网访问手机配对页？',
-    tunnelIntro + '任何拿到网址的人都能打开配对页，请只允许自己的设备配对。\n\nWi-Fi 和移动网络下的配对、消息和文件都会经 Cloudflare 中转。重启服务或隧道后，临时网址会变化，需要重新配对并更新主屏幕图标。','确认开启手机访问')
+  const ok = enabled ? await confirmWith(andPair?'开启临时访问并生成配对码？':'允许通过公网访问手机配对页？',
+    tunnelIntro + '任何拿到网址的人都能打开配对页，请只允许自己的设备配对。\n\nWi-Fi 和移动网络下的配对、消息和文件都会经 Cloudflare 中转。重启服务或隧道后，临时网址会变化，需要重新配对并更新主屏幕图标。'+(andPair?'\n\n连接成功后会显示一次性配对码，仍需在电脑核对数字并授权。':''),andPair?'开启并生成配对码':'确认开启手机访问')
     : await confirmWith('关闭手机访问？','手机将断开连接，当前设备授权会失效。重新开启后需要重新配对。','关闭访问');
-  if (ok && statusData && !statusData.fixed?.configured) await post('network',{enabled});
-};
+  if(!ok||!statusData||busy||stopped||statusData.fixed?.configured||
+     enabled===['online','connecting'].includes(statusData.network))return;
+  const started=await post('network',{enabled});
+  if(started&&enabled&&andPair&&statusData){
+    pairDeadline=Date.now()+95000;
+    pairOptions(statusData);
+    await finishPairStart();
+  }
+}
 byId('copyCommand').onclick = async () => {
   try {
     await navigator.clipboard.writeText(byId('tunnelCommand').textContent);

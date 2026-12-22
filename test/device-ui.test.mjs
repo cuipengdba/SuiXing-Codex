@@ -13,6 +13,7 @@ function adminPermissions(){
     get children(){return this.items},
     setAttribute(name,value){this[name]=value},removeAttribute(name){delete this[name]},
     showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
+    querySelector(selector){return this.items.find(n=>n.className?.split(" ").includes(selector.slice(1)))},
     querySelectorAll(){return this.items.map(row=>row.items[0]).filter(item=>item.checked)}
   });
   const ui=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],node()]));
@@ -343,4 +344,56 @@ test('浏览器不支持通知时用页内提醒，撤权不触发完成事件',
   p.thread.status='running';await p.run('refresh()');
   p.state.roots=[];p.state.threads=[];await p.run('refresh()');
   assert.equal(p.run('notificationMode'),'');
+});
+
+test('安装版仅本机时可直接从配对卡片开启临时访问，取消不会联网，连接完成只自动申请一次',async()=>{
+  const {ui,requests,run}=adminNetwork();
+  assert.equal(ui.generate.hidden,true);
+  assert.equal(ui.pairStart.hidden,false);
+  assert.equal(ui.pairStart.disabled,false);
+  assert.equal(ui.pairAction.textContent,'开启临时访问并配对');
+  await ui.generate.onclick();run("answer=false");
+  await ui.pairStart.onclick();
+  assert.equal(requests.length,0);
+  assert.match(run('question[1]'),/Cloudflare/);
+  run("answer=true;post=async(route,data)=>{requests.push({route,data});if(route==='network')render({...statusData,networkMode:'cloudflare',network:'connecting'});return true}");
+  await ui.pairStart.onclick();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].data.enabled,true);
+  assert.equal(ui.generate.hidden,true);
+  assert.equal(ui.pairStart.hidden,true);
+  assert.match(ui.codeHint.textContent,/自动/);
+  run("render({...statusData,network:'online',publicUrl:'https://demo.example.org'});render(statusData)");
+  assert.equal(ui.generate.hidden,false);
+  assert.equal(ui.generate.disabled,false);
+  assert.deepEqual(requests.map(x=>x.route),['network','code']);
+  assert.equal(requests[1].data.expectedOrigin,'https://demo.example.org');
+  assert.equal(run('pairDeadline'),0);
+});
+
+test('临时入口直接在线时可以出码，旧尝试中断或有其他配对请求时不会补发',async()=>{
+  for(const next of [
+    "network:'offline',networkNote:'连接超时'",
+    "network:'online',networkMode:'private',publicUrl:'https://demo.example.org'",
+    "network:'connecting',pending:[{id:'p',expires:Date.now()+60000}]",
+    "network:'online',publicUrl:'https://demo.example.org'"
+  ]){
+    const {ui,requests,run}=adminNetwork();
+    run("post=async(route,data)=>{requests.push({route,data});if(route==='network')render({...statusData,networkMode:'cloudflare',"+next+"});return true}");
+    await ui.pairStart.onclick();
+    run("render({...statusData,network:'online',networkMode:'cloudflare',pending:[],publicUrl:'https://demo.example.org'})");
+    assert.equal(requests.length,next.startsWith("network:'online',publicUrl")?2:1);
+  }
+});
+
+test('固定入口暂停只恢复原网址，连接异常可查看设置，两种情况都不启动临时隧道',async()=>{
+  const {ui,requests,run}=adminNetwork();
+  run("render({...statusData,fixed:{configured:true,enabled:false,provider:'proxy',days:30,origin:'https://demo.example.org'}})");
+  assert.equal(ui.pairAction.textContent,'恢复手机访问');
+  await ui.pairStart.onclick();
+  assert.equal(requests[0].route,'fixed-resume');
+  run("render({...statusData,fixed:{...statusData.fixed,enabled:true},network:'offline'})");
+  await ui.pairStart.onclick();
+  assert.equal(ui.fixedEditor.open,true);
+  assert.equal(requests.length,1);
 });

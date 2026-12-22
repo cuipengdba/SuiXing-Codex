@@ -136,6 +136,12 @@ export function listener(services,pc){
           break;
         }
         case '/admin/code':
+          if(v?.expectedOrigin!==undefined){
+            pairs.clean();
+            if(!tunnel.publicUrl||v.expectedOrigin!==tunnel.publicUrl)fault('手机网址已变化，请重新确认入口。',409);
+            if(pairs.challenge||[...pairs.records.values()].some(d=>d.pending))
+              fault('已有配对码或待确认的手机，请先处理。',409);
+          }
           if(fixed?.configured&&!fixed.verified)fault('请等固定网址和账户验证通过。',409);
           await pairs.issue(tunnel.publicUrl);break;
         case '/admin/cancel-code':pairs.challenge=null;break;
