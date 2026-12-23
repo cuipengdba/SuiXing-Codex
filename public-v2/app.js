@@ -3476,6 +3476,7 @@ const shortcuts = [
   ['recent','最近对话',()=>openDrawer(false)],
   ['talk','语音专注',openTalk,()=>!$('hubTalk').disabled],
   ['voice','语音设置',()=>$('voiceSettings').onclick()],
+  ['check','检查这台手机',checkPhone],
   ['go','指挥台',openStation],
   ['theme','显示设置',()=>$('displaySettings').onclick()],
   ['hub','工作台',()=>$('openHub').onclick()]
@@ -3987,6 +3988,124 @@ async function forkConversation(copyDraft=false) {
 $('hubFork').onclick = ()=>forkConversation();
 $('continueBranch').onclick=()=>forkConversation(true);
 
+// Only fixed labels and validated version numbers can enter the preview.
+// A check may inspect the current folder listing, never a file or a trial turn.
+const healthLabels={Link:'连接',Auth:'配对',Relay:'原会话',Files:'文件',Voice:'语音'};
+let healthTicket=0,healthSummary='';
+function resetHealth(){
+  healthTicket++;
+  healthSummary='';
+  visible('healthReport',false);
+  $('healthReview').setAttribute('aria-expanded','false');
+  $('healthReview').disabled=true;
+  for (const name of ['Preview','Note','Status']) write('health'+name,'');
+  for (const name of Object.keys(healthLabels)) {
+    write('health'+name,'待检查');
+    $('health'+name).dataset.grade='';
+  }
+}
+function relayHealth(s,root,t){
+  if (s.readOnly) return ['当前只读。需要发送时，请在电脑调整设备权限。'];
+  if (!root?.desktop) return ['请在电脑为当前项目开启「桌面对话」。'];
+  if (!s.desktopRelay) return ['仅可普通发送。在电脑「项目权限」中允许发送到电脑原会话。'];
+  if (!t) return ['直发已授权。打开电脑原会话后再检查当前轮次。','info'];
+  if (t.control?.desktopDelivery==='unknown') return ['上次发送结果待核对，请勿重复发送。'];
+  if (t.control?.desktopDelivery==='queued') return ['已交桌面，请等待回执。','info'];
+  if (t.control?.mode!=='ready' || !t.control.canSend) return ['请等待当前轮次或审批结束后重查。','info'];
+  const support=t.queueSupport || s.queueSupport;
+  if (support==='unsupported') return ['当前 Codex 不支持原会话队列，请在电脑更新 Codex。'];
+  if (support!=='supported') return ['直发已授权，队列能力待确认。请稍后重查。','info'];
+  return ['本轮已结束，支持直发。发送时再核对写入权与桌面设置。','ok'];
+}
+async function checkPhone(){
+  if (mode!=='chat') return;
+  clearHub();closeFind();resetHealth();show('phoneCheck');
+  const token=healthTicket,stamp=screen,id=selected,session=scope;
+  const active=()=>token===healthTicket && $('phoneCheck').open && mode==='chat' &&
+    screen===stamp && selected===id && session===scope;
+  const draftInfo=drafts.get(id),thread=threadState();
+  const rootId=thread?.rootId || draftInfo?.rootId || (snapshot.roots?.find(r=>r.primary)||snapshot.roots?.[0])?.id;
+  const dir=thread?.dir ?? draftInfo?.dir ?? '';
+  const rows={},mark=(key,text,grade='attention')=>{
+    if(!active())return;
+    rows[key]=text;
+    write('health'+key,text);
+    $('health'+key).dataset.grade=grade;
+  };
+  write('healthStatus','正在核对电脑和当前项目…');
+  const mic=!!voice?.supported,read=!!(window.speechSynthesis && window.SpeechSynthesisUtterance);
+  mark('Voice',(mic?'支持浏览器听写。':'请使用键盘听写。')+(read?'可在语音设置试听。':'当前浏览器无朗读接口。'),mic&&read?'ok':'info');
+  let version='',revoked=false;
+  try {
+    const s=await api('state');
+    if (!active())return;
+    if (typeof s.appVersion==='string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(s.appVersion)) version=' v'+s.appVersion;
+    if (!s.ready){
+      mark('Link','电脑已连接，请检查 Codex 是否登录。');
+      mark('Auth','已连接，等待 Codex 就绪后核对权限。','info');
+      return;
+    }
+    mark('Link','电脑在线，Codex 已就绪。','ok');
+    if (!session || session!==s.draftScope || !!s.readOnly!==!!snapshot.readOnly){
+      mark('Auth','授权已变化。请刷新页面并重新核对设备。');
+      return;
+    }
+    mark('Auth',s.readOnly?'已配对，仅可查看。':s.computer?'当前为电脑本机视图。':'已配对，可操作授权项目。',s.readOnly?'info':'ok');
+    const root=s.roots?.find(r=>r.id===rootId);
+    if (!root || root.path!==rootById(rootId)?.path) {
+      mark('Files','当前项目不可用。请在电脑核对授权范围。');
+      return;
+    }
+    const inspect=async(key,path,decode)=>{
+      try {
+        const data=await api(path);
+        if (active()) mark(key,...decode(data));
+      } catch(err) {
+        if (err.status===401)revoked=true;
+        mark(key,key==='Files'?'无法列出当前目录，请核对目录和访问权限。':'原会话暂时无法读取，请刷新后检查项目权限。');
+      }
+    };
+    const tasks=[inspect('Files','browse?'+params({rootId,dir,offset:0}),data=>Array.isArray(data.entries)?
+      ['当前目录可列出。下载时会再次核对文件。','ok']:['目录响应不完整，请重查。'])];
+    if (id && thread?.source==='desktop' && root.desktop && !s.readOnly && s.desktopRelay) {
+      tasks.push(inspect('Relay','thread?id='+encodeURIComponent(id),t=>
+        t.id===id && t.rootId===rootId && t.source==='desktop'?relayHealth(s,root,t):['会话信息已变化，请重新打开原会话。']));
+    } else mark('Relay',...relayHealth(s,root,null));
+    await Promise.all(tasks);
+  } catch(err) {
+    revoked=err.status===401 || err.status===403;
+    mark('Link',revoked?'电脑可达，请核对授权。':'连接失败，请检查网络和电脑上的临时网址。');
+    if (!revoked) mark('Auth','未能核对。请恢复连接后重试。','info');
+  } finally {
+    if (active()) {
+      if (revoked) mark('Auth','配对已失效，请用电脑上的新码配对。');
+      for(const key of ['Relay','Files'])if(revoked || !rows[key])mark(key,'待连接和授权恢复后重新检查。','info');
+      healthSummary=['随行Codex'+version,...Object.entries(healthLabels).map(([key,name])=>name+' · '+rows[key])].join('\n');
+      write('healthStatus','本次检查已结束。调整权限或网络后可重新检查。');
+      $('healthReview').disabled=false;
+    }
+  }
+}
+$('hubHealth').onclick=$('healthAgain').onclick=checkPhone;
+$('phoneCheck').addEventListener('close',()=>{if (!$('phoneCheck').open) resetHealth();});
+$('healthReview').onclick=()=>{
+  if (!healthSummary || !$('phoneCheck').open) return;
+  write('healthPreview',healthSummary);
+  visible('healthReport',true);
+  $('healthReview').setAttribute('aria-expanded','true');
+  $('healthPreview').scrollIntoView({block:'nearest'});
+};
+$('healthCopy').onclick=async()=>{
+  if (!healthSummary || !$('phoneCheck').open || $('healthReport').hidden) return;
+  const token=healthTicket;
+  try {
+    await navigator.clipboard.writeText(healthSummary);
+    if(token===healthTicket)write('healthNote','摘要已复制。');
+  } catch {
+    if(token===healthTicket)write('healthNote','请长按上面的摘要，手动复制。');
+  }
+};
+
 // The hub links to existing controls. It never sends, approves or resumes tasks.
 let hubRevision = '';
 function clearHub() {
@@ -4035,6 +4154,7 @@ function renderStation(key){
   action('待办收件箱','listVoice',openInbox,true,inbox.length?String(inbox.length):'');
   action('电脑对话','pc',()=>openDrawer(true),roots.some(r=>r.desktop!==false));
   action('新建对话','edit',()=>switchTo(null),!snapshot.readOnly&&!!roots.length);
+  action('检查这台手机','check',checkPhone,true);
   action('语音专注','mic',openTalk,!$('hubTalk').disabled);
   action('项目搜索','search',openProjectSearch,!$('project').disabled);
   action('并行试方案','forkIcon',openParallel,!snapshot.readOnly&&roots.length>1);

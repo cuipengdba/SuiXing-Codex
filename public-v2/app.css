@@ -707,3 +707,13 @@ select:disabled{opacity:.66}
  #railMore .icon:last-child{margin-left:auto}
 }
 @media(max-width:355px){.navActions button{gap:5px;padding:6px}.navActions strong{font-size:13px}}
+
+#healthList{margin:12px 0}
+#healthList>div{display:grid;grid-template-columns:4.3em 1fr;padding:12px 0;border-bottom:1px solid var(--line);gap:6px;line-height:1.55;font-size:15px}
+#healthList dt{font-weight:650}
+#healthList dd{margin:0;color:var(--muted)}
+#healthList dd[data-grade="ok"]{color:var(--accent)}
+#healthList dd[data-grade="attention"]{color:var(--warning,#a04622)}
+#phoneCheck .actions{margin-top:16px}
+#healthPreview{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:14px;line-height:1.65;user-select:text;-webkit-user-select:text;background:var(--soft);padding:14px;border-radius:14px;margin:14px 0}
+#healthCopy{width:100%}

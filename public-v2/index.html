@@ -567,6 +567,7 @@
         <button id="hubModel"><svg class="icon"><use href="#tune"/></svg>模型设置</button>
         <button id="hubTalk" aria-controls="talkPanel"><svg class="icon"><use href="#mic"/></svg>语音专注</button>
         <button id="hubVoice"><svg class="icon"><use href="#speaker"/></svg>语音设置</button>
+        <button id="hubHealth" aria-controls="phoneCheck"><svg class="icon"><use href="#check"/></svg>检查这台手机</button>
         <button id="hubDisplay"><svg class="icon"><use href="#displayIcon"/></svg>显示设置</button>
       </div>
       <button id="hubFork" hidden><svg class="icon"><use href="#forkIcon"/></svg><span id="forkLabel">创建对话分支</span></button>
@@ -577,6 +578,26 @@
       <button id="hubTabs" class="hubRow"><svg class="icon"><use href="#listVoice"/></svg>会话标签<span id="tabCount"></span></button>
       <section id="hubDraftSection" hidden><h3>继续草稿</h3><div id="hubDrafts"></div></section>
       <p class="tip">点对话标题可随时回到工作台。草稿只在当前浏览器标签页保留。</p>
+    </div>
+  </dialog>
+  <dialog id="phoneCheck" class="sheet" aria-labelledby="healthHeading">
+    <div class="sheetBody">
+      <div class="sheetTitle"><h2 id="healthHeading">检查这台手机</h2><button class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <p class="tip" id="healthStatus" role="status"></p>
+      <dl id="healthList">
+        <div><dt>连接</dt><dd id="healthLink"></dd></div>
+        <div><dt>配对</dt><dd id="healthAuth"></dd></div>
+        <div><dt>原会话</dt><dd id="healthRelay"></dd></div>
+        <div><dt>文件</dt><dd id="healthFiles"></dd></div>
+        <div><dt>语音</dt><dd id="healthVoice"></dd></div>
+      </dl>
+      <p class="tip">仅检查当前权限和浏览器能力。不发消息，不打开文件，不启用麦克风。</p>
+      <div class="actions"><button id="healthAgain">重新检查</button><button id="healthReview" class="primary" aria-controls="healthReport" aria-expanded="false">预览诊断摘要</button></div>
+      <section id="healthReport" hidden>
+        <pre id="healthPreview" tabindex="0"></pre>
+        <button id="healthCopy" class="primary">复制摘要</button>
+        <p id="healthNote" role="status" class="tip"></p>
+      </section>
     </div>
   </dialog>
   <dialog id="exportSheet" class="sheet" aria-labelledby="exportHeading">

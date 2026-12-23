@@ -35,7 +35,8 @@ export function protectToken(value,open=false){
     "($b,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser); "+
     "[Console]::Out.Write([Convert]::ToBase64String($p))";
   const proc=spawnSync(exe,['-NoProfile','-NonInteractive','-Command',script],{
-    windowsHide:true,encoding:'utf8',timeout:9000,maxBuffer:65536,
+    // A cold Windows PowerShell start can exceed nine seconds on busy hosts.
+    windowsHide:true,encoding:'utf8',timeout:18000,maxBuffer:65536,
     input:open?value:Buffer.from(value,'utf8').toString('base64')});
   if(proc.status!==0||!proc.stdout||!/^[a-zA-Z0-9+/]+=*$/.test(proc.stdout))
     fault('Windows 无法保护或恢复隧道令牌，请用安装时的账户重新设置。',503);
