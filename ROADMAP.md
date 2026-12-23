@@ -1,7 +1,8 @@
 # 随行Codex · V4.2
 
-## V4.2.1 至 V4.2.3 · 临时访问与原会话接续
+## V4.2.1 至 V4.2.4 · 临时访问与原会话接续
 
+- [V4.2.4](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.4) 配对时明确选择发送方式。电脑仍占用原会话时，已授权的手机可点发送箭头确认直发，取消后保留草稿。
 - [V4.2.3](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.3) 通过临时网址验证本机配对服务，等待网址生效后再自动出码。
 - [V4.2.2](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.2) 接续时限定当前工作区，发送受阻时保留草稿并说明如何开启直发。
 - [V4.2.1](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.1) 在电脑配对卡片提供「开启临时访问并配对」。
