@@ -17,7 +17,7 @@ Choose 「开启临时访问并配对」 on the PC. Keep the dashboard open whil
 
 **Continue a conversation that is still open on the PC**
 
-Enable desktop history for the project and grant 「允许发送到电脑原会话」 to a trusted phone. After the current turn ends, type a follow-up and tap 「发送到电脑原会话」 above the input box. This sends text using the desktop model, permissions and approval settings. If a regular send is blocked by another writer or a workspace check, the phone keeps the draft. [Mobile guide in Chinese](docs/MOBILE.md)
+Enable desktop history for the project and grant direct sending to a trusted phone. After the current turn ends, type a follow-up and tap 「发送到电脑原会话」 above the input box. This sends text using the desktop model, permissions and approval settings. If a regular send is blocked by another writer or a workspace check, the phone keeps the draft. [Mobile guide in Chinese](docs/MOBILE.md)
 
 [Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [V4.2.2 rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.2.2)
 
@@ -33,7 +33,9 @@ Use `/go` to find chats, projects and actions. Search source with `/search`, quo
 
 ### Continue while the desktop keeps the original conversation open
 
-On your PC, enable desktop history for the project and separately grant **允许发送到电脑原会话** to your own trusted, writable phone. With the conversation still open on the desktop, tap **发送到电脑原会话** above the phone composer. Check the confirmation before submitting. The desktop can then consume the follow-up on the same thread. After a reply, use the same button again.
+In v4.2.3, check **允许发送到电脑原会话** on the PC. In v4.2.4, when pairing a phone with write access to a project that shares desktop conversations, choose **可直发电脑原会话** (allow direct sending) or **仅普通发送** (regular sending only). You can change this under 已授权设备 → 项目权限. Save your drafts first.
+
+Use **发送到电脑原会话** for direct text follow-ups. In v4.2.4, the send arrow also offers direct sending when it confirms that the desktop still holds the conversation and the message was never sent. This requires a separate device grant and confirmation on the phone. Cancel to keep your draft. Once the desktop releases the conversation, tap **重试普通发送** to retry a regular send.
 
 The [queued state](docs/assets/phone-v41-queued.png) is distinct from [confirmed receipt in history](docs/assets/phone-v41-again.png). Wait for the PC to consume the message before sending another. The desktop session supplies the model, permissions and approvals, which may grant more access than a regular mobile task. Text only. The phone cannot recall submitted messages. An unloaded session may wait until the desktop loads it again. [Mobile guide (Chinese)](docs/MOBILE.md)
 

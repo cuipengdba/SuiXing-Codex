@@ -247,7 +247,7 @@ export function listener(services,pc){
     const query=url.searchParams;
     const rootId=query.get('rootId'),dir=query.get('dir')??'';
     if(key==='/api/desktop-relay'){
-      if(!policy.desktopRelay)fault('请在电脑上为此设备勾选「允许发送到电脑原会话」。',403);
+      if(!policy.desktopRelay)fault('请在电脑上为此设备选择「可直发电脑原会话」。',403);
       const scope=currentScope();
       const allowed=t=>authorized()&&policy.canRelay(t)&&!!scope&&scope===currentScope();
       const verify=id=>{
@@ -340,7 +340,17 @@ export function listener(services,pc){
             policy.root(v.parallelRoot);
             if(!v.parallelScope||v.parallelScope!==currentScope())fault('项目授权已变化，请刷新后重新选择。',403);
           }
-          return finish(jobs.send(v,d.id,authorized));
+          try{return await finish(jobs.send(v,d.id,authorized))}
+          catch(e){
+            // Offer the other route only for this rejected request, before
+            // turn/start. A generic 423 (e.g. failed policy) is insufficient.
+            if(e.httpStatus!==423||e.writerBusy!==true||!v.requestId||
+               typeof e.busyRevision!=='string'||!e.busyRevision)throw e;
+            check();
+            if(!policy.canRelay(policy.thread(v.id))||v.attachments?.length)throw e;
+            return json({ok:false,error:e.message,resumeBlocked:'writerBusy',
+              requestId:v.requestId,busyRevision:e.busyRevision},423);
+          }
         }
         case '/api/answer':policy.thread(v.id);jobs.answer(v.id,v.questionId,v.answers,v.cancel,d.id);return json();
         case '/api/approve':policy.thread(v.id);jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();

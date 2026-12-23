@@ -89,36 +89,70 @@ function button(text, className, action) {
   b.addEventListener('click', action);
   return b;
 }
+function hasDesktopProject(roots,selected){
+  // An unchecked child also blocks its parent in DevicePolicy.
+  const hidden=roots.filter(r=>!selected.has(r.id)).map(r=>normalizedPath(r.path));
+  return roots.some(r=>r.desktop===true && selected.has(r.id) &&
+    !hidden.some(path=>path.startsWith(normalizedPath(r.path)+'/')));
+}
 function chooseAccess(device,first){
   const editor=byId('scopeEditor');
-  const selected=new Set(device.roots||statusData.roots.map(r=>r.id));
-  put('scopeTitle',first?'允许连接前选择项目':'调整这台设备的项目权限');
+  const projects=statusData.roots;
+  const selected=new Set(device.roots||projects.map(r=>r.id));
+  put('scopeTitle',first?'选择设备权限和项目':'调整这台设备的项目权限');
   const persisted=statusData.persistent&&statusData.fixed?.configured;
   show('scopeExpiry',persisted);
   put('scopeExpiry',persisted?'固定网址会保留授权，'+termLabel(statusData.fixed.days)+'。可随时在电脑上撤销。':'');
-  const viewOnly=byId('viewOnly'),relay=byId('desktopRelay');
+  show('scopeChangeWarning',!first);
+  const viewOnly=byId('viewOnly'),relay=byId('desktopRelay'),ordinary=byId('ordinarySend');
+  const save=byId('saveScope'),list=byId('deviceRoots');
+  const granted=!first && device.desktopRelay===true && !device.readOnly;
   viewOnly.checked=device.readOnly===true;
-  relay.checked=!first && device.desktopRelay===true;
-  viewOnly.onchange=()=>{
-    relay.disabled=viewOnly.checked;
-    if(viewOnly.checked)relay.checked=false;
-  };
-  viewOnly.onchange();
-  byId('deviceRoots').replaceChildren(...statusData.roots.map(root=>{
+  relay.checked=granted;
+  ordinary.checked=!first && !granted;
+  function updateChoice(){
+    const roots=[...list.querySelectorAll('input:checked')].map(x=>x.value);
+    const readOnly=viewOnly.checked;
+    const eligible=!readOnly && hasDesktopProject(projects,new Set(roots));
+    show('sendMode',eligible);
+    relay.disabled=ordinary.disabled=!eligible;
+    if(!eligible)relay.checked=ordinary.checked=false;
+    const undecided=eligible && relay.checked===ordinary.checked;
+    const desktopRelay=eligible && relay.checked;
+    const revoking=granted && !desktopRelay;
+    put('scopeStatus',!roots.length?'请至少选择一个项目。':
+      undecided?'请先选择上方的发送方式。':
+      revoking?'保存后，这台设备将失去直发权限。':
+      readOnly?'只读设备不能发送消息。':
+      !eligible?'所选项目未开放可用的桌面对话。':'');
+    put('saveScope',revoking && !undecided?'保存并关闭直发':'保存授权');
+    save.disabled=!roots.length||undecided;
+    return {roots,readOnly,desktopRelay};
+  }
+  viewOnly.onchange=relay.onchange=ordinary.onchange=updateChoice;
+  list.replaceChildren(...projects.map(root=>{
     const row=make('label','rootOption'),input=make('input');
     input.type='checkbox';input.value=root.id;input.checked=selected.has(root.id);
+    input.onchange=updateChoice;
     const copy=make('span','');
-    copy.append(make('strong','',root.name),make('small','',root.path));
+    const name=make('strong','',root.name);
+    if(root.desktop)name.append(make('span','tag','桌面对话'));
+    copy.append(name,make('small','',root.path));
     row.append(input,copy);return row;
   }));
+  updateChoice();
   byId('cancelScope').onclick=()=>editor.close();
-  byId('saveScope').onclick=async()=>{
-    const roots=[...byId('deviceRoots').querySelectorAll('input:checked')].map(x=>x.value);
-    if(!roots.length)return toast('至少选择一个项目。需要停止访问时请选择撤销。');
-    const readOnly=viewOnly.checked;
-    const desktopRelay=!readOnly && relay.checked;
+  save.onclick=async()=>{
+    if(!editor.open||busy||!statusData)return;
+    const {roots,readOnly,desktopRelay}=updateChoice();
+    if(save.disabled)return;
+    if(JSON.stringify(projects)!==JSON.stringify(statusData.roots)){
+      editor.close();return toast('项目已变化，请重新选择授权。');
+    }
     const scopeVersion=first?undefined:device.scopeVersion??0;
     editor.close();
+    if(!first && readOnly===!!device.readOnly && desktopRelay===!!device.desktopRelay &&
+       roots.length===selected.size && roots.every(id=>selected.has(id)))return;
     await post(first?'decision':'scope',{id:device.id,allow:true,roots,readOnly,desktopRelay,scopeVersion},first?'已允许连接':'已更新项目权限');
   };
   editor.showModal();
@@ -278,7 +312,7 @@ function drawRequests(list) {
       const actions = make('div', 'actions');
       const decide = allow => allow?chooseAccess(p,true):post('decision',{id:p.id,allow:false},'已拒绝连接');
       actions.append(button('拒绝','outline',()=>decide(false)),button('数字一致，选择项目','solid',()=>decide(true)));
-      block.append(make('h2','', '核对 '+describe(p.device)+' 上的数字'),make('p','small','请先核对两端数字。若想在电脑保持对话打开时继续发送，请在下一步查看原会话授权。'),
+      block.append(make('h2','', '核对 '+describe(p.device)+' 上的数字'),make('p','small','请先核对两端数字。要在电脑保持原会话打开时追问，请在下一步选择「可直发电脑原会话」。'),
         make('div','digits',String(p.check).padStart(4,'0')),make('p','hint expires'),actions);
       block.querySelector('.expires').setAttribute('aria-live','off');
       return block;
@@ -291,7 +325,8 @@ function drawRequests(list) {
 function drawDevices(list) {
   put('total', String(list.length));
   const suspended=statusData?.fixed?.configured && !statusData.persistent;
-  const key = JSON.stringify([suspended,list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots,d.readOnly,d.desktopRelay,d.scopeVersion])]);
+  const roots=statusData?.roots||[];
+  const key = JSON.stringify([suspended,roots,list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots,d.readOnly,d.desktopRelay,d.scopeVersion])]);
   if (deviceKey === key) return;
   deviceKey = key;
   if (!list.length) {
@@ -305,9 +340,12 @@ function drawDevices(list) {
     info.append(make('strong','',label), make('div','caption','上次访问 '+time(d.lastSeen)+' · '+time(d.expires)+' 到期'));
     const relay=!d.readOnly && d.desktopRelay===true;
     const permissions=make('div','deviceAccess');
-    const scopeLabel='项目权限 · '+(d.roots?.length??statusData.roots.length)+(d.readOnly?' · 只读':' · 可操作');
+    const scopeLabel='项目权限 · '+(d.roots?.length??roots.length)+(d.readOnly?' · 只读':' · 可操作');
+    const canChoose=!suspended && !d.readOnly && hasDesktopProject(roots,new Set(d.roots||roots.map(r=>r.id)));
     permissions.append(suspended?make('span','caption','已暂停 · '+scopeLabel):button(scopeLabel,'link',()=>chooseAccess(d,false)),
-      make('span',relay?'relayOn':'caption',relay?'原会话发送已开启':'原会话发送未开启'));
+      relay?make('span','relayOn','原会话直发已开启'):
+      canChoose?button('直发未开启 · 去设置','link relayOff',()=>chooseAccess(d,false)):
+      make('span','caption','原会话直发未开启'));
     info.append(permissions);
     row.append(info,button('撤销','link',async()=>{
       if (await confirmWith('撤销 '+label+' 的访问权限？','这台设备需要重新配对才能再次访问电脑。','撤销访问')) {

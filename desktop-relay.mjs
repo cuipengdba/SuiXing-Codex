@@ -123,7 +123,7 @@ export class DesktopRelay{
           return {id};
         }catch(e){
           if(e?.rpcCode===-32601||e?.rpcCode===-32602){
-            this.tracked.delete(t);t.writerBusy=true;
+            this.tracked.delete(t);
             unsupported();
           }
           uncertain();

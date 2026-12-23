@@ -113,7 +113,7 @@ export class Task{
       fault('连接、账户或授权已变更，已取消发送。请刷新。',409);
     this.jobs.find(this.t.id);
   }
-  async start(input){
+  async start(input,previous){
     const b=this.bridge,t=this.t;
     t.trace={owner:this.owner,generation:this.expected.generation,events:[]};
     this.record(t.remote?'核对原对话':'启动新任务');
@@ -132,11 +132,21 @@ export class Task{
     let remote;
     try{
       remote=await b.begin(t.remote,t.model);
-      t.writerBusy=false;
     }catch(e){
-      if(t.remote && /already has an active writer/i.test(e?.message||'')){
-        t.writerBusy=true;
-        fault('电脑仍占用原会话，本次没有发送。草稿已保留，请在输入框上方选择接续方式。',423);
+      // Only a definite writer refusal from resume proves nothing was sent.
+      // Never apply this path to a timeout, a policy denial or turn/start.
+      if(t.remote&&!this.done&&!this.stopping&&!e?.httpStatus&&
+         (e?.rpcCode===undefined||e.rpcCode===-32600)&&
+         /^(?:thread \S+ )?already has an active writer\.?$/i.test(e?.message||'')){
+        this.ensureSession();
+        this.done=true;
+        // Restore the preceding turn, including any genuine failure. Issue a
+        // fresh revision and force a history read before a new send is allowed.
+        Object.assign(t,previous,{trace:previous.trace,review:previous.review,
+          writerBusy:true,revision:randomUUID(),checked:0});
+        this.onBlocked?.('电脑仍占用原会话，本次没有发送。草稿已保留，请在输入框上方选择接续方式。',t.revision);
+        this.onBlocked=this.onResume=null;
+        return this.release();
       }
       throw e;
     }
@@ -148,6 +158,7 @@ export class Task{
     if(this.done||this.stopping)return this.finish();
     this.ensureSession();
     if(t.remote&&this.jobs.catalog.blocked(t.remote))fault('电脑启动了另一轮任务，已取消本次发送。',409);
+    if(t.remote)this.message('user',input[0].text);
     t.remote=remote;
     if(!this.jobs.save())fault('无法保存对话索引，已停止发送。',503);
     this.onResume?.();
@@ -353,7 +364,10 @@ export class Task{
       t.files=t.files.filter(old=>old.rel!==rel);
       t.files.push({id:randomUUID(),rel,name:f.name,size:f.size,stamp:f.mtime});
     }catch{}
-    jobs.active.delete(t.id);jobs.save();
+    this.release();
+  }
+  release(){
+    this.jobs.active.delete(this.t.id);this.jobs.save();
     // Let the local app server flush this turn before releasing its stdio session.
     if(this.bridge.p?.stdin?.writable)this.bridge.p.stdin.end();
     const cleanup=setTimeout(()=>this.bridge.close(),1200);cleanup.unref();

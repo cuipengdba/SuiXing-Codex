@@ -15,8 +15,12 @@ const plain=t=>({id:t.id,...(t.forked?{forked:true}:{}),title:t.title,updatedAt:
 const relative=(a,b)=>path.relative(a,b).split(path.sep).join('/');
 const newest=(a,b)=>b.updatedAt-a.updatedAt;
 function summary(t){
+  // An older index can contain a failed attempt with no associated turn.
+  // Keep the status, but don't attribute it to the newly loaded desktop turn.
+  const oldAttempt=t.source==='desktop'&&t.status==='error'&&!t.lastError;
   const progress=t.status==='approval'?'等待你核对操作':t.status==='running'?t.liveStep||'正在启动任务':
-    t.desktopBusy?t.savedStep||'正在等待电脑保存最新进度':t.status==='error'?'执行未完成，请查看详情':
+    t.desktopBusy?t.savedStep||'正在等待电脑保存最新进度':
+    oldAttempt?'上次尝试未完成，请核对原会话':t.status==='error'?'执行未完成，请查看详情':
     t.lastError?.role==='status'?'任务已停止':t.savedStep||'已读取最近记录';
   return {...plain(t),syncedAt:Math.max(t.checked||0,t.lastEventAt||0),progress};
 }
@@ -27,7 +31,7 @@ export class Jobs {
     this.catalog=new Catalog(bridge,spaces);
     this.catalog.onRuntime=remote=>{
       for(const t of this.threads)if(t.remote===remote&&!this.active.has(t.id)){
-        t.checked=0;t.desktopBusy=true;t.revision=randomUUID();t.savedStep='电脑状态已变化，正在核对记录';
+        t.checked=0;t.desktopBusy=true;t.writerBusy=false;t.revision=randomUUID();t.savedStep='电脑状态已变化，正在核对记录';
       }
     };
     this.receipts=new Receipts(path.join(path.dirname(storage),'send-receipts.json'));
@@ -180,7 +184,9 @@ export class Jobs {
       }
       delete t.syncing;
       const busy=this.catalog.blocked(t.remote)||page.desktopBusy;
-      if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen)t.revision=randomUUID();
+      if(t.headKey!==page.headKey||t.desktopBusy!==busy||t.seenGeneration!==gen){
+        t.revision=randomUUID();t.writerBusy=false;
+      }
       if(t.lastError&&t.errorHead&&t.errorHead!==page.lastId){t.writerBusy=false;t.lastError=null;t.status='idle'}
       // A previous installation can leave an error in the index even after
       // the desktop has completed a newer turn. Keep real, current failures.
@@ -377,23 +383,33 @@ export class Jobs {
     // Do not acknowledge a resume until the server has actually granted the writer.
     // Hold a live request in Receipts and make its reservation just before turn/start.
     let resumed;
-    if(t.remote&&reserve){
+    if(t.remote){
       resumed=new Promise((resolve,reject)=>{
-        job.onResume=()=>{reserve(t.id);job.onResume=null;job.onBlocked=null;resolve()};
-        job.onBlocked=message=>reject(Object.assign(Error(message),{httpStatus:423}));
+        job.onResume=()=>{reserve?.(t.id);job.onResume=null;job.onBlocked=null;resolve()};
+        job.onBlocked=(message,busyRevision)=>{
+          // Legacy callers handle other failures through the task state.
+          if(!reserve&&!busyRevision)return resolve();
+          const error=Object.assign(Error(message),{httpStatus:423});
+          if(busyRevision&&reserve&&v.requestId&&t.source==='desktop'){
+            error.writerBusy=true;error.busyRevision=busyRevision;
+          }
+          reject(error);
+        };
       });
     }else reserve?.(t.id);
     const prev={...t,messages:[...t.messages]};
-    Object.assign(t,{model,effort,status:'running',desktopBusy:false,lastError:null,errorHead:null,revision:randomUUID(),liveStep:null});
+    Object.assign(t,{model,effort,status:'running',desktopBusy:false,writerBusy:false,lastError:null,errorHead:null,revision:randomUUID(),liveStep:null});
     if(!v.id)this.threads.push(t);
     this.active.set(t.id,job);
-    job.message('user',input[0].text);
+    // A resumed desktop thread may still have a writer. Keep the unsubmitted
+    // draft out of shared history until the worker has acquired ownership.
+    if(!t.remote)job.message('user',input[0].text);
     if(!this.save()){
       this.active.delete(t.id);
       if(!v.id)this.threads.pop();else Object.assign(t,prev);
       fault('保存记录失败，任务未启动。',503);
     }
-    job.start(input).catch(e=>job.finish(job.describe(e)));
+    job.start(input,prev).catch(e=>job.finish(job.describe(e)));
     if(resumed)await resumed;
     return {id:t.id};
   }

@@ -634,8 +634,8 @@ select:disabled{opacity:.66}
 #handoffActions{display:flex;gap:8px;align-items:stretch;justify-content:center}
 #handoffActions button{padding:8px 10px;min-height:44px;margin-bottom:6px;border-radius:12px;font-size:14px;line-height:1.4;font-weight:650;text-wrap:balance;overflow-wrap:anywhere}
 #desktopRelaySend{width:auto;flex:1 0 auto}
-#continueBranch{background:var(--mint);color:var(--accent)}
-#desktopRelaySend:not([hidden])+#continueBranch{flex:1 1 auto}
+#continueBranch,#retryOrdinary{background:var(--mint);color:var(--accent)}
+#desktopRelaySend:not([hidden])~#continueBranch,#retryOrdinary{flex:1 1 auto}
 
 #phoneVersion{font-size:12px;letter-spacing:.3px;font-weight:600;color:var(--accent);background:var(--mint);padding:4px 8px;border-radius:8px}
 #hubTimeline{min-height:44px;width:100%;border-bottom:1px solid var(--line)}

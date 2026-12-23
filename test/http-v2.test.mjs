@@ -685,3 +685,28 @@ test('pair requests guard the current URL, pending phones and codes from other d
   assert.equal((await issue(origin)).status,409);
   assert(!pairs.challenge);
 });
+
+test('ordinary send offers a desktop route only on a confirmed, permitted text-only writer rejection',async t=>{
+  const {phone,pair,jobs,spaces}=setup(t);
+  spaces.share('default',true);
+  const {token}=await pair(false,true);
+  const restricted=await pair(false,false);
+  const data={...relayInput,attachments:[]};
+  const refusal={httpStatus:423,writerBusy:true,busyRevision:'head-after-rejection'};
+  jobs.send=async()=>{throw Object.assign(Error('占用'),refusal)};
+  const r=await phone('/api/send',{token,data});
+  assert.equal(r.status,423);
+  assert.equal(r.value.resumeBlocked,'writerBusy');
+  assert.equal(r.value.requestId,data.requestId);
+  assert.equal(r.value.busyRevision,refusal.busyRevision);
+  const noOffer=async opts=>{
+    const {status,value}=await phone('/api/send',opts);
+    assert.equal(status,423);
+    assert(!value.resumeBlocked&&!value.busyRevision&&!value.requestId);
+  };
+  await noOffer({token:restricted.token,data});
+  await noOffer({token,data:{...data,attachments:['a.pdf']}});
+  await noOffer({token,data:{...data,requestId:undefined}});
+  delete refusal.writerBusy;
+  await noOffer({token,data});
+});

@@ -234,6 +234,8 @@ async function api(path, body) {
     if (!response.ok || data.ok === false) {
       const error = new Error(data?.error?.message || data?.error || data?.message || '请求失败，请重试');
       error.status = response.status;
+      if (path==='send' && response.status===423 && body?.requestId && data?.requestId===body.requestId &&
+          data.resumeBlocked==='writerBusy' && typeof data.busyRevision==='string') error.busyRevision=data.busyRevision;
       throw error;
     }
     return data;
@@ -906,7 +908,9 @@ function switchTo(id) {
   controls();
   refresh();
 }
+let conversationView=0;
 function clearThread() {
+  conversationView++;
   clearEditor();
   closeSlash();
   clearQuestions();
@@ -952,9 +956,11 @@ function relayBlock(d) {
 }
 function resumeGuidance(d,direct,reason) {
   if (!online || !snapshot.ready) return '请等待电脑重新连接。';
+  if (direct && current.control?.writerBusy && !d.files.length)
+    return reason || '点发送箭头确认直发，沿用电脑端权限。电脑已关闭对话时可重试普通发送。';
   if (direct) return reason || '核对草稿后点「发送到电脑原会话」，沿用电脑端的模型和权限。';
   if (snapshot.desktopRelay===false)
-    return (d.text?'请先复制草稿。':'')+'如需直发，在电脑控制台「已授权设备 → 项目权限」勾选「允许发送到电脑原会话」，保存后刷新手机。';
+    return (d.text?'请先复制草稿。':'')+'在电脑「已授权设备 → 项目权限」选择「可直发电脑原会话」，保存后刷新手机。';
   if (snapshot.desktopRelay && d.files?.length) return '直发只支持文字，请先移除附件。';
   return '请刷新进度，核对电脑端的原会话和工作区设置。';
 }
@@ -1009,18 +1015,22 @@ function controls() {
   const waitingRelay=relayWaiting(thread,d);
   const occupied=!!control?.writerBusy&&!viewer&&!locked&&!waitingRelay;
   const direct=relayAvailable(d), reason=direct?relayBlock(d):'';
+  const useDesktop=occupied && direct && !d.files.length;
+  const grantNeeded=occupied && snapshot.desktopRelay===false;
   const blockedDraft=desktop && !locked && !isRunning && !waitingRelay && !frozen &&
     control?.mode==='ready' && d.text?.trim() && d.resumeIssue;
   visible('handoff',desktop || locked || isRunning || waitingDraft || occupied);
   visible('desktopRelaySend',direct);
   $('desktopRelaySend').disabled=!direct||!!reason;
-  visible('continueBranch',occupied);
-  $('continueBranch').disabled=!occupied||!!forkBlock(d);
+  visible('retryOrdinary',useDesktop);
+  visible('continueBranch',occupied && !useDesktop);
+  $('continueBranch').disabled=!occupied||useDesktop||!!forkBlock(d);
   write('continueBranch',d.forkRequest?'核对分支回执':'带历史建分支并复制当前草稿');
   $('handoff').classList.toggle('locked',locked);
   const relayLabel=delivery==='queued'?'已交桌面':delivery==='unknown'?'待核对':
     blockedDraft==='policy'?'工作区限制':blockedDraft?'原对话占用':delivery==='received'?'桌面已收到':'';
-  write('controlBadge',viewer ? '只读' : relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
+  write('controlBadge',viewer ? '只读' : useDesktop ? '原会话直发' : grantNeeded ? '未开直发' :
+    relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
   write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' :
     delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
     delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
@@ -1055,6 +1065,9 @@ function controls() {
   const listening = !!voice?.state().listening;
   $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || waitingRelay || hasUploads || failedUploads || !root ||
     !$('prompt').value.trim() || !!thread?.approval;
+  $('retryOrdinary').disabled=!useDesktop || $('send').disabled;
+  $('send').setAttribute('aria-label',useDesktop?'确认发送到电脑原会话':'发送');
+  if (useDesktop && reason) $('send').disabled=true;
   $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
   const choices = allowedResponses();
   syncQuestions();
@@ -2661,13 +2674,15 @@ function acceptDesktopReceipt(d,pending,result) {
   saveDrafts();
   if (selected===id) toast(d.relayQueued?'已排入电脑原会话，等待接收。':'电脑已收到，请查看原会话进度。');
 }
-$('desktopRelaySend').onclick=async()=>{
+$('desktopRelaySend').onclick=()=>sendToDesktop(false);
+async function sendToDesktop(occupied) {
   const from=selected, d=drafts.get(from), stamp=screen;
-  if (!relayAvailable(d) || relayBlock(d)) return;
+  if (document.hidden || !relayAvailable(d) || relayBlock(d)) return;
   const revision=current.revision, text=d.text.trim(), draftScope=scope;
   const valid=()=>mode==='chat' && stamp===screen && drafts.get(from)===d && scope===draftScope && !snapshot.readOnly;
-  if (!confirm('发送到电脑原会话？\n\n电脑端需保持原会话打开。若未加载，可能要等到电脑重新打开这条会话才能接收。\n\n沿用桌面端的模型、权限和审批设置，权限可能比手机端更大。只发送文字，可能需要等待审批。入队后无法从手机撤回。')) return;
-  if (!valid() || selected!==from || !relayAvailable(d) || relayBlock(d) || current.revision!==revision || d.text.trim()!==text) return;
+  const intro=occupied?'电脑端仍打开这条对话。草稿尚未发送。\n\n':'';
+  if (!confirm(intro+'发送到电脑原会话？\n\n电脑端需保持原会话打开。若未加载，可能要等到电脑重新打开这条会话才能接收。\n\n沿用桌面端的模型、权限和审批设置，权限可能比手机端更大。只发送文字，可能需要等待审批。入队后无法从手机撤回。')) return;
+  if (document.hidden || !valid() || selected!==from || !relayAvailable(d) || relayBlock(d) || current.revision!==revision || d.text.trim()!==text) return;
   const body={id:from,revision,text,requestId:crypto.randomUUID(),draftScope};
   const pending=d.pending={relay:true,body,status:'pending',time:Date.now()};
   d.posting=true;
@@ -2689,7 +2704,7 @@ $('desktopRelaySend').onclick=async()=>{
       if (selected===from) { controls(); refresh(); }
     }
   }
-};
+}
 async function reconcile(req) {
   if (snapshot.readOnly) return;
   const from = selected, d = drafts.get(from), pending = d?.pending;
@@ -2840,6 +2855,7 @@ async function refresh() {
     }
     lastSync = Date.now();
     retries = 0;
+    return true;
   } catch(err) {
     if (ticket !== req) return;
     if (selected && [403,404].includes(err.status)) {
@@ -2857,10 +2873,11 @@ async function refresh() {
     }
   }
 }
-async function postTask(path,body) {
+async function postTask(path,body,offerRelay=false) {
   const from = selected, d = draft();
   if (snapshot.readOnly || d.posting || mode !== 'chat') return;
-  const stamp = screen;
+  const stamp = screen, view=conversationView, grant=scope;
+  let busyRevision;
   const resuming=path==='send' && from && from===body.id && current?.source==='desktop' &&
     current.control?.mode==='ready' && !running();
   if (path==='send' || path==='queue') delete d.resumeIssue;
@@ -2917,7 +2934,10 @@ async function postTask(path,body) {
       // Only a rejected pre-start request can offer an alternate send. A
       // timeline error, an active turn or a missing receipt is not proof.
       if (resuming && err.status===423 && drafts.get(from)===d && d.pending.body===body && body.text===d.text.trim()) {
-        if (/安全策略|工作区保护启动失败/.test(err.message)) d.resumeIssue='policy';
+        if (err.busyRevision && offerRelay && snapshot.desktopRelay===true && !body.attachments?.length) {
+          busyRevision=err.busyRevision;
+          d.resumeIssue='occupied';
+        } else if (/安全策略|工作区保护启动失败/.test(err.message)) d.resumeIssue='policy';
         else if (/占用/.test(err.message)) d.resumeIssue='occupied';
       }
       if (err.status === 409) d.pending.conflict = true;
@@ -2926,13 +2946,26 @@ async function postTask(path,body) {
       saveDrafts();
     }
     if (resuming && d.resumeIssue) {
-      if (selected===from) toast(d.resumeIssue==='policy'?'工作区安全策略阻止了本次启动，草稿已保留。':'电脑仍占用原会话，草稿已保留。');
+      if (!busyRevision && selected===from) toast(d.resumeIssue==='policy'?'工作区安全策略阻止了本次启动，草稿已保留。':'电脑仍占用原会话，草稿已保留。');
     } else if (path === 'send' && err.status === 409) {
       if (from && from === selected && current?.revision === body.revision) current.revision = null;
       toast(err.message + ' 草稿已保留，正在更新对话，请核对后再发送。');
     } else notifyError(err);
   } finally {
-    if (stamp === screen) { d.posting = false; controls(); refresh(); }
+    if (stamp === screen) {
+      if (busyRevision && selected===from && view===conversationView) {
+        // Keep the draft locked until we have read the post-rejection revision.
+        // Never offer to replay a draft after switching threads or permissions.
+        let refreshed;
+        try { refreshed=await refresh(); }
+        finally { d.posting=false; controls(); }
+        if (refreshed && stamp===screen && view===conversationView && grant===scope &&
+            selected===from && drafts.get(from)===d && d.text.trim()===body.text &&
+            current?.control?.writerBusy===true && current.revision===busyRevision &&
+            !document.hidden && !document.querySelectorAll('dialog[open]').length)
+          await sendToDesktop(true);
+      } else { d.posting=false; controls(); refresh(); }
+    }
   }
 }
 $('compose').onsubmit = event => {
@@ -3030,12 +3063,17 @@ $('slashOpen').onclick = () => {
   if ($('prompt').value) return $('openHub').onclick();
   setDraft('/'); $('prompt').oninput(); $('prompt').focus?.();
 };
-function submitDraft(path) {
+$('retryOrdinary').onclick=()=>{
+  if (!$('retryOrdinary').disabled && !$('retryOrdinary').hidden) submitDraft('send',true);
+};
+function submitDraft(path,ordinaryOnly=false) {
   if (slashQuery() !== null) return;
   const text = $('prompt').value.trim(), d = draft();
   if (d.forkRequest) return toast('请先在工作台核对分支结果。');
   if (!text) return;
   if (phone) $('prompt').blur();
+  if (path==='send' && !ordinaryOnly && current?.control?.writerBusy && relayAvailable(d) && !d.files.length)
+    return sendToDesktop(true);
   const body = {id:selected,text,attachments:d.files.map(f => f.path)};
   if (!selected) Object.assign(body,{rootId:d.rootId,dir:d.dir});
   else {
@@ -3045,7 +3083,7 @@ function submitDraft(path) {
   if (!running() && d.model && snapshot.models?.length && (!modelById(d.model) ||
       (d.effort && !modelById(d.model).efforts?.includes(d.effort)))) return toast('当前模型或强度不可用，请重新选择。');
   if (!running()) Object.assign(body,{model:d.model,effort:d.effort});
-  postTask(path,body);
+  postTask(path,body,!ordinaryOnly);
 }
 $('prompt').oninput = () => {
   draft().text = $('prompt').value;

@@ -166,31 +166,51 @@ test('电脑确认配对和编辑权限分别提交只读选择，重新打开�
   assert.deepEqual(JSON.parse(JSON.stringify(requests[1])),{route:'scope',data:{id:'new',allow:true,roots:['r'],readOnly:false,desktopRelay:false,scopeVersion:3}});
 });
 
-test('原会话发送要求电脑单独勾选，配对申请和上次编辑都不能预先授权',async()=>{
+test('首次配对有桌面对话时必须明确选择发送方式，其他设备的选择不会沿用',async()=>{
   const {ui,requests,run}=adminPermissions();
+  run("statusData.roots[0].desktop=true");
   run("chooseAccess({id:'new',desktopRelay:true},true)");
+  assert.equal(ui.sendMode.hidden,false);
   assert.equal(ui.desktopRelay.checked,false);
+  assert.equal(ui.ordinarySend.checked,false);
   assert.equal(ui.desktopRelay.disabled,false);
-  ui.desktopRelay.checked=true;
+  assert.equal(ui.saveScope.disabled,true);
+  assert.match(ui.scopeStatus.textContent,/选择.*发送方式/);
+  await ui.saveScope.onclick();
+  assert(ui.scopeEditor.open);
+  assert.equal(requests.length,0);
+  ui.desktopRelay.checked=true;ui.desktopRelay.onchange();
+  assert.equal(ui.saveScope.disabled,false);
   await ui.saveScope.onclick();
   assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['r'],readOnly:false,desktopRelay:true}});
   run("chooseAccess({id:'old'},false)");
   assert.equal(ui.desktopRelay.checked,false);
-  ui.desktopRelay.checked=true;
+  assert.equal(ui.ordinarySend.checked,true);
+  ui.ordinarySend.checked=false;ui.desktopRelay.checked=true;
   ui.cancelScope.onclick();
   run("chooseAccess({id:'another'},true)");
   assert.equal(ui.desktopRelay.checked,false);
+  assert.equal(ui.ordinarySend.checked,false);
+  assert.equal(ui.saveScope.disabled,true);
   assert.equal(requests.length,1);
+  ui.ordinarySend.checked=true;ui.ordinarySend.onchange();
+  assert.equal(ui.saveScope.disabled,false);
+  await ui.saveScope.onclick();
+  assert.equal(requests[1].data.desktopRelay,false);
+  assert.equal(requests[1].data.readOnly,false);
 });
 
 test('只读设备不能启用原会话发送，切换到只读后原授权不会自行恢复',async()=>{
   const {ui,requests,run}=adminPermissions();
+  run("statusData.roots[0].desktop=true");
   run("chooseAccess({id:'x',readOnly:true,desktopRelay:true},false)");
   assert.equal(ui.desktopRelay.disabled,true);
   assert.equal(ui.desktopRelay.checked,false);
+  assert.equal(ui.sendMode.hidden,true);
   ui.viewOnly.checked=false;ui.viewOnly.onchange();
   assert.equal(ui.desktopRelay.disabled,false);
   assert.equal(ui.desktopRelay.checked,false);
+  assert.equal(ui.saveScope.disabled,true);
   ui.desktopRelay.checked=true;
   ui.viewOnly.checked=true;ui.viewOnly.onchange();
   assert.equal(ui.desktopRelay.disabled,true);
@@ -202,23 +222,78 @@ test('只读设备不能启用原会话发送，切换到只读后原授权不�
 
 test('已授权设备显示原会话发送权限，支持重新授权和单独撤回',async()=>{
   const {ui,requests,run}=adminPermissions();
+  run("statusData.roots[0].desktop=true");
   const access=()=>ui.devices.items[0].items[0].items[2].items;
   run("drawDevices([{id:'x',scopeVersion:7,roots:['r']}])");
-  assert.match(access()[1].textContent,/未开启/);
-  access()[0].onclick();
-  ui.desktopRelay.checked=true;
+  assert.match(access()[1].textContent,/未开启.*去设置/);
+  access()[1].onclick();
+  assert.equal(ui.ordinarySend.checked,true);
+  assert.equal(ui.scopeChangeWarning.hidden,false);
+  ui.ordinarySend.checked=false;ui.desktopRelay.checked=true;
   await ui.saveScope.onclick();
   run("drawDevices([{id:'x',scopeVersion:8,roots:['r'],desktopRelay:true}])");
   assert.match(access()[1].textContent,/已开启/);
   access()[0].onclick();
   assert.equal(ui.desktopRelay.checked,true);
-  ui.desktopRelay.checked=false;
+  ui.desktopRelay.checked=false;ui.ordinarySend.checked=true;ui.ordinarySend.onchange();
+  assert.match(ui.saveScope.textContent,/关闭直发/);
   await ui.saveScope.onclick();
   for(const [index,desktopRelay] of [true,false].entries()){
     assert.deepEqual(JSON.parse(JSON.stringify(requests[index])),{route:'scope',data:{id:'x',allow:true,roots:['r'],readOnly:false,desktopRelay,scopeVersion:7+index}});
   }
   run("drawDevices([{id:'x',scopeVersion:8,roots:['r'],desktopRelay:false}])");
   assert.match(access()[1].textContent,/未开启/);
+});
+
+test('仅选未开放桌面对话的项目时不授权直发，恢复勾选需要重新确认',async()=>{
+  const {ui,requests,run}=adminPermissions();
+  run("statusData.roots=[{id:'r',path:'work',desktop:true},{id:'f',path:'files',desktop:false}];chooseAccess({id:'new'},true)");
+  const project=ui.deviceRoots.items[0].items[0];
+  ui.desktopRelay.checked=true;ui.desktopRelay.onchange();
+  project.checked=false;project.onchange();
+  assert.equal(ui.sendMode.hidden,true);
+  assert.equal(ui.desktopRelay.checked,false);
+  assert.equal(ui.desktopRelay.disabled,true);
+  project.checked=true;project.onchange();
+  assert.equal(ui.saveScope.disabled,true);
+  await ui.saveScope.onclick();
+  assert.equal(requests.length,0);
+  project.checked=false;project.onchange();
+  ui.desktopRelay.checked=true;
+  await ui.saveScope.onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['f'],readOnly:false,desktopRelay:false}});
+});
+
+test('未选子项目导致上级项目暂停时明确提示将关闭直发，未改权限不清空队列',async()=>{
+  const {ui,requests,run}=adminPermissions();
+  run("statusData.roots=[{id:'r',path:'work',desktop:true},{id:'f',path:'work/private',desktop:false}];const saved={id:'x',roots:['r','f'],desktopRelay:true,scopeVersion:1};chooseAccess(saved,false)");
+  assert(ui.desktopRelay.checked);
+  await ui.saveScope.onclick();
+  assert.equal(requests.length,0);
+  run('chooseAccess(saved,false)');
+  const child=ui.deviceRoots.items[1].items[0];
+  child.checked=false;child.onchange();
+  assert.equal(ui.sendMode.hidden,true);
+  assert.equal(ui.desktopRelay.checked,false);
+  assert.match(ui.saveScope.textContent,/关闭直发/);
+  const parent=ui.deviceRoots.items[0].items[0];
+  parent.checked=false;parent.onchange();
+  assert.equal(ui.saveScope.disabled,true);
+  await ui.saveScope.onclick();
+  assert.equal(requests.length,0);
+});
+
+test('选择发送方式后桌面共享范围发生变化，要求重新核对',async()=>{
+  const {ui,requests,run}=adminPermissions();
+  run("statusData.roots[0].desktop=true;chooseAccess({id:'new'},true)");
+  ui.desktopRelay.checked=true;ui.desktopRelay.onchange();
+  run("statusData.roots=[{id:'r',desktop:false}]");
+  await ui.saveScope.onclick();
+  assert.equal(requests.length,0);
+  assert.equal(ui.scopeEditor.open,false);
+  assert.match(ui.toast.textContent,/项目已变化/);
+  run("disconnect()");
+  assert.equal(ui.scopeEditor.open,false);
 });
 
 test('只读设备可查看对话和浏览文件，不能发送、审批、排队或上传',async()=>{

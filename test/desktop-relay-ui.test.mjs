@@ -36,7 +36,7 @@ test('relay is restricted to writable, authorized, ready desktop threads with a 
     await settle();p.type('测试');
     assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled,name);
     p.run(condition+';controls()');
-    if (name==='denied') assert.match(p.ui.desktopHint.textContent,/允许发送到电脑原会话/);
+    if (name==='denied') assert.match(p.ui.desktopHint.textContent,/可直发电脑原会话/);
     if (name==='legacy') assert.equal(p.ui.continueBranch.hidden,false);
     if (name==='files') assert.match(p.ui.desktopHint.textContent,/附件/);
     assert(p.ui.desktopRelaySend.disabled || p.ui.desktopRelaySend.hidden,name);
@@ -144,7 +144,7 @@ test('after an explicit busy response and desktop receipt, continue directly wit
   p.send();await settle();
   assert(!p.ui.desktopRelaySend.hidden&&!p.ui.desktopRelaySend.disabled);
   assert.equal(p.ui.prompt.value,'第一次');
-  assert.match(p.ui.desktopHint.textContent,/点「发送到电脑原会话」/);
+  assert.match(p.ui.desktopHint.textContent,/点发送箭头确认直发/);
   await p.ui.desktopRelaySend.onclick();await settle();
   assert(p.ui.continueBranch.hidden);
   assert.equal(p.ui.controlBadge.textContent,'桌面已收到');
@@ -179,7 +179,7 @@ test('desktop preflight refusal explains the PC grant, preserves the draft and n
     assert.equal(p.ui.controlBadge.textContent,error===policyError?'工作区限制':'原对话占用');
     assert.match(p.ui.toast.textContent,/草稿已保留/);
     const hint=p.ui.desktopHint.textContent;
-    for (const label of ['先复制草稿','已授权设备 → 项目权限','允许发送到电脑原会话','刷新手机']) assert(hint.includes(label),label);
+    for (const label of ['先复制草稿','已授权设备 → 项目权限','可直发电脑原会话','刷新手机']) assert(hint.includes(label),label);
     assert(p.ui.desktopRelaySend.hidden && p.ui.receipt.hidden && p.ui.continueBranch.hidden);
     await p.ui.desktopRelaySend.onclick();await p.run('refresh()');
     assert.equal(p.ui.desktopHint.textContent,hint);
@@ -242,7 +242,7 @@ test('history errors, uncertain receipts and a running task do not trigger a pre
     if (situation==='history') p.thread.messages=[{role:'error',text:policyError}];
     await settle();p.type('留在原稿');
     if (situation!=='history') {p.send();await settle();}
-    assert.doesNotMatch(p.ui.desktopHint.textContent,/允许发送到电脑原会话|点「发送到电脑原会话」/);
+    assert.doesNotMatch(p.ui.desktopHint.textContent,/可直发电脑原会话|点「发送到电脑原会话」/);
     assert.notEqual(p.ui.controlBadge.textContent,'工作区限制');
     assert.equal(p.run('draft().resumeIssue'),undefined);
     assert.equal(writes(p).length,situation==='history'?0:1);
@@ -316,5 +316,87 @@ test('a late acceptance cannot overwrite another draft, restore a revoked projec
     assert.equal(p.ui.prompt.value,scenario==='revoke'?'':'新稿');
     assert.equal(writes(p).length,1);
     if (scenario==='revoke') assert(!p.storage.getItem('sx.drafts.v2')?.includes('原话'));
+  }
+});
+
+function occupiedPhone(change=()=>{}) {
+  const p=phone({route:({path,body,result,thread,state})=>{
+    if (path==='/api/send') {
+      thread.revision='revBusy';
+      thread.control.writerBusy=true;
+      const response={error:'电脑仍占用原会话，本次没有发送。',resumeBlocked:'writerBusy',
+        requestId:body.requestId,busyRevision:thread.revision};
+      change({response,thread,state,p});
+      return result(response,423);
+    }
+    if (path===endpoint) {
+      thread.control={mode:'ready',canSend:true,desktopDelivery:'received'};
+      thread.revision='revDelivered';
+      return result({id:body.id,requestId:body.requestId,status:'accepted',delivery:'received'});
+    }
+  }});
+  delete p.thread.control.writerBusy;
+  return p;
+}
+
+test('the ordinary arrow offers one confirmed relay after a matching writer rejection',async()=>{
+  const p=occupiedPhone();
+  await settle();p.type('接着做');
+  let prompts=0;
+  p.browser.confirm=text=>{
+    prompts++;
+    assert.match(text,/草稿尚未发送/);
+    assert.match(text,/权限和审批/);
+    return true;
+  };
+  p.send();p.send();await settle();
+  assert.equal(prompts,1);
+  assert.deepEqual(writes(p).map(r=>r.path),['/api/send',endpoint]);
+  const [ordinary,relay]=writes(p).map(r=>r.body);
+  assert.notEqual(ordinary.requestId,relay.requestId);
+  assert.deepEqual([relay.id,relay.text,relay.revision],['a','接着做','revBusy']);
+  assert.equal(p.ui.prompt.value,'');
+  assert.equal(p.ui.controlBadge.textContent,'桌面已收到');
+});
+
+test('cancel keeps the same draft, ordinary retry never escalates, the next arrow asks again',async()=>{
+  const p=occupiedPhone();
+  await settle();p.type('下一步');
+  let prompts=0;
+  p.browser.confirm=()=>++prompts>1;
+  p.send();await settle();
+  assert.equal(prompts,1);
+  assert.equal(p.ui.controlBadge.textContent,'原会话直发');
+  assert(!p.ui.retryOrdinary.hidden&&!p.ui.retryOrdinary.disabled&&p.ui.continueBranch.hidden);
+  assert.equal(p.ui.prompt.value,'下一步');
+  await p.ui.retryOrdinary.onclick();await settle();
+  assert.equal(prompts,1);
+  assert.equal(p.ui.prompt.value,'下一步');
+  p.send();p.send();await settle();
+  assert.equal(prompts,2);
+  assert.deepEqual(writes(p).map(r=>r.path),['/api/send','/api/send',endpoint]);
+});
+
+test('a stale, untrusted or ineligible rejection never opens a relay confirmation',async()=>{
+  const cases={
+    unrelated:({response})=>response.requestId='another',
+    legacy:({response})=>delete response.resumeBlocked,
+    newer:({thread})=>thread.revision='newer',
+    unblocked:({thread})=>thread.control.writerBusy=false,
+    revoked:({state})=>state.desktopRelay=false,
+    queued:({state})=>state.queue=[{threadId:'a',status:'waiting'}],
+    covered:({p})=>p.run("document.querySelectorAll('dialog')[0].showModal()"),
+    hidden:({p})=>p.browser.document.hidden=true,
+    edited:({p})=>p.type('换成另一条'),
+    switched:({p})=>p.run('clearThread()')
+  };
+  for(const [name,change] of Object.entries(cases)){
+    const p=occupiedPhone(change);
+    await settle();p.type('不要代发');
+    let prompts=0;p.browser.confirm=()=>{prompts++;return true};
+    p.send();await settle();
+    assert.equal(prompts,0,name);
+    assert.deepEqual(writes(p).map(r=>r.path),['/api/send'],name);
+    if(name==='revoked') assert.equal(p.ui.controlBadge.textContent,'未开直发');
   }
 });

@@ -742,6 +742,8 @@ test('unexpected resume metadata blocks the turn before any receipt, queue or fo
     const before=workers.length;
     await assert.rejects(jobs.send({id,text,revision,requestId},'phone'),err=>{
       assert.equal(err.httpStatus,423);
+      assert.equal(err.writerBusy,undefined);
+      assert.equal(err.busyRevision,undefined);
       assert(!err.message.includes(other));
       if(wrongScope.includes(patch))assert.match(err.message,/安全策略/);
       return true;
@@ -755,27 +757,145 @@ test('unexpected resume metadata blocks the turn before any receipt, queue or fo
 });
 
 test('occupied desktop writer rejects before receipt acceptance and can resume on release',async t=>{
-  let locked=true;
-  const {jobs,id,open,workers,remote}=await fixture(t,{onConnect(worker){
+  let locked=true,release;
+  const blocked=new Promise(resolve=>{release=resolve});
+  const {jobs,id,open,workers,remote,storage}=await fixture(t,{onConnect(worker){
     const call=worker.call.bind(worker);
     worker.call=async(method,p)=>{
-      if(locked&&method==='thread/resume')throw Error('thread private-id already has an active writer');
+      if(locked&&method==='thread/resume'){
+        await blocked;
+        throw Error('thread private-id already has an active writer');
+      }
       return call(method,p);
     };
   }});
   await open();
+  const before=await jobs.get(id,'phone');
+  let busyRevision;
   const requestId=randomUUID();
-  await assert.rejects(jobs.send({id,text:'test',requestId},'phone'),
-    e=>e.httpStatus===423&&e.message.includes('占用')&&!e.message.includes('private-id'));
+  const refusal=assert.rejects(jobs.send({id,text:'test',requestId},'phone'),
+    e=>{
+      assert.equal(e.writerBusy,true);
+      assert(e.busyRevision);
+      busyRevision=e.busyRevision;
+      return e.httpStatus===423&&e.message.includes('占用')&&!e.message.includes('private-id');
+    });
+  await settle();
+  assert(jobs.active.has(id));
+  assert.deepEqual((await jobs.get(id,'other')).messages,before.messages);
+  release();
+  await refusal;
   assert(!workers[0].calls.some(c=>c.method==='turn/start'));
   assert.throws(()=>jobs.receipt(requestId,'phone'),status(404));
+  assert(!jobs.active.has(id));
+  assert.equal(jobs.state().threads[0].status,'idle');
+  assert.equal(JSON.parse(fs.readFileSync(storage,'utf8'))[0].status,'idle');
+  assert.deepEqual(jobs.find(id).messages,before.messages);
   const view=await jobs.get(id,'phone');
-  assert(view.control.writerBusy);assert(!view.messages.some(m=>m.text==='test'));
+  assert(view.control.writerBusy);
+  assert.equal(view.control.canSend,true);
+  assert.equal(view.status,'idle');
+  assert.equal(view.revision,busyRevision);
+  assert.notEqual(view.revision,before.revision);
+  assert.equal(view.progress,before.progress);
+  assert.equal(view.updatedAt,before.updatedAt);
+  assert.deepEqual(view.messages,before.messages);
+  assert.deepEqual(view.timeline,before.timeline);
   locked=false;
   const ok=await jobs.send({id,text:'test',revision:view.revision,requestId:randomUUID()},'phone');
   assert.equal(ok.id,id);assert.equal(ok.status,'accepted');
   assert.equal(workers[1].calls.find(c=>c.method==='turn/start').params.threadId,remote);
   assert(!jobs.find(id).writerBusy);
+});
+
+test('desktop writer refusal stops applying after the head, generation or writer changes',async t=>{
+  for(const change of ['turn','edit','generation','closed']){
+    const {jobs,id,head,from,bridge}=await desktopFixture(t);
+    const view=await jobs.get(id,from);
+    assert(view.control.writerBusy);
+    jobs.find(id).checked=0;
+    if(change==='turn')head.id=randomUUID();
+    if(change==='edit')head.items[0].text='桌面修改后的回答';
+    if(change==='generation')jobs.invalidate();
+    if(change==='closed')bridge.emit('event',{method:'thread/closed',params:{threadId:jobs.find(id).remote}});
+    const next=await jobs.get(id,from);
+    assert(!next.control.writerBusy,change);
+    assert.notEqual(next.revision,view.revision,change);
+    assert.equal(next.status,'idle');
+  }
+});
+
+test('only a desktop request with a receipt ID returns direct delivery metadata',async t=>{
+  const {jobs,id,open}=await fixture(t,{onConnect(worker){
+    worker.call=async method=>{
+      assert.equal(method,'thread/resume');
+      throw Object.assign(Error('thread private-id already has an active writer'),{rpcCode:-32600});
+    };
+  }});
+  await open();
+  const ordinaryRefusal=e=>e.httpStatus===423&&!e.writerBusy&&!e.busyRevision&&/没有发送/.test(e.message);
+  await assert.rejects(jobs.send({id,text:'legacy'},'phone'),ordinaryRefusal);
+  const view=await jobs.get(id,'phone');
+  assert(view.control.writerBusy);
+  assert.equal(view.status,'idle');
+  const thread=jobs.find(id);
+  thread.source='phone';
+  thread.id=randomUUID();
+  const requestId=randomUUID();
+  await assert.rejects(jobs.send({id:thread.id,text:'phone',requestId},'phone'),ordinaryRefusal);
+  assert.throws(()=>jobs.receipt(requestId,'phone'),status(404));
+  assert.equal((await jobs.get(thread.id,'phone')).status,'idle');
+});
+
+test('ambiguous resume failures stay visible and cannot authorize a direct retry',async t=>{
+  let failure;
+  const {jobs,id,open}=await fixture(t,{onConnect(worker){
+    worker.call=async method=>{
+      assert.equal(method,'thread/resume');
+      throw failure;
+    };
+  }});
+  await open();
+  let last;
+  for(failure of [Error('超时'),Error('thread is unavailable, possibly already has an active writer'),
+    Object.assign(Error('thread private-id already has an active writer'),{rpcCode:-32601})]){
+    await assert.rejects(jobs.send({id,text:'问题',requestId:randomUUID()},'phone'),
+      e=>e.httpStatus===423&&!e.writerBusy&&!e.busyRevision);
+    last=await jobs.get(id,'phone');
+    assert.equal(last.status,'error');
+    assert(!last.control.writerBusy);
+    assert.equal(last.messages.at(-1).role,'error');
+  }
+  failure=Object.assign(Error('thread private-id already has an active writer'),{rpcCode:-32600});
+  await assert.rejects(jobs.send({id,text:'问题',requestId:randomUUID()},'phone'),
+    e=>e.httpStatus===423&&e.writerBusy===true&&!!e.busyRevision);
+  const after=await jobs.get(id,'phone');
+  assert(after.control.writerBusy);
+  assert.equal(after.status,'error');
+  assert.deepEqual(after.messages,last.messages);
+  assert.deepEqual(after.timeline,last.timeline);
+});
+
+test('a failed turn/start is a real failure, even if its text mentions an active writer',async t=>{
+  const {jobs,id,open,workers}=await fixture(t,{onConnect(worker){
+    const call=worker.call.bind(worker);
+    worker.call=async(method,params)=>{
+      if(method==='turn/start'){
+        worker.calls.push({method,params});
+        throw Object.assign(Error('thread private-id already has an active writer'),{rpcCode:-32600});
+      }
+      return call(method,params);
+    };
+  }});
+  await open();
+  const result=await jobs.send({id,text:'已经提交',requestId:randomUUID()},'phone');
+  assert.equal(result.status,'accepted');
+  await settle();
+  assert.deepEqual(workers[0].calls.map(c=>c.method),['thread/resume','turn/start']);
+  const view=await jobs.get(id,'phone');
+  assert.equal(view.status,'error');
+  assert(!view.control.writerBusy);
+  assert.equal(view.messages.at(-1).role,'error');
 });
 
 test('timeline is bounded, attributed, and survives completion without exposing commands',async t=>{
@@ -929,12 +1049,22 @@ test('first authorized desktop relay is available without any failed resume or e
   assert.equal(control.sent.threadId,remote);
   assert.equal((await seen()).control.desktopDelivery,'received');
 });
+test('unsupported direct delivery cannot manufacture an occupied desktop writer',async t=>{
+  const {jobs,id,send,control,from}=await desktopFixture(t,false);
+  control.onAdd=()=>{throw Object.assign(Error('unsupported'),{rpcCode:-32601})};
+  await assert.rejects(send(),e=>e.httpStatus===501&&/不支持/.test(e.message));
+  const fresh=await jobs.get(id,from);
+  assert(!fresh.control.writerBusy);
+  assert.equal(fresh.control.canSend,true);
+});
 test('an old index error clears only after a newer completed desktop turn is read',async t=>{
   const {jobs,open,id,head}=await fixture(t);
   await open();
   const thread=jobs.find(id);
   thread.status='error';thread.updatedAt=13000;thread.checked=0;
-  assert.equal((await jobs.get(id)).status,'error');
+  const previous=await jobs.get(id);
+  assert.equal(previous.status,'error');
+  assert.match(previous.progress,/上次尝试/);
   head.id=randomUUID();head.completedAt=15;head.status='failed';thread.checked=0;
   assert.equal((await jobs.get(id)).status,'error');
   head.id=randomUUID();head.completedAt=22;head.status='completed';thread.checked=0;
