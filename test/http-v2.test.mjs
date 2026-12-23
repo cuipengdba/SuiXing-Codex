@@ -710,3 +710,24 @@ test('ordinary send offers a desktop route only on a confirmed, permitted text-o
   delete refusal.writerBusy;
   await noOffer({token,data});
 });
+
+test('desktop queue support checks require a writable relay grant and a shared project',async t=>{
+  const {phone,pair,jobs,spaces}=setup(t);
+  let checks=0;
+  jobs.find=id=>({id,rootId:'default',source:'desktop'});
+  jobs.relay={capability(owner,allow,thread){
+    assert(allow(jobs.find('a1')));checks++;
+    return thread?'supported':'checking';
+  }};
+  const {token}=await pair(false,true);
+  assert.equal((await phone('/api/state',{token})).value.queueSupport,undefined);
+  spaces.share('default',true);
+  for(const user of [await pair(false,false),await pair(true,false)]){
+    assert.equal((await phone('/api/state',user)).value.queueSupport,undefined);
+    assert.equal((await phone('/api/thread?id=a1',user)).value.queueSupport,undefined);
+  }
+  assert.equal(checks,0);
+  assert.equal((await phone('/api/state',{token})).value.queueSupport,'checking');
+  assert.equal((await phone('/api/thread?id=a1',{token})).value.queueSupport,'supported');
+  assert.equal(checks,2);
+});

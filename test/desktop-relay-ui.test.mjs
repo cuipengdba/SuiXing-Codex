@@ -400,3 +400,30 @@ test('a stale, untrusted or ineligible rejection never opens a relay confirmatio
     if(name==='revoked') assert.equal(p.ui.controlBadge.textContent,'未开直发');
   }
 });
+
+test('the pairing summary and composer explain the project, desktop queue, turn and model without sending',async()=>{
+  const p=phone({search:''});
+  p.state.queueSupport='supported';
+  await settle();
+  assert(!p.ui.pairReadiness.hidden);
+  assert.match(p.ui.pairReadiness.textContent,/1 个项目.*已授权.*支持原会话队列/);
+  assert.equal(writes(p).length,0);
+  const a=phone();
+  delete a.thread.control.writerBusy;
+  a.state.queueSupport='supported';
+  await settle();a.type('草稿');
+  assert(!a.ui.relayReadiness.hidden);
+  assert.match(a.ui.relayReadiness.textContent,/发送时核对.*可直发.*手机所选模型.*沿用桌面设置/);
+  a.thread.queueSupport='unsupported';
+  await a.run('refresh()');
+  assert(a.ui.desktopRelaySend.hidden);
+  assert.match(a.ui.relayReadiness.textContent,/不支持.*升级电脑/);
+  a.thread.queueSupport='supported';
+  a.thread.control={mode:'desktop',canSend:false};
+  await a.run('refresh()');
+  assert.match(a.ui.relayReadiness.textContent,/正在回答/);
+  a.thread.control={mode:'ready',canSend:true};a.state.desktopRelay=false;
+  await a.run('refresh()');
+  assert.match(a.ui.relayReadiness.textContent,/仅普通发送.*项目权限/);
+  assert.equal(writes(a).length,0);
+});

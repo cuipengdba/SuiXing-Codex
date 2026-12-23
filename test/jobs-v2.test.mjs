@@ -1071,3 +1071,31 @@ test('an old index error clears only after a newer completed desktop turn is rea
   const fresh=await jobs.get(id);
   assert.equal(fresh.status,'idle');assert.equal(fresh.control.mode,'ready');
 });
+
+test('queue support checks only an eligible project and never resumes, enqueues or exposes the queue',async t=>{
+  const {jobs,workers,id,rpc,control,from}=await desktopFixture(t,false);
+  const check=(allowed=()=>true,thread)=>jobs.relay.capability(from,allowed,thread);
+  assert.equal(check(()=>false),'select');
+  assert.equal(workers.length,0);
+  control.pending=[{text:'private queue'}];
+  assert.equal(check(),'checking');
+  assert.equal(check(),'checking');
+  await settle();
+  assert.equal(check(()=>true,jobs.find(id)),'supported');
+  assert.deepEqual(rpc.map(r=>r.method),['thread/queue/list']);
+  assert.equal(workers[0].ready,false);
+  assert.equal(control.writes,0);
+  assert.equal(jobs.relay.active.size,0);
+  jobs.catalog.invalidate();
+  await jobs.catalog.refresh();
+  control.onList=()=>{throw Object.assign(Error('unavailable'),{rpcCode:-32601})};
+  assert.equal(check(),'checking');
+  await settle();
+  assert.equal(check(),'unsupported');
+  assert.equal(control.writes,0);
+  jobs.relay.close(from);
+  control.onList=()=>{throw Error('temporary')};
+  assert.equal(check(),'checking');
+  await settle();
+  assert.equal(check(),'unknown');
+});

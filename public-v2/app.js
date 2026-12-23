@@ -933,12 +933,43 @@ function clearThread() {
 function relayWaiting(thread,d) {
   return !!d?.pending?.relay || d?.relayQueued || ['queued','unknown'].includes(thread?.control?.desktopDelivery);
 }
+function queueSupport(){
+  return current?.queueSupport||snapshot.queueSupport;
+}
+function showReadiness(thread,root,d,ready){
+  const count=snapshot.roots?.filter(r=>r.desktop).length||0;
+  const desktop=thread?.source==='desktop';
+  const initial=!selected;
+  visible('pairReadiness',initial&&!first);
+  visible('relayReadiness',desktop&&!!current);
+  const id=initial?'pairReadiness':'relayReadiness';
+  if(!initial&&(!desktop||!current))return;
+  const queue=queueSupport();
+  const why=!ready?'等待电脑连接后复查':
+    snapshot.readOnly?'设备只读，无法发送':
+    !count?'请在电脑为项目开启「桌面对话」':
+    !initial&&!root?.desktop?'请在电脑为此项目开启「桌面对话」':
+    !snapshot.desktopRelay?'仅普通发送。可在电脑「项目权限」开启直发':
+    queue==='unsupported'?'不支持原会话队列，请升级电脑 Codex':
+    queue==='checking'?'已授权，正在核对电脑队列':
+    queue==='supported'?'已授权，支持原会话队列':
+    queue==='unknown'?'已授权，暂时无法核对队列，请稍后刷新':'已授权，打开原会话时核对队列';
+  if(initial)return write(id,(count?count+' 个项目开放桌面对话 · ':'')+why);
+  if(!ready||snapshot.readOnly||!root?.desktop)return write(id,why);
+  const mode=thread.control?.mode;
+  const stage=mode==='desktop'?'电脑正在回答，等本轮结束':mode==='local'?'本轮使用已有模型':
+    mode!=='ready'?'等待本轮结束':thread.control?.writerBusy?'电脑仍占用原会话':'写入权发送时核对';
+  const route=!snapshot.desktopRelay||queue==='unsupported'?why+' · 普通发送用手机所选模型':
+    d.files?.length?'附件仅普通发送，使用手机所选模型':
+    (queue==='supported'?'可直发':why)+' · 普通用手机所选模型，直发沿用桌面设置';
+  write(id,stage+' · '+(mode==='ready'?route:why));
+}
 function relayAvailable(d) {
   return mode==='chat' && !first && !!selected && current?.id===selected && current.source==='desktop' &&
     current.control?.mode==='ready' && current.control.canSend===true &&
     (current.control.writerBusy===true || !d?.files?.length) &&
     !current.approval && !current.question && !isReadOnly(current) && !running() && !relayWaiting(current,d) &&
-    snapshot.desktopRelay===true && !!scope && snapshot.draftScope===scope && !!current.revision &&
+    snapshot.desktopRelay===true && queueSupport()!=='unsupported' && !!scope && snapshot.draftScope===scope && !!current.revision &&
     !!d?.rootId && current.rootId===d.rootId && (current.dir||'')===d.dir && byThread(selected)?.rootId===d.rootId &&
     !!rootById(d.rootId) && rootById(d.rootId).desktop!==false;
 }
@@ -961,6 +992,7 @@ function resumeGuidance(d,direct,reason) {
   if (direct) return reason || '核对草稿后点「发送到电脑原会话」，沿用电脑端的模型和权限。';
   if (snapshot.desktopRelay===false)
     return (d.text?'请先复制草稿。':'')+'在电脑「已授权设备 → 项目权限」选择「可直发电脑原会话」，保存后刷新手机。';
+  if (queueSupport()==='unsupported') return '此版本不能直发，请更新电脑 Codex，或在电脑释放后重试普通发送。';
   if (snapshot.desktopRelay && d.files?.length) return '直发只支持文字，请先移除附件。';
   return '请刷新进度，核对电脑端的原会话和工作区设置。';
 }
@@ -1014,6 +1046,7 @@ function controls() {
     previousDelivery==='received'&&(control.writerBusy||locked)?null:previousDelivery);
   const waitingRelay=relayWaiting(thread,d);
   const occupied=!!control?.writerBusy&&!viewer&&!locked&&!waitingRelay;
+  showReadiness(thread,root,d,ready);
   const direct=relayAvailable(d), reason=direct?relayBlock(d):'';
   const useDesktop=occupied && direct && !d.files.length;
   const grantNeeded=occupied && snapshot.desktopRelay===false;

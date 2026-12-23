@@ -16,7 +16,56 @@ export class DesktopRelay{
     this.active=new Map();
     this.tracked=new WeakMap();
   }
+  // Cache only a capability of the current Codex process, never queue data.
+  // This check is optional and must not delay ordinary state/history polling.
+  capability(owner,allowed,thread){
+    const j=this.jobs,c=j.catalog,account=j.bridge.accountKey,generation=c.generation;
+    if(!account||!c.current())return 'unknown';
+    const prev=this.probe;
+    if(prev?.account===account&&prev.generation===generation&&Date.now()<prev.until)return prev.result;
+    if(prev?.worker)return 'checking';
+    let target=thread;
+    if(!target){
+      const paths=new Map();
+      for(const remote of c.entries.keys()){
+        if(!uuid.test(remote))continue;
+        const row=c.locate(remote,paths);
+        if(row&&allowed(row)){target={...row,remote};break}
+      }
+    }
+    if(!target||target.source!=='desktop'||!uuid.test(target.remote)||!allowed(target))return 'select';
+    const {remote,workspace,rootId}=target;
+    const valid=()=>c.current()&&c.generation===generation&&j.bridge.accountKey===account&&
+      c.locate(remote)?.rootId===rootId&&allowed(target);
+    const probe=this.probe={owner,account,generation,result:'checking',until:Date.now()+12000};
+    const run=async()=>{
+      const worker=probe.worker=j.create(workspace);
+      worker.queueApi=true;
+      worker.on('request',m=>worker.reject(m.id));
+      const timer=setTimeout(()=>worker.close(),10000);timer.unref();
+      try{
+        await worker.connect();
+        if(!valid()||!worker.ready||worker.accountKey!==account)return 'unknown';
+        try{
+          const view=await worker.call('thread/queue/list',{threadId:remote,limit:1});
+          return valid()&&Array.isArray(view?.data)?'supported':'unknown';
+        }catch(e){
+          return valid()&&[-32601,-32602].includes(e?.rpcCode)?'unsupported':'unknown';
+        }
+      }finally{
+        clearTimeout(timer);worker.close();delete probe.worker;
+      }
+    };
+    run().catch(()=>'unknown').then(result=>{
+      probe.result=result;
+      probe.until=Date.now()+(result==='unknown'?30000:300000);
+    });
+    return probe.result;
+  }
   close(owner){
+    if(!owner||this.probe?.owner===owner){
+      this.probe?.worker?.close();this.probe=null;
+    }
     for(const op of this.active.values())if(!owner||op.owner===owner){
       op.cancelled=true;
       op.worker?.close();

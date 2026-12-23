@@ -246,6 +246,13 @@ export function listener(services,pc){
       .update(JSON.stringify([origin,d.id,bridge.accountKey||'',d.roots,d.scopeVersion,policy.readOnly,policy.desktopRelay])).digest('hex'):null;
     const query=url.searchParams;
     const rootId=query.get('rootId'),dir=query.get('dir')??'';
+    const support=t=>{
+      if(!policy.desktopRelay||!policy.roots.some(r=>r.desktop)||t&&!policy.canRelay(t))return;
+      const scope=currentScope();
+      if(!scope)return;
+      try{return jobs.relay?.capability?.(d.id,row=>authorized()&&scope===currentScope()&&policy.canRelay(row),t)}
+      catch{return 'unknown'}
+    };
     if(key==='/api/desktop-relay'){
       if(!policy.desktopRelay)fault('请在电脑上为此设备选择「可直发电脑原会话」。',403);
       const scope=currentScope();
@@ -279,7 +286,7 @@ export function listener(services,pc){
       switch(key){
         case '/api/state':{
           const draftScope=currentScope();
-          return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),appVersion,draftScope,serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
+          return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),appVersion,draftScope,queueSupport:support(),serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
         }
         case '/api/fork-receipt':
           if(policy.readOnly)fault('此设备只有查看权限。',403);
@@ -288,8 +295,9 @@ export function listener(services,pc){
         case '/api/thread':{
           policy.thread(id);
           const data=await jobs.get(id,d.id,policy.views);
-          check();policy.thread(id);
-          return json(policy.threadResult(data));
+          check();
+          const t=policy.thread(id);
+          return json(policy.threadResult({...data,queueSupport:t.source==='desktop'?support(t):undefined}));
         }
         case '/api/diff':policy.thread(id);return finish(jobs.diff(id,query.get('changeId'),query.get('offset'),d.id,policy.views));
         case '/api/desktop':return finish(jobs.desktop(cursor,t=>policy.can(t)).then(data=>policy.desktop(data)));

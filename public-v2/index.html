@@ -142,6 +142,7 @@
         <svg class="logo"><use href="#plane"/></svg>
         <h1 id="welcomeTitle">想让电脑做什么？</h1>
         <p id="workspace"></p>
+        <p id="pairReadiness" hidden></p>
         <div class="prompts">
           <button id="welcomeStation"><svg class="icon"><use href="#search"/></svg>指挥台 · 搜项目、对话和操作<svg class="icon next"><use href="#chevron"/></svg></button>
           <button id="welcomeProjects"><svg class="icon"><use href="#folder"/></svg>按项目继续<svg class="icon next"><use href="#chevron"/></svg></button>
@@ -191,6 +192,7 @@
         <button id="checkReceipt">查询</button><button id="retrySend">原样重试</button><button id="clearPending">清除</button>
       </div>
       <div id="handoff" hidden><strong id="controlBadge"></strong><span id="desktopHint" role="status"></span><button id="reload">刷新</button></div>
+      <p id="relayReadiness" hidden></p>
       <div id="handoffActions">
         <button id="desktopRelaySend" type="button" class="primary" aria-describedby="desktopHint" hidden disabled>发送到电脑原会话</button>
         <button id="retryOrdinary" type="button" aria-describedby="desktopHint" hidden disabled>重试普通发送</button>
