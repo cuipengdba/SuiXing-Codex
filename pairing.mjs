@@ -46,6 +46,7 @@ export class Pairing{
     this.challenge=null;
     this.#context=null;
     const ids=[...this.records.keys()];
+    for(const d of this.records.values())d.desktopApproval=false;
     this.records.clear();
     for(const id of ids)this.revoke?.(id);
   }
@@ -112,12 +113,14 @@ export class Pairing{
   remove(id){
     const d=this.records.get(id);
     if(!this.records.delete(id))return;
+    d.desktopApproval=false;
     try{this.revoke?.(id)}finally{if(!d.pending)this.persist()}
   }
   info(){
     this.clean();const c=this.challenge;
-    const arr=[...this.records.values()].map(({id,device,expires,lastSeen,pending,check,roots,scopeVersion,readOnly,desktopRelay})=>
-      ({id,device,expires,lastSeen,pending,...(pending?{check}:{roots:roots?.slice(),scopeVersion,readOnly,desktopRelay,persistent:this.persistent})}));
+    const arr=[...this.records.values()].map(({id,device,expires,lastSeen,pending,check,roots,scopeVersion,readOnly,desktopRelay,desktopApproval})=>
+      ({id,device,expires,lastSeen,pending,...(pending?{check}:{roots:roots?.slice(),scopeVersion,readOnly,desktopRelay,
+        desktopApproval:desktopApproval===true&&desktopRelay===true&&readOnly===false,persistent:this.persistent})}));
     return {persistent:this.persistent,pairingDays:this.cookieAge/86400,
       link:c&&c.qr?{qr:c.qr,code:c.code,expires:c.expires}:null,
       pending:arr.filter(d=>d.pending),devices:arr.filter(d=>!d.pending)};

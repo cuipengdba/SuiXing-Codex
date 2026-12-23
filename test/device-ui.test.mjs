@@ -36,6 +36,59 @@ function adminNetwork(){
   return view;
 }
 
+test('仅安装版提供电脑原会话审批配置，首次就绪检查一次，安装和移除均须明确同意',async()=>{
+  const {run,ui,requests}=adminPermissions();
+  run(`let approve=false,question=[],state='absent';
+    confirmWith=async(...args)=>{question=args;return approve};
+    call=async(method,payload)=>{requests.push({method,...payload});return {state,changed:payload.action!=='status'}};
+    render({...statusData,network:'local',ready:true,bundled:false})`);
+  assert(ui.approvalSetup.hidden);await ui.approvalCheck.onclick();assert.equal(requests.length,0);
+  run("render({...statusData,bundled:true,ready:false})");
+  assert(!ui.approvalSetup.hidden);assert.equal(ui.approvalSetupState.textContent,'尚未检查');
+  assert(ui.approvalInstall.hidden && ui.approvalRemove.hidden);
+  run("render({...statusData,ready:true});render(statusData)");await settle();
+  run("render(statusData)");
+  assert.equal(requests.length,1);assert.equal(requests[0].method,'approval-setup');
+  assert.equal(requests[0].action,'status');assert(!ui.approvalInstall.hidden);
+  await ui.approvalInstall.onclick();
+  assert.equal(requests.length,1);assert.match(run('question[1]'),/hooks\.json.*逐次.*超时.*重启/);
+  run("approve=true;state='review'");
+  await ui.approvalInstall.onclick();
+  assert.match(ui.approvalSetupHint.textContent,/Hooks.*信任.*重启/);
+  assert(ui.approvalInstall.hidden && !ui.approvalRemove.hidden);
+  run("state='ready'");await ui.approvalCheck.onclick();
+  assert.equal(ui.approvalSetupState.textContent,'已启用');
+  run('approve=false');await ui.approvalRemove.onclick();
+  assert.match(run('question[1]'),/hooks\.json.*不再接收/);
+  assert.equal(requests.length,3);
+  run("approve=true;state='absent'");await ui.approvalRemove.onclick();
+  assert.equal(ui.approvalSetupState.textContent,'未安装');
+  assert.deepEqual(requests.map(r=>r.action),['status','install','status','remove']);
+});
+test('审批钩子检查失败不回显错误，断开后过期的确认和响应均作废',async()=>{
+  const {run,ui,requests}=adminPermissions();
+  run(`let resolveSetup;
+    call=async()=>{throw Error('SECRET_PATH')};
+    render({...statusData,network:'local',ready:true,bundled:true})`);
+  await settle();
+  assert.equal(ui.approvalSetupState.textContent,'未能确认');
+  assert(!ui.approvalSetupHint.textContent.includes('SECRET_PATH'));
+  run("call=async()=>({state:'offline'})");await ui.approvalCheck.onclick();
+  assert.equal(ui.approvalSetupState.textContent,'暂不可用');
+  run("call=()=>new Promise(done=>{resolveSetup=done})");
+  const pending=ui.approvalCheck.onclick();
+  assert(ui.approvalCheck.disabled);
+  run("disconnect();resolveSetup({state:'ready'})");await pending;
+  assert(ui.approvalSetup.hidden);assert.equal(ui.approvalSetupState.textContent,'尚未检查');
+  run(`call=async(method,payload)=>{requests.push(payload.action);return {state:'absent'}};
+    confirmWith=()=>new Promise(done=>{resolveSetup=done});
+    render({network:'local',bundled:true,ready:true})`);
+  await settle();
+  const install=ui.approvalInstall.onclick();
+  await ui.approvalInstall.onclick();run('disconnect();resolveSetup(true)');await install;
+  assert.deepEqual(requests,['status']);
+});
+
 test('临时入口在线时固定设置只读，关闭后可创建命名隧道，令牌仅提交一次',async()=>{
   const {ui,requests,run}=adminNetwork();
   run("render({...statusData,network:'online',publicUrl:'https://demo.'+'trycloudflare.com'})");
@@ -182,7 +235,7 @@ test('首次配对有桌面对话时必须明确选择发送方式，其他设�
   ui.desktopRelay.checked=true;ui.desktopRelay.onchange();
   assert.equal(ui.saveScope.disabled,false);
   await ui.saveScope.onclick();
-  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['r'],readOnly:false,desktopRelay:true}});
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{route:'decision',data:{id:'new',allow:true,roots:['r'],readOnly:false,desktopRelay:true,desktopApproval:true}});
   run("chooseAccess({id:'old'},false)");
   assert.equal(ui.desktopRelay.checked,false);
   assert.equal(ui.ordinarySend.checked,true);
@@ -243,6 +296,64 @@ test('已授权设备显示原会话发送权限，支持重新授权和单独�
   }
   run("drawDevices([{id:'x',scopeVersion:8,roots:['r'],desktopRelay:false}])");
   assert.match(access()[1].textContent,/未开启/);
+});
+
+test('新配对选择直发后默认勾选逐项审批，改为普通或只读立即关闭',async()=>{
+  const {run,ui,requests}=adminPermissions();
+  run("statusData.roots[0].desktop=true;chooseAccess({id:'new',desktopRelay:true,desktopApproval:true},true)");
+  assert(ui.approvalOption.hidden && ui.desktopApproval.disabled && !ui.desktopApproval.checked);
+  const relay=()=>{ui.ordinarySend.checked=false;ui.desktopRelay.checked=true;ui.desktopRelay.onchange()};
+  relay();
+  assert(!ui.approvalOption.hidden && !ui.desktopApproval.disabled && ui.desktopApproval.checked);
+  assert.match(ui.relayNote.textContent,/默认勾选逐项审批，可取消/);
+  assert.match(ui.scopeStatus.textContent,/逐项审批/);
+  ui.ordinarySend.checked=true;ui.desktopRelay.checked=false;ui.ordinarySend.onchange();
+  assert(!ui.desktopApproval.checked && ui.desktopApproval.disabled);
+  relay();assert(ui.desktopApproval.checked);
+  ui.viewOnly.checked=true;ui.viewOnly.onchange();
+  assert(ui.approvalOption.hidden && !ui.desktopApproval.checked);
+  ui.viewOnly.checked=false;relay();
+  assert(ui.desktopApproval.checked);await ui.saveScope.onclick();
+  assert.equal(requests[0].route,'decision');
+  assert(requests[0].data.desktopRelay && requests[0].data.desktopApproval);
+  run("chooseAccess({id:'old',desktopRelay:false,roots:['r']},false)");
+  relay();assert(!ui.desktopApproval.checked);
+});
+
+test('新配对取消审批后，控制台轮询、重选和保存均不会重新勾选',async()=>{
+  const {run,ui,requests}=adminPermissions();
+  run("statusData.roots=[{id:'r',name:'demo',path:'work',desktop:true}];chooseAccess({id:'new'},true)");
+  ui.desktopRelay.checked=true;ui.desktopRelay.onchange();
+  ui.desktopApproval.checked=false;ui.desktopApproval.onchange();
+  run("render({...statusData,network:'local',bundled:true,ready:true})");
+  assert(!ui.desktopApproval.checked && ui.scopeEditor.open);
+  ui.desktopRelay.checked=false;ui.ordinarySend.checked=true;ui.ordinarySend.onchange();
+  ui.desktopRelay.checked=true;ui.ordinarySend.checked=false;ui.desktopRelay.onchange();
+  assert(!ui.desktopApproval.checked);
+  await ui.saveScope.onclick();
+  assert.equal(requests[0].data.desktopApproval,false);
+  run("chooseAccess({id:'another'},true)");
+  ui.desktopRelay.checked=true;ui.desktopRelay.onchange();
+  assert(ui.desktopApproval.checked);
+});
+
+test('设备权限可单独开关审批，新增项目需重新勾选，未改动不保存',async()=>{
+  const {run,ui,requests}=adminPermissions();
+  run("statusData.roots=[{id:'r',path:'work',desktop:true},{id:'other',path:'other',desktop:true}];const saved={id:'old',roots:['r'],scopeVersion:4,desktopRelay:true,desktopApproval:true};drawDevices([saved])");
+  const options=ui.devices.items[0].items[0].items[2].items;
+  assert.match(options[2].textContent,/审批已开启/);options[0].onclick();
+  assert(ui.desktopApproval.checked);
+  await ui.saveScope.onclick();assert.equal(requests.length,0);
+  run("chooseAccess(saved,false)");
+  const extra=ui.deviceRoots.items[1].items[0];
+  extra.checked=true;extra.onchange();
+  assert(!ui.desktopApproval.checked);assert.match(ui.scopeStatus.textContent,/关闭原会话审批/);
+  await ui.saveScope.onclick();
+  assert.equal(requests[0].data.desktopApproval,false);assert(requests[0].data.desktopRelay);
+  run("chooseAccess({...saved,scopeVersion:5,desktopApproval:false},false)");
+  ui.desktopApproval.checked=true;ui.desktopApproval.onchange();await ui.saveScope.onclick();
+  assert.equal(requests[1].route,'scope');assert.equal(requests[1].data.scopeVersion,5);
+  assert.equal(requests[1].data.desktopApproval,true);
 });
 
 test('仅选未开放桌面对话的项目时不授权直发，恢复勾选需要重新确认',async()=>{

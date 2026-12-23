@@ -135,6 +135,19 @@
           <div id="devices" class="deviceList"></div>
           <details id="auditPanel"><summary>本次运行的连接记录</summary><div id="auditList"></div></details>
         </section>
+        <section id="approvalSetup" aria-labelledby="approvalSetupTitle" hidden>
+          <div class="row">
+            <h2 id="approvalSetupTitle"><svg><use href="#lock"/></svg>电脑原会话审批</h2>
+            <span class="badge" id="approvalSetupState" role="status">尚未检查</span>
+            <button type="button" class="link" id="approvalCheck">检查状态</button>
+          </div>
+          <p id="approvalSetupHint" class="small" aria-live="polite"></p>
+          <p class="caption">首次使用先安装钩子，在 Codex「设置 → Hooks」审核并信任，再用获准逐项审批的手机打开当前原会话。仅接收新的命令和补丁请求，超时后请在电脑处理。</p>
+          <div class="inline">
+            <button class="outline" type="button" id="approvalInstall" aria-haspopup="dialog" hidden>安装审批钩子</button>
+            <button class="link danger" type="button" id="approvalRemove" aria-haspopup="dialog" hidden>移除审批钩子</button>
+          </div>
+        </section>
       </div>
       </div>
       <section class="card workspaces">
@@ -236,7 +249,7 @@
     <h2 id="scopeTitle">选择设备可访问的项目</h2>
     <div id="scopeBody">
       <p class="small" id="scopeExpiry" hidden></p>
-      <label class="rootOption"><input type="checkbox" id="viewOnly"><span><strong>将这台设备设为只读</strong><small>只读时可查看对话、预览并下载文件。未勾选时还可发送、上传、排队、停止和审批任务。</small></span></label>
+      <label class="rootOption"><input type="checkbox" id="viewOnly"><span><strong>将这台设备设为只读</strong><small>只读时可查看对话、预览并下载文件。未勾选时还可发送、上传、排队、停止和审批这台设备发起的随行任务。</small></span></label>
       <fieldset id="sendMode" class="relayOption" hidden>
         <legend>电脑还开着原会话时，手机怎么发？</legend>
         <label>
@@ -244,6 +257,12 @@
           <span><strong>可直发电脑原会话</strong>
             <small id="relayNote">保留普通发送，也可以在电脑本轮结束后直接追问。仅授权自己的可信手机。</small>
             <small id="relayWarning">直发沿用电脑的模型、权限和审批设置，权限可能更大。消息无法撤回。</small>
+          </span>
+        </label>
+        <label id="approvalOption" hidden>
+          <input type="checkbox" id="desktopApproval" disabled autocomplete="off" aria-describedby="desktopApprovalNote">
+          <span><strong>允许这台手机逐项审批电脑原会话</strong>
+            <small id="desktopApprovalNote">仅对已选项目中支持的请求生效。每项单独确认，允许后会按电脑权限执行。请只授权可信手机，超时后回到电脑处理。</small>
           </span>
         </label>
         <label>

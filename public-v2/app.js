@@ -104,10 +104,11 @@ let scope = '', saveWarning = false, lastSync = 0;
 let serverDelta = 0, expiresTimer, review = null, chosenApproval = null;
 const allowedResponses = () => {
   const a = current?.approval;
-  const active = !snapshot.readOnly && !!a && current.control?.canApprove === true && (!a.expires || a.expires > Date.now() + serverDelta);
+  const active = !snapshot.readOnly && !!a && (!a.desktop||snapshot.desktopApproval===true&&online&&scope===snapshot.draftScope) && current.control?.canApprove === true && (!a.expires || a.expires > Date.now() + serverDelta);
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  clearDesktopUpdate();
   turnWatches.clear();
   hideTurnWatch();
   forgetReading();
@@ -939,6 +940,7 @@ function clearThread() {
   contentKey = ''; olderTicket++; olderCursor = null; historyId = historyPage = null;
   for (const id of ['older','messages','files','attachments']) $(id).replaceChildren();
   lastSync = 0;
+  clearDesktopUpdate();
   for (const id of ['earlier','approval','working','bottom','attachments','progress','receipt']) visible(id,false);
   write('loading','正在加载对话…'); visible('loading',true);
   visible('welcome',!selected); visible('timeline',!!selected);
@@ -1042,7 +1044,11 @@ function controls() {
   const hasUploads = !!d.files && uploading(d);
   const failedUploads = d.files?.some(f => f.error);
   const frozen = !!(d.posting || d.pending);
-  const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' : locked ? '仅查看' :
+  const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' :
+    thread?.approval?.desktop ? '等你审批' :
+    desktop&&thread?.turnReport?.phase==='approval'?'电脑待审批':
+    desktop&&thread?.turnReport?.phase==='question'?'电脑待回答':
+    desktop&&thread?.turnReport?.desktop?'同步进度中':locked ? '仅查看' :
     thread?.status === 'approval' ? '等待确认' : d.posting ? '提交中…' : isRunning ? '正在执行' :
     hasUploads ? '正在上传…' : '电脑在线';
   write('connection',viewer ? '只读 · ' + (ready ? '电脑在线' : status) :
@@ -1098,8 +1104,9 @@ function controls() {
   const relayLabel=delivery==='queued'?'已交桌面':delivery==='unknown'?'待核对':
     blockedDraft==='policy'?'工作区限制':blockedDraft?'原对话占用':answering?'已开始回答':delivery==='received'?'桌面已收到':'';
   write('controlBadge',viewer ? '只读' : useDesktop ? '原会话直发' : grantNeeded ? '未开直发' :
-    relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
+    thread?.approval?.desktop ? '等你审批' : relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
   write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' :
+    thread?.approval?.desktop?'核对电脑操作后逐项决定，超时交回电脑。':
     delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
     delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
     answering&&control.mode==='desktop'?'已在原会话读到回复，等待本轮结束。' :
@@ -1143,8 +1150,11 @@ function controls() {
   $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
   const choices = allowedResponses();
   syncQuestions();
-  $('deny').disabled = d.posting || !ready || locked || !choices.deny;
-  $('allow').disabled = d.posting || !ready || locked || !choices.allow;
+  const reviewLocked=locked && !current?.approval?.desktop;
+  $('deny').disabled = d.posting || !ready || reviewLocked || !choices.deny;
+  $('allow').disabled = d.posting || !ready || reviewLocked || !choices.allow;
+  visible('jumpApproval',!!current?.approval?.desktop && choices.deny && ready);
+  if(current?.turnReport?.desktop)desktopClock(current);
   $('prompt').readOnly = viewer || listening || first || frozen || noProjects || (!!selected && !current);
   $('dictate').disabled = $('prompt').readOnly && !heldMic;
   visible('dictate',!listening || heldMic);
@@ -2916,7 +2926,8 @@ function updateExpiry() {
   if (!a?.expires) { write('approvalTime','等待你的确认'); return; }
   const left = a.expires - Date.now() - serverDelta;
   if (left <= 0) {
-    write('approvalTime','确认已过期，请刷新。');
+    visible('jumpApproval',false);
+    write('approvalTime',a.desktop?'手机审批已过期，请在电脑核对。':'确认已过期，请刷新。');
     $('deny').disabled = $('allow').disabled = true;
     return;
   }
@@ -2944,6 +2955,57 @@ const liveLabels = {
 const liveTypes = {
   commandExecution:'执行命令',fileChange:'更改文件',webSearch:'网页搜索',imageGeneration:'生成图片',
   mcpToolCall:'调用 MCP 工具',dynamicToolCall:'调用工具',collabAgentToolCall:'协作任务',contextCompaction:'压缩上下文'
+};
+function clearDesktopUpdate(){
+  for(const key of ['desktopUpdates','deskAwait','deskHistory','jumpApproval','approvalReason']) visible(key,false);
+  $('deskHistory').open=false;
+  for(const key of ['deskPrevious','deskTools','deskQuestions']) $(key).replaceChildren();
+  for(const key of ['deskLatest','deskTime','deskWaitTitle','deskWaitNote','deskSummary','desktopElapsed','approvalReason','detail','approvalDir','approvalRisk'])write(key,'');
+}
+function desktopClock(t){
+  const now=Date.now()+serverDelta, info=t.turnReport?.desktop;
+  const seconds=info?.since>0?Math.floor((now-info.since)/1000):-1;
+  const elapsed=seconds<0?'':seconds<60?seconds+' 秒':Math.floor(seconds/60)+' 分 '+(seconds%60)+' 秒';
+  write('desktopElapsed',elapsed?'本轮已过 '+elapsed:'');
+  const stamp=t.syncedAt>0?new Date(t.syncedAt).toTimeString().slice(0,8):'';
+  write('deskTime',(!online?'连接中断，显示上次记录':stamp?'已同步至 '+stamp:'等待同步')+' · 仅显示电脑已保存的步骤');
+}
+function renderDesktopUpdate(t){
+  const report=t.turnReport, state=report?.desktop;
+  const wait=['question','approval'].includes(report?.phase)?report.phase:'';
+  const showDesk=t.source==='desktop'&&!snapshot.readOnly&&['desktop','waiting'].includes(t.control?.mode)&&
+    (state||wait||t.approval?.desktop);
+  visible('desktopUpdates',!!showDesk);
+  if(!showDesk){
+    $('deskHistory').open=false;
+    for(const key of ['deskPrevious','deskQuestions','deskTools']) $(key).replaceChildren();
+    write('deskLatest','');return;
+  }
+  const notes=state?.notes||[],actions=state?.actions||[];
+  const actionTitle=a=>liveTypes[a.type] || (a.type==='subAgentActivity'?'协作进度':'已记录操作');
+  const actionState=a=>liveLabels[a.status]||'已记录';
+  const summary=actions[0]?actionTitle(actions[0])+' · '+actionState(actions[0]):'等待电脑保存下一步。';
+  write('desktopHeadline',t.approval?.desktop?'原会话 · 等你审批':wait?'原会话 · 等待确认':'电脑原会话进度');
+  write('deskLatest',notes.at(-1)||summary);
+  const kind=wait||state?.hint;
+  visible('deskAwait',!!kind&&!t.approval?.desktop);
+  write('deskWaitTitle',!kind?'':kind==='question'?(wait?'电脑正在等你回答':'电脑发来问题，请核对'):(wait?'电脑正在等待审批':'检测到权限请求，请核对'));
+  write('deskWaitNote',kind?(wait?'请在电脑原会话处理。':'已保存的请求可能已经处理，请在电脑原会话核对。'):'');
+  $('deskQuestions').replaceChildren(...(kind==='question'&&state?.hint==='question'?state.questions||[]:[]).map(q=>
+    make('p','',q.title+(q.options?.length?'\n'+q.options.join(' / '):''))));
+  visible('deskHistory',!!actions.length||notes.length>1);
+  write('deskSummary',actions.length?'已记录 '+state.count+' 项操作 · 查看最近 '+actions.length+' 项':'查看前面的进度');
+  $('deskPrevious').replaceChildren(...notes.slice(0,-1).map(s=>make('p','',s)));
+  $('deskTools').replaceChildren(...actions.map(a=>{
+    const row=make('li');
+    row.append(make('span','',actionTitle(a)+(a.files===undefined?'':' · '+a.files+' 项')),make('span','',actionState(a)));
+    return row;
+  }));
+  desktopClock(t);
+}
+$('jumpApproval').onclick=()=>{
+  if(!current?.approval?.desktop||!allowedResponses().deny)return;
+  $('approval').scrollIntoView({block:'center'});
 };
 function renderActivity(t) {
   const panel = $('liveActivity');
@@ -3034,10 +3096,14 @@ function renderThread(t) {
   $('files').replaceChildren(...files);
   visible('approval',!!t.approval && t.control?.canApprove === true);
   renderActivity(t);
+  renderDesktopUpdate(t);
+  $('approval').dataset.desktop=String(!!t.approval?.desktop);
+  visible('approvalReason',!!t.approval?.description);
+  write('approvalReason',t.approval?.description||'');
   visible('working',t.status === 'running' && !t.approval && !isReadOnly(t));
   write('approvalTitle',t.approval?.label || '允许这项操作吗？');
   const detail = t.approval?.detail || '', prefix = t.approval?.risk + '\n';
-  write('detail',detail.startsWith(prefix) ? detail.slice(prefix.length) : detail);
+  write('detail',!t.approval?.desktop&&detail.startsWith(prefix) ? detail.slice(prefix.length) : detail);
   visible('detail',!!t.approval?.detail);
   renderChanges(t);
   if (readingNotice) renderArrivals(t);
@@ -3376,6 +3442,7 @@ async function postTask(path,body,offerRelay=false) {
     const s = await api(path,body);
     if (stamp !== screen || drafts.get(from) !== d) return;
     if (path === 'answer') toast(body.cancel ? '已跳过本次提问。' : '已向 Codex 提交回答。');
+    if (path === 'desktop-approve') toast(body.allow?'已向电脑提交本次允许。':'已向电脑提交本次拒绝。');
     if (path === 'approve') toast(body.allow ? '已允许本次操作。' : '已拒绝本次操作。');
     if (path === 'stop') toast('已请求停止，已完成的修改将保留。');
     if (path === 'queue') {
@@ -3599,6 +3666,13 @@ for (const id of ['deny','allow']) {
     chosenApproval = null;
     if (intended && intended !== current?.approval?.id) return toast('确认请求已变化，请重新核对。');
     if (!$(id).disabled && allowedResponses()[id]) {
+      const a=current.approval;
+      if(a.desktop){
+        const from=selected,grant=scope;
+        if(id==='allow'&&!confirm('已核对完整操作和工作目录？这次操作将使用电脑端权限，仅允许这一次。'))return;
+        if(selected!==from||grant!==scope||current?.approval?.id!==a.id||!allowedResponses()[id])return toast('审批已变化，请重新核对。');
+        return postTask('desktop-approve',{id:from,approvalId:a.id,allow:id==='allow',draftScope:grant});
+      }
       postTask('approve',{id:selected,approvalId:current.approval.id,allow:id === 'allow'});
     }
   };

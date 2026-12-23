@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {Pairing,maxAge} from '../pairing.mjs';
-import {assignRoots} from '../device-policy.mjs';
+import {assignRoots,DevicePolicy} from '../device-policy.mjs';
 
 const day=86400000;
 const failed=e=>e.httpStatus===503;
@@ -68,6 +68,24 @@ test('only approved digests and explicit scope survive a process restart',async 
   assert(fresh.info().devices.every(d=>d.persistent&&d.expires>Date.now()));
   assert(!JSON.stringify(fresh.info()).includes('digest'));
   assert.equal(fresh.lookup(a.d.digest.toString('hex')),null);
+});
+
+test('a persisted desktop approval is separate from relay and revocable without keeping old requests live',async t=>{
+  const {phone,spaces,roots,restart,add}=setup(t);
+  const a=await add('relay'),thread={rootId:'default',source:'desktop'};
+  assert.equal(restart().lookup(a.value).desktopApproval,false);
+  assignRoots(a.d,roots.map(r=>r.id),spaces,false,1,true,true);
+  phone.persist();
+  const before=new DevicePolicy(spaces,{},a.d);
+  assert(before.canDesktopApprove(thread));
+  const restored=restart();
+  const d=restored.lookup(a.value);
+  assert.equal(d.desktopApproval,true);assert(restored.info().devices[0].desktopApproval);
+  const grant=new DevicePolicy(spaces,{},d);
+  assert(grant.canDesktopApprove(thread));
+  phone.suspend();assert(!before.canDesktopApprove(thread));
+  restored.remove(a.id);
+  assert(!grant.canDesktopApprove(thread));assert.equal(restart().lookup(a.value),null);
 });
 
 test('temporary approval never migrates into the fixed origin, sleep preserves only confirmed grants',async t=>{

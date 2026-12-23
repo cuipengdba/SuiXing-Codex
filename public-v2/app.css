@@ -717,3 +717,20 @@ select:disabled{opacity:.66}
 #phoneCheck .actions{margin-top:16px}
 #healthPreview{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:14px;line-height:1.65;user-select:text;-webkit-user-select:text;background:var(--soft);padding:14px;border-radius:14px;margin:14px 0}
 #healthCopy{width:100%}
+
+#desktopUpdates{margin:14px 0;padding:14px 15px;background:var(--soft);border:1px solid var(--line);border-radius:16px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.deskHead,#deskTools li{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.deskHead strong,#deskHistory summary{color:var(--accent);font-size:14px}
+#desktopElapsed,#deskTime,#deskTools span:last-child{color:var(--muted);font-size:12px}
+#deskTime{display:block;margin-top:6px}
+#deskLatest,#deskPrevious p{margin-top:6px}
+#deskHistory summary{cursor:pointer;padding:9px 0 4px}
+#deskTools{padding:0;margin:0;list-style:none}
+#deskTools li{border-top:1px solid var(--line);padding:5px 0}
+#deskAwait,#jumpApproval{background:#fff0d7;color:#724313;border-radius:12px;font-size:14px;padding:10px 12px;line-height:1.5}
+#deskAwait{margin-top:9px}
+#deskQuestions p{margin-top:7px;white-space:pre-line}
+#jumpApproval{width:100%;min-height:44px;margin-bottom:6px;font-weight:650}
+#approvalReason{font-size:15px;white-space:pre-wrap;line-height:1.55}
+#approval[data-desktop="true"] #detail{overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate;text-align:left}
+#approval[data-desktop="true"]{border-color:#d9ad69}

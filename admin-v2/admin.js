@@ -106,8 +106,14 @@ function chooseAccess(device,first){
   put('scopeExpiry',persisted?'固定网址会保留授权，'+termLabel(statusData.fixed.days)+'。可随时在电脑上撤销。':'');
   show('scopeChangeWarning',!first);
   const viewOnly=byId('viewOnly'),relay=byId('desktopRelay'),ordinary=byId('ordinarySend');
+  const approval=byId('desktopApproval');
   const save=byId('saveScope'),list=byId('deviceRoots');
   const granted=!first && device.desktopRelay===true && !device.readOnly;
+  const approved=granted && device.desktopApproval===true;
+  let preferApproval=first;
+  put('relayNote',first?'电脑本轮结束后可直接追问，也可普通发送。新配对默认勾选逐项审批，可取消。仅授权自己的可信手机。':
+    '保留普通发送，也可以在电脑本轮结束后直接追问。仅授权自己的可信手机。');
+  approval.checked=approved;
   viewOnly.checked=device.readOnly===true;
   relay.checked=granted;
   ordinary.checked=!first && !granted;
@@ -120,21 +126,41 @@ function chooseAccess(device,first){
     if(!eligible)relay.checked=ordinary.checked=false;
     const undecided=eligible && relay.checked===ordinary.checked;
     const desktopRelay=eligible && relay.checked;
+    approval.disabled=!desktopRelay || undecided;
+    show('approvalOption',!approval.disabled);
+    if(approval.disabled)approval.checked=false;
+    const desktopApproval=!approval.disabled && approval.checked;
     const revoking=granted && !desktopRelay;
     put('scopeStatus',!roots.length?'请至少选择一个项目。':
       undecided?'请先选择上方的发送方式。':
-      revoking?'保存后，这台设备将失去直发权限。':
+      revoking?approved?'保存后将关闭直发和原会话审批。':'保存后，这台设备将失去直发权限。':
+      approved && !desktopApproval?'保存后将关闭原会话审批。':
+      desktopApproval?'这台手机可按电脑权限逐项审批，请核对所选项目。':
       readOnly?'只读设备不能发送消息。':
       !eligible?'所选项目未开放可用的桌面对话。':'');
     put('saveScope',revoking && !undecided?'保存并关闭直发':'保存授权');
     save.disabled=!roots.length||undecided;
-    return {roots,readOnly,desktopRelay};
+    return {roots,readOnly,desktopRelay,desktopApproval};
   }
-  viewOnly.onchange=relay.onchange=ordinary.onchange=updateChoice;
+  viewOnly.onchange=ordinary.onchange=updateChoice;
+  relay.onchange=()=>{
+    // Only an explicit choice in a new pairing may apply the default.
+    if(first && relay.checked)approval.checked=preferApproval;
+    updateChoice();
+  };
+  approval.onchange=()=>{
+    if(!approval.disabled)preferApproval=approval.checked;
+    updateChoice();
+  };
   list.replaceChildren(...projects.map(root=>{
     const row=make('label','rootOption'),input=make('input');
     input.type='checkbox';input.value=root.id;input.checked=selected.has(root.id);
-    input.onchange=updateChoice;
+    input.onchange=()=>{
+      // Adding a new project (including a previously hidden child) may
+      // enlarge the scope. Ask for a fresh check before granting it.
+      if(input.checked)approval.checked=false;
+      updateChoice();
+    };
     const copy=make('span','');
     const name=make('strong','',root.name);
     if(root.desktop)name.append(make('span','tag','桌面对话'));
@@ -145,16 +171,17 @@ function chooseAccess(device,first){
   byId('cancelScope').onclick=()=>editor.close();
   save.onclick=async()=>{
     if(!editor.open||busy||!statusData)return;
-    const {roots,readOnly,desktopRelay}=updateChoice();
+    const {roots,readOnly,desktopRelay,desktopApproval}=updateChoice();
     if(save.disabled)return;
     if(JSON.stringify(projects)!==JSON.stringify(statusData.roots)){
       editor.close();return toast('项目已变化，请重新选择授权。');
     }
     const scopeVersion=first?undefined:device.scopeVersion??0;
     editor.close();
-    if(!first && readOnly===!!device.readOnly && desktopRelay===!!device.desktopRelay &&
+    if(!first && readOnly===!!device.readOnly && desktopRelay===!!device.desktopRelay && desktopApproval===!!device.desktopApproval &&
        roots.length===selected.size && roots.every(id=>selected.has(id)))return;
-    await post(first?'decision':'scope',{id:device.id,allow:true,roots,readOnly,desktopRelay,scopeVersion},first?'已允许连接':'已更新项目权限');
+    await post(first?'decision':'scope',{id:device.id,allow:true,roots,readOnly,desktopRelay,scopeVersion,
+      ...(desktopApproval || approved || first && desktopRelay ? {desktopApproval} : {})},first?'已允许连接':'已更新项目权限');
   };
   editor.showModal();
   byId('scopeBody').scrollTop=0;
@@ -327,7 +354,7 @@ function drawDevices(list) {
   put('total', String(list.length));
   const suspended=statusData?.fixed?.configured && !statusData.persistent;
   const roots=statusData?.roots||[];
-  const key = JSON.stringify([suspended,roots,list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots,d.readOnly,d.desktopRelay,d.scopeVersion])]);
+  const key = JSON.stringify([suspended,roots,list.map(d=>[d.id,d.device,time(d.lastSeen),d.expires,d.roots,d.readOnly,d.desktopRelay,d.desktopApproval,d.scopeVersion])]);
   if (deviceKey === key) return;
   deviceKey = key;
   if (!list.length) {
@@ -347,6 +374,8 @@ function drawDevices(list) {
       relay?make('span','relayOn','原会话直发已开启'):
       canChoose?button('直发未开启 · 去设置','link relayOff',()=>chooseAccess(d,false)):
       make('span','caption','原会话直发未开启'));
+    if(relay && canChoose)permissions.append(d.desktopApproval===true?
+      make('span','relayOn','原会话逐项审批已开启'):button('原会话审批未开启 · 去设置','link relayOff',()=>chooseAccess(d,false)));
     info.append(permissions);
     row.append(info,button('撤销','link',async()=>{
       if (await confirmWith('撤销 '+label+' 的访问权限？','这台设备需要重新配对才能再次访问电脑。','撤销访问')) {
@@ -648,9 +677,64 @@ function renderPair() {
     put('code','');
   }
 }
+const approvalSteps={
+  ready:['已启用','请在「已授权设备 → 项目权限」核对手机的逐项审批权限。'],
+  review:['待审核','钩子已安装。请到 Codex「设置 → Hooks」核对并信任，再点「检查状态」。'],
+  absent:['未安装','在这台电脑上一次性安装审批钩子后，才能向手机转交请求。'],
+  unknown:['未能确认','请检查本机 Codex 的 Hooks 设置，再重新检查状态。'],
+  offline:['暂不可用','请确认本机 Codex 和随行Codex 已启动，再重新检查状态。']
+};
+let approvalState='',approvalRequest=null,approvalChanged=false;
+function approvalControls(){
+  const available=statusData?.bundled===true && !stopped;
+  show('approvalSetup',available);
+  if(!available){
+    approvalState='';approvalRequest=null;approvalChanged=false;
+  }
+  const [label,hint]=approvalSteps[approvalState]||['尚未检查',''];
+  const working=approvalRequest?.action;
+  statusBadge('approvalSetupState',working==='status'?'检查中':label,
+    working?'':approvalState==='ready'?'good':approvalState?'wait':'');
+  put('approvalSetupHint',hint+(approvalChanged?' 已打开的会话可能需要重启 Codex 后才会生效。':''));
+  show('approvalInstall',approvalState==='absent');
+  show('approvalRemove',['review','ready'].includes(approvalState));
+  for(const id of ['approvalCheck','approvalInstall','approvalRemove'])
+    byId(id).disabled=!available || busy || !!approvalRequest;
+}
+async function configureApproval(action){
+  if(stopped || busy || approvalRequest || statusData?.bundled!==true)return;
+  const install=action==='install';
+  if(action!=='status' && (install ? approvalState!=='absent' :
+      action!=='remove'||!['ready','review'].includes(approvalState)))return;
+  const request=approvalRequest={action};
+  approvalControls();
+  try{
+    if(action!=='status'){
+      const change=install?'安装':'移除';
+      const accepted=await confirmWith(change+'电脑原会话审批钩子？',
+        '将修改本机 Codex 的 hooks.json，仅'+change+'随行Codex 的审批钩子。'+
+        (install?'信任后，获授权的手机可按电脑权限逐次决定新请求，超时仍在电脑处理。':
+          '移除后，手机将不再接收新的电脑审批请求。')+
+        '已打开的会话可能需要重启 Codex 后才会生效。','确认'+change);
+      if(!accepted || request!==approvalRequest || busy || stopped || statusData?.bundled!==true)return;
+    }
+    const result=await call('approval-setup',{action});
+    if(request!==approvalRequest)return;
+    approvalState=Object.hasOwn(approvalSteps,result?.state)?result.state:'unknown';
+    approvalChanged=result?.changed===true;
+  }catch{
+    if(request===approvalRequest){approvalState='unknown';approvalChanged=false;}
+  }finally{
+    if(request===approvalRequest){approvalRequest=null;approvalControls();}
+  }
+}
+byId('approvalCheck').onclick=()=>configureApproval('status');
+byId('approvalInstall').onclick=()=>configureApproval('install');
+byId('approvalRemove').onclick=()=>configureApproval('remove');
 function controls() {
   const disabled = busy || !statusData || stopped;
   for (const b of document.querySelectorAll('main button')) b.disabled = disabled;
+  approvalControls();
   byId('generate').disabled = disabled || !endpoint || statusData.network!=='online';
   byId('pairStart').disabled = disabled;
   byId('networkToggle').disabled=disabled || !!statusData?.fixed?.configured && !statusData.fixed.origin;
@@ -789,6 +873,7 @@ function render(data) {
   drawDevices(data.devices || []);
   renderPair();
   controls();
+  if(data.bundled===true && data.ready && !approvalState)void configureApproval('status');
   void finishPairStart();
 }
 function disconnect() {

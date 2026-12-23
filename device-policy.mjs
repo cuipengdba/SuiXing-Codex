@@ -10,16 +10,26 @@ function contains(parent,child){
 // Do not attach preview content to a device record. Pairing.info() exposes
 // those records to the admin UI. Changing a grant invalidates even A → B → A.
 const previews=new WeakMap();
-const rootSignature=d=>JSON.stringify([d?.scopeVersion||0,d?.readOnly===true,d?.desktopRelay===true,d?.roots??null]);
-export function assignRoots(d,ids,spaces,readOnly=d?.readOnly??false,expected,desktopRelay=false){
-  const known=new Set(spaces.list().map(r=>r.id));
+const rootSignature=d=>JSON.stringify([d?.scopeVersion||0,d?.readOnly===true,d?.desktopRelay===true,d?.desktopApproval===true,d?.roots??null]);
+function accessibleRoots(all,ids){
+  const selected=new Set(Array.isArray(ids)?ids:[]);
+  // A hidden child must also exclude grants for its parent workspace.
+  const hidden=all.filter(root=>!selected.has(root.id));
+  return all.filter(root=>selected.has(root.id)&&!hidden.some(child=>contains(root.path,child.path)));
+}
+export function assignRoots(d,ids,spaces,readOnly=d?.readOnly??false,expected,desktopRelay=false,desktopApproval=false){
+  const all=spaces.list(),known=new Set(all.map(r=>r.id));
   if(!d||!Array.isArray(ids)||ids.some(id=>!known.has(id)))fault('请重新选择当前项目。',400);
   if(typeof readOnly!=='boolean'||typeof desktopRelay!=='boolean'||(readOnly&&desktopRelay))fault('设备权限无效。',400);
+  if(typeof desktopApproval!=='boolean'||desktopApproval&&(!desktopRelay||!accessibleRoots(all,ids).some(r=>r.desktop===true)))
+    fault('手机逐项审批需要直发权限及已开放桌面对话的项目。',400);
   if(expected!==undefined&&expected!==(d.scopeVersion||0))fault('权限已变化，请重新打开设备设置。',409);
   d.roots=[...new Set(ids)];
   d.readOnly=readOnly;
   // An old panel cannot carry a relay grant over to a different set of roots.
   d.desktopRelay=desktopRelay;
+  // Omission (including older consoles) always drops the separate approval grant.
+  d.desktopApproval=desktopApproval;
   d.scopeVersion=(d.scopeVersion||0)+1;
   previews.delete(d);
   return d.roots;
@@ -42,18 +52,21 @@ export class DevicePolicy{
     }
     const all=pc||device&&!device.pending?spaces.list():[];
     const ids=pc||device?.roots===undefined?all.map(root=>root.id):device.roots;
-    const selected=new Set(Array.isArray(ids)?ids:[]);
-    // A shell command or a prior conversation in a parent workspace can refer
-    // to any of its children. Hiding a child in the file picker is insufficient.
-    const hidden=all.filter(root=>!selected.has(root.id));
-    this.roots=all.filter(root=>selected.has(root.id)&&
-      !hidden.some(child=>contains(root.path,child.path)));
+    this.roots=accessibleRoots(all,ids);
     this.allowed=new Set(this.roots.map(root=>root.id));
   }
   current(){return this.pc||!!this.device&&!this.device.pending&&this.before===rootSignature(this.device)}
   can(t){return this.current()&&!!t&&this.allowed.has(t.rootId)}
   canRelay(t){
     return this.desktopRelay&&this.can(t)&&this.roots.some(r=>r.id===t.rootId&&r.desktop===true);
+  }
+  get desktopApproval(){
+    const d=this.device;
+    return !this.pc&&this.current()&&this.desktopRelay&&d.desktopApproval===true&&d.readOnly===false&&
+      Array.isArray(d.roots)&&(d.expires===undefined||d.expires>Date.now())&&this.roots.some(r=>r.desktop===true);
+  }
+  canDesktopApprove(t){
+    return this.desktopApproval&&this.canRelay(t)&&(!t.source||t.source==='desktop');
   }
   root(rootId='default'){
     if(!this.current()||!this.allowed.has(rootId))denied();
@@ -93,7 +106,7 @@ export class DevicePolicy{
     const threads=obj.threads.filter(t=>this.can(t));
     const visible=new Set(threads.map(t=>t.id));
     const activeIds=(obj.activeIds||[]).filter(id=>visible.has(id));
-    return {...obj,readOnly:this.readOnly,desktopRelay:this.desktopRelay&&this.current(),
+    return {...obj,readOnly:this.readOnly,desktopRelay:this.desktopRelay&&this.current(),desktopApproval:this.desktopApproval,
       ...(Array.isArray(obj.queue)?{queue:this.queue(obj.queue)}:{}),
       workspace:this.workspace(),roots:obj.roots.filter(r=>this.allowed.has(r.id)&&this.current()),
       threads,activeIds,activeId:activeIds[0]||null};

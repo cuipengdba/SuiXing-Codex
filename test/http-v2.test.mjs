@@ -176,6 +176,36 @@ test('desktop relay is a separate explicit grant and delegates only checked text
   assert.deepEqual((await phone(relayReceipt,{token})).value,{requestId,status:'pending'});
 });
 
+test('admin grants and revokes desktop approval independently of relay and never grants a desktop browser',async t=>{
+  const {phone,pc,unlock,pairs,spaces}=setup(t);
+  spaces.share('default',true);
+  const admin=await unlock();
+  await pc('/admin/code',{token:admin,data:{}});
+  const {token}=await phone('/api/pair',{data:{code:pairs.challenge.code}});
+  const [{id}]=pairs.info().pending;
+  const grant=payload=>pc('/admin/decision',{token:admin,data:{id,allow:true,roots:['default'],...payload}});
+  assert.equal((await grant({desktopApproval:true})).status,400);
+  assert.equal((await grant({desktopApproval:'true',desktopRelay:true})).status,400);
+  assert.equal((await grant({desktopApproval:true,desktopRelay:true})).status,200);
+  const state=async()=>(await phone('/api/state',{token})).value;
+  const first=await state();assert.equal(first.desktopApproval,true);
+  assert.equal((await pc('/api/state',{token:admin})).value.desktopApproval,false);
+  assert.equal((await pc('/admin/status',{token:admin})).value.devices[0].desktopApproval,true);
+  const scope=async payload=>(await pc('/admin/scope',{token:admin,data:{id,roots:['default'],...payload}})).status;
+  assert.equal(await scope({desktopApproval:false}),409);
+  assert.equal(await scope({desktopApproval:true,scopeVersion:1,desktopRelay:false}),400);
+  assert.equal(await scope({desktopApproval:false,scopeVersion:1,desktopRelay:true}),200);
+  const reduced=await state();assert(reduced.desktopRelay);assert.equal(reduced.desktopApproval,false);
+  assert.notEqual(reduced.draftScope,first.draftScope);
+  assert.equal(await scope({scopeVersion:1,desktopRelay:true,desktopApproval:true}),409);
+  assert.equal(await scope({scopeVersion:2,desktopRelay:true,desktopApproval:true}),200);
+  assert.equal(await scope({scopeVersion:3,desktopRelay:true}),200);
+  assert.equal((await state()).desktopApproval,false);
+  assert.equal(await scope({scopeVersion:4,desktopRelay:true,desktopApproval:true}),200);
+  assert.equal((await pc('/admin/revoke',{token:admin,data:{id}})).status,200);
+  assert.equal((await phone('/api/state',{token})).status,401);
+});
+
 test('desktop relay requires both current project access and desktop sharing, even on receipt lookup',async t=>{
   const {phone,pc,pair,jobs,spaces,project}=setup(t);
   const {token,id,admin}=await pair();

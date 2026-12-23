@@ -96,6 +96,43 @@ test('desktop relay is opt-in, requires a writable grant and cannot extend neste
   assert.equal(d.desktopRelay,false);
 });
 
+test('desktop approvals require a separate live phone grant and a visible desktop root',()=>{
+  const spaces={list:()=>[
+    {id:'main',path:path.resolve('demo'),desktop:true},
+    {id:'child',path:path.resolve('demo/private'),desktop:true},
+    {id:'local',path:path.resolve('local'),desktop:false}
+  ]};
+  const d={id:'phone',pending:false,roots:['child','local']};
+  const policy=(device=d,pc=false)=>new DevicePolicy(spaces,{},device,pc);
+  const thread={rootId:'child',source:'desktop'};
+  const state=p=>p.state({threads:[thread],roots:spaces.list()}).desktopApproval;
+  assignRoots(d,d.roots,spaces,false,0,true);
+  assert(!policy().canDesktopApprove(thread));assert.equal(state(policy()),false);
+  for(const [ids,readOnly,relay,approval] of [
+    [d.roots,false,true,'true'],[d.roots,false,false,true],[d.roots,true,true,true],
+    [['main'],false,true,true],[['local'],false,true,true],[[],false,true,true]
+  ]) assert.throws(()=>assignRoots(d,ids,spaces,readOnly,1,relay,approval),status(400));
+  assert.equal(d.scopeVersion,1);
+  assignRoots(d,d.roots,spaces,false,1,true,true);
+  const granted=policy();
+  assert(granted.canDesktopApprove(thread));assert.equal(state(granted),true);
+  assert(!granted.canDesktopApprove({...thread,rootId:'main'}));
+  assert(!granted.canDesktopApprove({...thread,rootId:'local'}));
+  assert(!granted.canDesktopApprove({...thread,source:'phone'}));
+  assert(!policy(d,true).canDesktopApprove(thread));assert.equal(state(policy(d,true)),false);
+  for(const denied of [{pending:true},{readOnly:true},{desktopRelay:false},{expires:1},{desktopApproval:1}]){
+    assert(!policy({...d,...denied}).canDesktopApprove(thread));
+  }
+  assignRoots(d,d.roots,spaces,false,2,true);
+  assert(!granted.canDesktopApprove(thread));assert(!state(granted));
+  assert(policy().canRelay(thread));assert(!policy().canDesktopApprove(thread));
+  assignRoots(d,d.roots,spaces,false,3,true,true);
+  assert(!granted.canDesktopApprove(thread));
+  const fresh=policy();assert(fresh.canDesktopApprove(thread));
+  d.desktopApproval=false;
+  assert(!fresh.current());assert(!fresh.canDesktopApprove(thread));
+});
+
 test('read-only previews are isolated from the device record, other devices, other generations and changed grants',()=>{
   const {device,spaces}=sample(['other']);
   const jobs={catalog:{generation:1}};

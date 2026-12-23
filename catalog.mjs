@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {desktopProgress} from './desktop-progress.mjs';
 import {createHash} from 'node:crypto';
 import {fault} from './jobs.mjs';
 import {relayIdentity} from './relay-images.mjs';
@@ -148,7 +149,7 @@ export class Catalog{
       const result=await this.bridge.call('thread/list',{limit:100,currentAccountOnly:true,archived:false,cursor});
       for(const t of result.data){
         if(t.ephemeral||!t.cwd||t.parentThreadId||!['cli','vscode','appServer'].includes(t.source))continue;
-        entries.set(t.id,{id:t.id,cwd:t.cwd,originator:t.originator,model:t.model||'',effort:t.reasoningEffort||'',
+        entries.set(t.id,{id:t.id,cwd:t.cwd,...(t.path?{historyFile:t.path}:{}),originator:t.originator,model:t.model||'',effort:t.reasoningEffort||'',
           title:crop(t.name||cleanUser(t.preview||'')||'电脑对话'),updatedAt:1000*(t.recencyAt||t.updatedAt||t.createdAt||0),
           busy:busyThread(t.status),waitingFor:waitingFor(t.status)});
       }
@@ -177,7 +178,7 @@ export class Catalog{
     }
     return out;
   }
-  async page(remote,cursor,limit=12,withProgress=false){
+  async page(remote,cursor,limit=12,withProgress=false,watchDesktop=false){
     if(cursor!=null&&(typeof cursor!=='string'||cursor.length>2048))fault('对话页码无效。');
     const gen=this.generation,account=this.bridge.accountKey;
     if(!this.current()||!this.entries.has(remote))fault('对话不在当前账户的项目中。',409);
@@ -187,6 +188,10 @@ export class Catalog{
     if(gen!==this.generation||!this.bridge.ready||account!==this.bridge.accountKey||!Array.isArray(r?.data))
       fault('对话状态已变化，请刷新。',409);
     const last=r.data[0];
+    const desktop=watchDesktop&&last?.id&&blockedTurn(last)&&!last.completedAt?
+      await desktopProgress(this.bridge,remote,this.entries.get(remote)?.historyFile,last):undefined;
+    if(gen!==this.generation||!this.current()||account!==this.bridge.accountKey||!this.entries.has(remote))
+      fault('对话状态已变化，请刷新。',409);
     // A previously incomplete answer can be updated under the same turn ID.
     const headKey=last?createHash('sha256').update(JSON.stringify([
       last.id,last.status,last.completedAt,visibleMessages([last])
@@ -194,7 +199,7 @@ export class Catalog{
     const lastId=typeof last?.id==='string'&&last.id?last.id:null;
     return {messages:visibleMessages(r.data),olderCursor:r.nextCursor||null,
       ...(withProgress?{completed:last?.status==='completed',...relayEvidence(r.data),
-        progress:savedStep(last),running:last?.status==='inProgress',
+        desktop,progress:savedStep(last),running:last?.status==='inProgress',
         outcome:!blockedTurn(last)?last.status:undefined,
         reportedModel:typeof last?.model==='string'?last.model:undefined,
         changes:(last?.items||[]).filter(item=>item.type==='fileChange').slice(-100)}:{}),

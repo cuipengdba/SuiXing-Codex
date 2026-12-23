@@ -39,17 +39,18 @@ function decode(ctx,rows){
   const records=new Map(),digests=new Set(),now=Date.now();
   if(!Array.isArray(rows)||rows.length>8)invalid();
   for(const r of rows){
-    const {id,device,digest,expires,lastSeen,roots,scopeVersion,readOnly,desktopRelay}=r;
+    const {id,device,digest,expires,lastSeen,roots,scopeVersion,readOnly,desktopRelay,desktopApproval=false}=r;
     if(typeof id!=='string'||!idPattern.test(id)||records.has(id)||!devices.has(device)||
        typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest)||digests.has(digest)||
        !Number.isSafeInteger(scopeVersion)||scopeVersion<1||
        typeof readOnly!=='boolean'||typeof desktopRelay!=='boolean'||readOnly&&desktopRelay||
+       typeof desktopApproval!=='boolean'||desktopApproval&&!desktopRelay||
        !Array.isArray(roots)||new Set(roots).size!==roots.length||roots.some(root=>!ctx.ids.has(root))||
        !Number.isSafeInteger(lastSeen)||lastSeen<1||lastSeen>now||
        !Number.isSafeInteger(expires)||expires<=lastSeen||expires-lastSeen>ctx.days*86400000)invalid();
     digests.add(digest);
     records.set(id,{id,device,digest:Buffer.from(digest,'hex'),expires,lastSeen,roots,scopeVersion,
-      readOnly,desktopRelay,pending:false});
+      readOnly,desktopRelay,desktopApproval,pending:false});
   }
   return records;
 }
@@ -78,8 +79,8 @@ export function save(ctx,records){
     const rows=[];
     for(const d of records.values()){
       if(d.pending!==false)continue;
-      const {id,device,digest,expires,lastSeen,roots,scopeVersion,readOnly,desktopRelay}=d;
-      rows.push({id,device,digest:digest.toString('hex'),expires,lastSeen,roots,scopeVersion,readOnly,desktopRelay});
+      const {id,device,digest,expires,lastSeen,roots,scopeVersion,readOnly,desktopRelay,desktopApproval=false}=d;
+      rows.push({id,device,digest:digest.toString('hex'),expires,lastSeen,roots,scopeVersion,readOnly,desktopRelay,desktopApproval});
     }
     decode(ctx,rows);
     if(verifyFile(file+'.pending'))invalid();

@@ -163,6 +163,13 @@
         <div id="older"></div>
         <div id="messages"></div>
         <div id="files"></div>
+        <section id="desktopUpdates" hidden aria-labelledby="desktopHeadline">
+          <div class="deskHead"><strong id="desktopHeadline">电脑原会话</strong><span id="desktopElapsed"></span></div>
+          <p id="deskLatest"></p>
+          <section id="deskAwait" role="status" hidden><strong id="deskWaitTitle"></strong><p id="deskWaitNote"></p><div id="deskQuestions"></div></section>
+          <details id="deskHistory" hidden><summary id="deskSummary"></summary><div id="deskPrevious"></div><ol id="deskTools"></ol></details>
+          <small id="deskTime"></small>
+        </section>
         <details id="liveActivity" hidden>
           <summary id="liveHeading">任务动态</summary>
           <div id="liveUsage"></div>
@@ -184,6 +191,7 @@
         <section id="approval" hidden>
           <small id="approvalTime">等待你的确认</small>
           <h2 id="approvalTitle"></h2>
+          <p id="approvalReason" hidden></p>
           <p id="approvalRisk"></p><p id="approvalDir"></p>
           <pre id="detail"></pre>
           <div id="approvalFiles"></div>
@@ -193,6 +201,7 @@
     </div>
     <footer>
       <button id="bottom" class="iconBtn" hidden aria-label="回到最新消息"><svg class="icon"><use href="#arrow"/></svg></button>
+      <button type="button" id="jumpApproval" hidden aria-controls="approval">电脑正在等你审批 · 查看操作</button>
       <button id="returnTask" hidden></button>
       <button id="otherWatch" type="button" hidden></button>
       <div id="turnWatch" hidden>

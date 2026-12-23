@@ -1,3 +1,4 @@
+import {manageApproval} from './approval-status.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -165,7 +166,7 @@ export function listener(services,pc){
           if(v.allow===true&&fixed?.configured&&!fixed.verified)fault('请等固定网址和账户验证通过。',409);
           const device=pairs.records.get(v.id);
           if(!device?.pending)fault('配对请求已过期。',409);
-          if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces,v.readOnly,undefined,v.desktopRelay);
+          if(v.allow===true)assignRoots(device,v.roots===undefined?spaces.list().map(r=>r.id):v.roots,spaces,v.readOnly,undefined,v.desktopRelay,v.desktopApproval);
           pairs.decide(v.id,v.allow);
           audit.record(v.allow?'allow':'deny',device,device.roots?.length);break;
         }
@@ -174,8 +175,8 @@ export function listener(services,pc){
           const device=pairs.records.get(v.id);
           if(!device||device.pending)fault('该设备未配对。',409);
           // Legacy project-only edits may not enable new access modes.
-          if((v.readOnly!==undefined||v.desktopRelay!==undefined)&&v.scopeVersion===undefined)fault('请刷新管理页后再调整权限。',409);
-          assignRoots(device,v.roots,spaces,v.readOnly,v.scopeVersion,v.desktopRelay);
+          if((v.readOnly!==undefined||v.desktopRelay!==undefined||v.desktopApproval!==undefined)&&v.scopeVersion===undefined)fault('请刷新管理页后再调整权限。',409);
+          assignRoots(device,v.roots,spaces,v.readOnly,v.scopeVersion,v.desktopRelay,v.desktopApproval);
           pairs.persist();
           queue?.revoke(device.id);jobs.revoke?.(device.id);
           audit.record('scope',device,device.roots.length);break;
@@ -211,6 +212,11 @@ export function listener(services,pc){
           fixed?.rootsChanged();
           jobs.invalidate();
           return json({ok:true,root});
+        }
+        case '/admin/approval-setup':{
+          if(!services.bundled||!['status','install','remove'].includes(v.action)||Object.keys(v).length!==1)
+            fault('请在正式安装版的电脑控制台操作。',409);
+          return json(await manageApproval(services,v.action));
         }
         case '/admin/check-update':return json(await latestRelease());
         case '/admin/backup':
@@ -330,7 +336,13 @@ export function listener(services,pc){
       switch(key){
         case '/api/state':{
           const draftScope=currentScope();
-          return json(policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),appVersion,draftScope,queueSupport:support(),serverTime:Date.now(),queue:queue?.list(d.id)??[]}));
+          const state=policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),appVersion,draftScope,queueSupport:support(),serverTime:Date.now(),queue:queue?.list(d.id)??[]});
+          if(policy.desktopApproval&&services.desktopApprovals)for(const t of state.threads){
+            if(policy.canDesktopApprove(t)&&services.desktopApprovals.current(t.id,d)){
+              t.status='approval';t.decision='approve';t.progress='等待你审批电脑操作';
+            }
+          }
+          return json(state);
         }
         case '/api/fork-receipt':
           if(policy.readOnly)fault('此设备只有查看权限。',403);
@@ -341,7 +353,16 @@ export function listener(services,pc){
           const data=await jobs.get(id,d.id,policy.views);
           check();
           const t=policy.thread(id);
-          const result=policy.threadResult({...data,queueSupport:t.source==='desktop'?support(t):undefined});
+          let result=policy.threadResult({...data,queueSupport:t.source==='desktop'?support(t):undefined});
+          const approvals=services.desktopApprovals;
+          if(approvals&&policy.canDesktopApprove(t)){
+            approvals.watch(t,d,row=>authorized()&&policy.canDesktopApprove(row));
+            result=approvals.decorate(result,t,d);
+          }
+          if(result.turnReport?.desktop&&!policy.canRelay(t)){
+            const {desktop,...report}=result.turnReport;
+            result={...result,turnReport:report};
+          }
           return json(cards.render(result,t,currentScope()));
         }
         case '/api/diff':policy.thread(id);return finish(jobs.diff(id,query.get('changeId'),query.get('offset'),d.id,policy.views));
@@ -411,6 +432,15 @@ export function listener(services,pc){
           }
         }
         case '/api/answer':policy.thread(v.id);jobs.answer(v.id,v.questionId,v.answers,v.cancel,d.id);return json();
+        case '/api/desktop-approve':{
+          const t=policy.thread(v.id), approvals=services.desktopApprovals;
+          if(!approvals||!v.draftScope||v.draftScope!==currentScope()||!policy.canDesktopApprove(t))
+            fault('手机审批权限不可用，请在电脑上核对。',403);
+          if(Object.keys(v).length!==4||query.size||typeof v.approvalId!=='string'||typeof v.allow!=='boolean')
+            fault('请重新核对本次审批。',400);
+          await approvals.decide(t,d,v.approvalId,v.allow,row=>authorized()&&v.draftScope===currentScope()&&policy.canDesktopApprove(row));
+          check();return json();
+        }
         case '/api/approve':policy.thread(v.id);jobs.approve(v.id,v.approvalId,v.allow,d.id);return json();
         case '/api/stop':policy.thread(v.id);jobs.stop(v.id,d.id);return json();
       }

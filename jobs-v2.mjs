@@ -161,7 +161,7 @@ export class Jobs {
   async reload(t,views){
     if(!t.remote||this.active.has(t.id))return;
     const gen=this.catalog.generation;
-    if(t.seenGeneration===gen&&now()-(t.checked||0)<5500)return;
+    if(t.seenGeneration===gen&&now()-(t.checked||0)<(t.desktopBusy&&t.source==='desktop'?1500:5500))return;
     if(t.refreshing&&t.refreshGeneration===gen)return t.refreshing;
     const before=t.revision;
     t.refreshGeneration=gen;
@@ -170,7 +170,7 @@ export class Jobs {
       if(this.find(t.id,views)!==t)fault('对话已更新，请刷新。',409);
       const entry=this.catalog.entries.get(t.remote);
       if(!entry||path.relative(t.workspace,entry.cwd)!=='')fault('这条对话不在当前账号的项目中。',409);
-      const page=await this.catalog.page(t.remote,null,12,true);
+      const page=await this.catalog.page(t.remote,null,12,true,t.source==='desktop'&&!views);
       if(gen!==this.catalog.generation)fault('项目权限已更新，请刷新。',409);
       if(this.find(t.id,views)!==t)fault('对话已更新，请刷新。',409);
       if(this.active.has(t.id)||t.revision!==before)return;
@@ -199,6 +199,7 @@ export class Jobs {
         for(const item of page.changes)t.review.update(item.id,item.changes);
       }
       t.runningOnDesktop=page.running||this.catalog.runtime.get(t.remote)?.type==='active';
+      t.desktopProgress=page.desktop;
       t.savedOutcome=page.outcome;
       t.reportedModel=page.reportedModel;
       t.savedStep=this.catalog.blocked(t.remote)&&!page.desktopBusy?'等待电脑保存最新进度':page.progress;
@@ -247,7 +248,8 @@ export class Jobs {
     const wait=event?event.waitingFor:this.catalog.entries.get(t.remote)?.waitingFor;
     // The status of an earlier saved turn is not proof that a running job ended.
     const phase=job?(job.queue.length?job.queue[0].kind==='question'?'question':'approval':'running'):
-      control.mode==='desktop'?wait||'running':
+      (control.mode==='desktop'||control.mode==='waiting')&&wait?wait:
+      control.mode==='desktop'?'running':
       control.mode!=='ready'?'checking':
       t.lastError?.role==='status'?'interrupted':t.lastError?'failed':t.savedOutcome||'checking';
     const id=job?job.turn:control.mode==='desktop'&&t.savedOutcome?null:t.lastId;
@@ -256,7 +258,9 @@ export class Jobs {
     const reported=key && t.reportedModel;
     const model=reported || (!job && this.catalog.entries.get(t.remote)?.model);
     const known=typeof model==='string' && model.length<=120 && this.catalog.models.some(m=>m.id===model);
-    return {phase,key,...(known?{model,modelSource:reported?'turn':'thread'}:{})};
+    const desktop=!job&&t.source==='desktop'&&t.desktopBusy&&t.seenGeneration===this.catalog.generation&&
+      (control.mode==='desktop'||control.mode==='waiting')?t.desktopProgress:undefined;
+    return {phase,key,...(desktop?{desktop}:{}),...(known?{model,modelSource:reported?'turn':'thread'}:{})};
   }
   async get(id,owner,views){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);

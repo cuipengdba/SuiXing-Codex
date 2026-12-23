@@ -211,6 +211,9 @@ dialog .actions{justify-content:flex-end;margin-top:22px}
   #fixedPanel .row .link{font-size:13px}
 }
 #auditList{max-height:165px;overflow:auto}
+#approvalSetup .caption{margin-top:5px}
+#approvalSetup .inline:not(:has(button:not([hidden]))){display:none}
+#approvalSetup .inline{margin-top:10px}
 #scopeEditor[open]{display:flex;flex-direction:column;width:min(560px,94%);max-height:90vh;max-height:90dvh}
 #scopeBody{overflow:auto;overscroll-behavior:contain;margin:6px -6px 0;padding-inline:6px}
 #scopeEditor .actions{margin-top:14px;flex-wrap:wrap}
@@ -229,7 +232,8 @@ dialog .actions{justify-content:flex-end;margin-top:22px}
 .relayOption input{margin:3px 0 0}
 .relayOption small{display:block;color:var(--gray);font-size:13px;margin-top:3px}
 .relayOption label:has(:checked){border-color:var(--green);background:#f0faf6}
-#relayWarning{color:#824414}
+#relayWarning,#desktopApprovalNote{color:#824414}
+#approvalOption{margin-left:24px}
 #devices .device>div{min-width:0}
 #devices .deviceAccess{display:flex;align-items:center;gap:0 8px;flex-wrap:wrap}
 #devices .relayOn,#devices .relayOff{padding:3px 7px;border-radius:7px;font-size:13px;font-weight:500}

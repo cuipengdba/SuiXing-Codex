@@ -9,6 +9,8 @@ import {Tunnel} from './network.mjs';
 import {listener} from './http-v2.mjs';
 import {TaskQueue} from './queue.mjs';
 import {FixedAccess} from './fixed-access.mjs';
+import {DesktopApprovals} from './desktop-approval.mjs';
+import {listenApproval} from './approval-hook.mjs';
 import {Startup} from './startup.mjs';
 
 const store=path.join(process.env.LOCALAPPDATA,'SuixingCodexCommunity-v01');
@@ -59,10 +61,13 @@ const bundled=path.relative(process.execPath,path.join(import.meta.dirname,'tool
 const startup=new Startup(bundled);
 void startup.refresh();
 const services={jobs,queue,bridge,pairs,tunnel,fixed,startup,secret,shutdown,adminHost:'',spaces,ticket,instance,bundled};
+const desktopApprovals=new DesktopApprovals(jobs);
+let approvalChannel;
 const admin=listener(services,true),phone=listener(services,false);
 let closing=false;
 function shutdown(exitCode=0){
   if(closing)return;closing=true;
+  try{approvalChannel?.close()}catch{}
   try{queue.clear();fixed.disconnect();jobs.close();bridge.close();phone.close();admin.close()}catch{}
   try{if(JSON.parse(fs.readFileSync(info,'utf8')).instance===instance)fs.unlinkSync(info)}catch{}
   try{fs.unlinkSync(ticket)}catch{}
@@ -84,6 +89,10 @@ catch(e){
   tunnel.port=await bind(phone);
 }
 const port=await bind(admin);
+try{
+  approvalChannel=await listenApproval(store,desktopApprovals);
+  services.desktopApprovals=desktopApprovals;
+}catch{console.warn('手机审批通道不可用，审批保留在电脑端。')}
 services.adminHost='127.0.0.1:'+port;
 const tmp=info+'.'+instance+'.part';
 fs.writeFileSync(tmp,JSON.stringify({pid:process.pid,port,instance}),{flag:'wx',mode:0o600});
