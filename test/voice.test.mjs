@@ -248,3 +248,40 @@ test('选段不能打断听写，不支持朗读或只含代码时不会创建�
   assert.equal(events.spoken.length,0);
   assert(!setup({speechSynthesis:undefined}).voice.prepare({},'一段话。'));
 });
+
+test('朗读中听写与取消都保留原句，旧回调和未授权听写不触发播放',()=>{
+  for(const action of ['cancel','denied','finish']){
+    const {voice,events}=setup();
+    voice.read({},'第一条。第二条。第三条。');
+    events.spoken[0].onend();
+    const prior=events.spoken[1];
+    voice.listen('current');
+    const rec=events.inputs[0];
+    prior.onend();voice.toggle();voice.seek(3,true);
+    assert.equal(voice.state().index,2);
+    assert.equal(voice.state().interrupted,true);
+    assert.equal(events.spoken.length,2);
+    if(action==='denied')rec.onerror({error:'not-allowed'});
+    else if(action==='cancel'){rec.result('忽略');voice.cancel()}
+    else{rec.result('核对');rec.onend()}
+    assert.deepEqual(events.commits,action==='finish'?[['current','核对']]:[]);
+    assert.equal(events.spoken.length,2);
+    voice.toggle();
+    assert.equal(events.spoken[2].text,prior.text);
+    assert.equal(voice.state().index,2);
+    voice.reset();prior.onend();
+    assert.equal(voice.state().source,null);
+  }
+});
+test('听写中断仅保留已确认的前文，重复回调不会追加两遍',()=>{
+  for(const type of ['interrupt','error']){
+    const {voice,events}=setup();
+    voice.listen('draft');
+    const rec=events.inputs[0];
+    const part=(transcript,isFinal)=>Object.assign([{transcript}],{isFinal});
+    rec.onresult({results:[part('确认的内容',true),part('待确认',false)]});
+    if(type==='interrupt')voice.interrupt();else rec.onerror({error:'aborted'});
+    rec.onend();rec.result('旧文字');
+    assert.deepEqual(events.commits,[['draft','确认的内容']]);
+  }
+});

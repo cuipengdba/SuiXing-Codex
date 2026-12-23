@@ -96,7 +96,9 @@
     function listen(target) {
       if (input) return;
       if (!Recognition || env.isSecureContext === false) return help('当前页面无法使用浏览器语音识别。');
-      stop();
+      // Keep the exact sentence, but prevent the microphone picking up speech.
+      // Do not restart audio from recognition callbacks or a hidden page.
+      if (player) interrupt();
       let rec;
       try { rec = new Recognition(); }
       catch { return help('当前浏览器无法启动语音识别。'); }
@@ -109,13 +111,17 @@
       rec.onresult = event => {
         if (input !== run) return;
         // Results are cumulative. Interim hypotheses replace one another.
-        run.text = Array.from(event.results, result => result[0]?.transcript || '').join('');
+        const parts = Array.from(event.results);
+        run.text = parts.map(result => result[0]?.transcript || '').join('');
+        const confirmed = parts.filter(r=>r.isFinal).map(r=>r[0]?.transcript || '').join('');
+        if (confirmed.trim()) run.confirmed = confirmed;
         update();
       };
       rec.onerror = event => {
         if (input !== run) return;
         const reason = micErrors[event.error] || '语音识别暂不可用。';
-        const preserve = !!run.text.trim() && (run.stopping || event.error === 'no-speech' || event.error === 'network');
+        if (!run.stopping && run.confirmed) run.text = run.confirmed;
+        const preserve = !!run.confirmed || !!run.text.trim() && (run.stopping || event.error === 'no-speech' || event.error === 'network');
         finish(run,preserve,true);
         if (preserve) notice('听写已结束，请核对草稿。');
         else if (event.error === 'no-speech' || event.error === 'aborted') notice(reason);
@@ -148,7 +154,10 @@
     // Cancel queued audio on backgrounding or output changes. A manual resume
     // starts the interrupted sentence over, without losing the rest of the answer.
     function interrupt() {
-      if (input) finish(input,true,true);
+      if (input) {
+        if (input.confirmed) input.text=input.confirmed;
+        finish(input,true,true);
+      }
       if (!player || player.interrupted) return;
       player.paused = player.interrupted = true;
       silence(player);
@@ -194,6 +203,7 @@
       }
     }
     function toggle() {
+      if (input) return false;
       const run = player;
       if (!run) return;
       run.paused = !run.paused;
@@ -221,6 +231,7 @@
     // Opening the picker must never speak. Only an explicit choice can
     // start playback while the reader is paused or interrupted.
     function prepare(source,text) {
+      if (input) return false;
       if (!source) return false;
       if (player?.source !== source) start(source,text,true);
       else if (!player.paused) {
@@ -235,6 +246,7 @@
       return player.chunks.slice(offset,offset + count);
     }
     function seek(position,play = false) {
+      if (input) return false;
       const run = player;
       if (!run || !Number.isInteger(position) || position < 1 || position > run.chunks.length) return;
       silence(run);

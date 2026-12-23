@@ -291,9 +291,10 @@ function voiceChanged(state) {
   if (readingButton && readingButton !== state.source) readLabel(readingButton,false,false);
   if (readChoice && readChoice.source !== state.source) clearReadChoices(false);
   readingButton = state.source;
-  visible('reader',!!state.source);
+  visible('reader',!!state.source && !state.listening);
+  $('toggleReader').disabled=state.listening;
   write('readPreview',state.preview);
-  write('readPosition',state.source ? (state.paused ? '已暂停 ' : '朗读中 ') + state.index + '/' + state.total : '');
+  write('readPosition',state.source ? (state.interrupted ? '从本句续听 ' : state.paused ? '已暂停 ' : '朗读中 ') + state.index + '/' + state.total : '');
   $('readPrev').disabled = state.index <= 1;
   $('readNext').disabled = state.index >= state.total;
   if (state.source) {
@@ -316,7 +317,7 @@ function explainMic(reason = '') {
   show('voiceHelp');
 }
 function beginMic() {
-  if (mode !== 'chat' || $('prompt').readOnly || !voice?.supported) return;
+  if (mode !== 'chat' || document.hidden || $('prompt').readOnly || !voice?.supported) return;
   waitingAnswer = null;
   $('prompt').blur();
   voice.listen({screen,id:selected,focus:talk,draft:draft(),original:$('prompt').value});
@@ -513,7 +514,7 @@ function renderTalk() {
   $('talkRead').disabled=$('talkPick').disabled=!canRead;
   $('talkStop').disabled=!state.source;
   if (state.source!==$('talkRead')) readLabel($('talkRead'),!!state.source,state.paused);
-  write('talkPreview',state.source?(state.paused?'暂停 ':'朗读 ')+state.index+'/'+state.total+' · '+state.preview:
+  write('talkPreview',state.source?(state.interrupted?'从本句续听 ':state.paused?'暂停 ':'朗读 ')+state.index+'/'+state.total+' · '+state.preview:
     supported?'可选段朗读，自动跳过部分代码与网址。':'当前浏览器不支持朗读，可选中文字使用系统朗读。');
   visible('talkComposer',!talk.viewer);
   if (talk.viewer) return write('talkHint','只读模式，可以查看和朗读回答。');
@@ -555,14 +556,14 @@ $('talkStop').onclick=()=>{if (talkBound()) {waitingAnswer=null;voice?.stop();}}
 $('talkMic').onclick=()=>{
   if (!talkBound() || talk.viewer || $('talkMic').disabled || !voice?.supported || document.hidden) return;
   if (voice.state().listening) return voice.complete();
-  $('talkDraft').blur();voice.stop();
+  $('talkDraft').blur();voice.interrupt();
   if (!micConfirmed) return explainMic();
   beginMic();
 };
 $('talkCancel').onclick=()=>{if (talkBound()) voice?.cancel();};
 $('talkKeyboard').onclick=()=>{
   if (!talkBound() || talk.viewer || $('talkDraft').readOnly) return;
-  voice?.stop();$('talkDraft').focus?.();
+  voice?.interrupt();$('talkDraft').focus?.();
 };
 $('talkDraft').oninput=()=>{
   if (!talkBound() || talk.viewer || $('talkDraft').readOnly || !editableDraft()) return;

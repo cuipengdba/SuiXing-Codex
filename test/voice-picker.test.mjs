@@ -83,7 +83,7 @@ test('取消选段不会启动播放，已有朗读等待手动继续，后台�
   assert.equal(spoken.length,2);
   ui.readChoices.close();
   browser.document.hidden = false;
-  assert.equal(ui.readPosition.textContent,'已暂停 2/26');
+  assert.equal(ui.readPosition.textContent,'从本句续听 2/26');
   ui.toggleReader.onclick();
   assert.equal(spoken[2].text,'演示句子2。');
 });
