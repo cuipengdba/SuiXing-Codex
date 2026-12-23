@@ -108,6 +108,7 @@ const allowedResponses = () => {
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  forgetReading();
   clearCompare();
   clearParallel();
   clearMention();
@@ -148,6 +149,7 @@ function saveDrafts() {
 function restoreDrafts(s) {
   scope = s.draftScope || '';
   restoreParallel();
+  restoreBookmarks();
   if (!scope) return;
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
@@ -898,11 +900,12 @@ function setDraft(value) {
   $('grow').dataset.text = value;
 }
 function switchTo(id) {
+  rememberReading();
   waitingAnswer = heldMic = null;
   voice?.reset();
   closeDialogs();
   selected = id; current = null; first = false;
-  setDraft(drafts.get(selected)?.text || '');
+  setDraft(id ? '' : drafts.get(null)?.text || '');
   saveDrafts();
   clearThread();
   controls();
@@ -911,6 +914,9 @@ function switchTo(id) {
 let conversationView=0;
 function clearThread() {
   conversationView++;
+  readingPaused = !!selected;
+  readingNotice = null;
+  showRecovery();
   clearEditor();
   closeSlash();
   clearQuestions();
@@ -928,7 +934,7 @@ function clearThread() {
   write('loading','正在加载对话…'); visible('loading',true);
   visible('welcome',!selected); visible('timeline',!!selected);
   scrollPane.scrollTop = 0;
-  if (drafts.has(selected)) renderAttachments();
+  if (!selected && drafts.has(null)) renderAttachments();
 }
 function relayWaiting(thread,d) {
   return !!d?.pending?.relay || d?.relayQueued || ['queued','unknown'].includes(thread?.control?.desktopDelivery);
@@ -998,6 +1004,7 @@ function resumeGuidance(d,direct,reason) {
 }
 function controls() {
   if (mode !== 'chat') return;
+  showRecovery();
   const thread = threadState(), tasks = active(), isRunning = running();
   const other = tasks.filter(t => t.id !== selected);
   const pending = other.find(t => t.status === 'approval');
@@ -1906,11 +1913,122 @@ $('queueSheet').addEventListener('close',() => {
 $('enqueue').onclick = () => {
   if (!queueReason()) submitDraft('queue');
 };
+// Keep positions in this tab only. The opaque scope changes with origin,
+// account and device permissions. No message text goes into a bookmark.
+const readingKey = 'sx.reading.v1';
+const bookmarks = new Map();
+let readingPaused = false, readingNotice = null, readingTimer;
+function readingTag(value) {
+  let n = 0;
+  for (let i=0; i<value.length; i++) n = (Math.imul(n,31) + value.charCodeAt(i)) >>> 0;
+  return value.length + '-' + n;
+}
+const messageStamp = m => m ? [m.role,m.at || 0,readingTag(m.text || '')].join('/') : '';
+const readingRoom = t => t && rootById(t.rootId) && t.rootId + '/' +
+  readingTag(JSON.stringify([rootById(t.rootId).path,t.dir || '',t.source]));
+function persistBookmarks() {
+  try {
+    if (scope && bookmarks.size) sessionStorage.setItem(readingKey,JSON.stringify({scope,rows:[...bookmarks]}));
+    else sessionStorage.removeItem(readingKey);
+  } catch { /* Preserve drafts if the tab runs out of storage. */ }
+}
+function forgetReading() {
+  clearTimeout(readingTimer);
+  readingPaused = false; readingNotice = null;
+  bookmarks.clear(); persistBookmarks();
+  visible('recovery',false); write('recoveryText','');
+}
+function restoreBookmarks() {
+  let data;
+  try { data = JSON.parse(sessionStorage.getItem(readingKey)); } catch {}
+  if (scope && data?.scope === scope && Array.isArray(data.rows)) {
+    for (const entry of data.rows.slice(-40)) {
+      if (!Array.isArray(entry)) continue;
+      const [id,b] = entry;
+      if (b?.room && b.room === readingRoom(byThread(id)) && Number.isFinite(b.y) &&
+          Number.isFinite(b.offset) && typeof b.last === 'string') bookmarks.set(id,b);
+    }
+  }
+  persistBookmarks();
+}
+function pruneBookmarks() {
+  const previous = bookmarks.size;
+  for (const [id,b] of bookmarks) if (b.room !== readingRoom(byThread(id))) bookmarks.delete(id);
+  if (bookmarks.size !== previous) persistBookmarks();
+}
+function rememberReading() {
+  clearTimeout(readingTimer);
+  if (readingPaused || !scope || mode !== 'chat' || !selected || current?.id !== selected ||
+      !readingRoom(current) || !contentKey || findState) return;
+  const items = current.messages || [], rows = $('messages').children;
+  const top = scrollPane.getBoundingClientRect?.().top;
+  const pinned = nearBottom();
+  const index = !pinned && Number.isFinite(top) ?
+    Array.from(rows).findIndex(row => row.getBoundingClientRect().bottom > top) : -1;
+  const offset = index < 0 ? 0 : rows[index].getBoundingClientRect().top - top;
+  const mark = {room:readingRoom(current),y:scrollPane.scrollTop,pinned,offset,
+    anchor:messageStamp(items[index]),last:messageStamp(items.at(-1)),count:items.length};
+  bookmarks.delete(selected); bookmarks.set(selected,mark);
+  if (bookmarks.size > 40) bookmarks.delete(bookmarks.keys().next().value);
+  persistBookmarks();
+}
+function pauseReading() {
+  if (mode !== 'chat') return;
+  rememberReading();
+  saveDrafts();
+  readingPaused = true;
+  online = false;
+  ticket++;
+  clearTimeout(timer);
+  timer = setTimeout(refresh,document.hidden ? 25000 : 3000);
+  controls();
+}
+function verifyReturn() {
+  if (mode !== 'chat') return;
+  pauseReading();
+  refresh();
+}
+function showRecovery() {
+  const stale = !!current && (!online || !snapshot.ready || readingPaused);
+  const updated = !stale && !!readingNotice && readingNotice.id === selected;
+  const at = current?.syncedAt || lastSync;
+  const time = at ? new Date(at).toTimeString().slice(0,8) : '';
+  visible('recovery',stale || updated);
+  write('recoveryText',stale ? '正在重连 · 消息和进度为' + (time || '上次') + '的快照' :
+    updated ? '离开后对话有更新，请核对后再发送。' : '');
+  visible('recoveryJump',updated); visible('recoveryClose',updated);
+}
+$('recoveryJump').onclick = () => {
+  if (readingNotice?.id !== selected || !online) return;
+  closeFind(); end(); $('recoveryClose').onclick();
+};
+$('recoveryClose').onclick = () => { readingNotice = null; showRecovery(); };
+function resumeReading(t) {
+  const b = bookmarks.get(t.id), items = t.messages || [];
+  readingPaused = false;
+  if (b && b.room === readingRoom(t)) {
+    if (b.last !== messageStamp(items.at(-1)) || b.count !== items.length) readingNotice = {id:t.id};
+    showRecovery();
+    if (!findState && !b.pinned) {
+      const index = b.anchor ? items.findIndex(m => messageStamp(m) === b.anchor) : -1;
+      const row = $('messages').children[index];
+      const y = row?.getBoundingClientRect ? scrollPane.scrollTop + row.getBoundingClientRect().top -
+        scrollPane.getBoundingClientRect().top - b.offset : b.y;
+      scrollPane.scrollTop = Math.max(0,y);
+      visible('bottom',!nearBottom());
+    } else if (b.pinned) end();
+  } else end();
+  rememberReading();
+}
 function nearBottom() {
   return scrollPane.scrollHeight - scrollPane.scrollTop - scrollPane.clientHeight < 90;
 }
 function end() { if (findState) return; scrollPane.scrollTop = scrollPane.scrollHeight; visible('bottom',false); }
-scrollPane.onscroll = () => visible('bottom',!!selected && !nearBottom());
+scrollPane.onscroll = () => {
+  visible('bottom',!!selected && !nearBottom());
+  clearTimeout(readingTimer);
+  if (selected && !document.hidden && !readingPaused) readingTimer = setTimeout(rememberReading,250);
+};
 $('bottom').onclick = () => { closeFind(); end(); };
 // Scan only already-loaded message rows. No search text is stored or sent to the host.
 function clearFindHit() {
@@ -2666,7 +2784,9 @@ function renderThread(t) {
   write('detail',detail.startsWith(prefix) ? detail.slice(prefix.length) : detail);
   visible('detail',!!t.approval?.detail);
   renderChanges(t);
-  if (pinned) requestAnimationFrame(end);
+  if (pinned && !readingPaused) requestAnimationFrame(() => {
+    if (current === t && selected === t.id && !readingPaused) end();
+  });
 }
 $('earlier').onclick = async () => {
   if (!olderCursor) return;
@@ -2688,6 +2808,8 @@ $('earlier').onclick = async () => {
 };
 function fail(err) {
   if (err.status === 401) return notifyError(err);
+  rememberReading();
+  readingPaused = true;
   online = false;
   if (retries === 0) toast(err.message);
   retries++;
@@ -2805,7 +2927,7 @@ async function refresh() {
   try {
     const s = await api('state');
     if (ticket !== req) return;
-    if ((!first && !!s.readOnly !== !!snapshot.readOnly) || (scope && s.draftScope && s.draftScope !== scope)) {
+    if ((!first && !!s.readOnly !== !!snapshot.readOnly) || (scope && s.ready !== false && s.draftScope !== scope)) {
       discardDrafts();
       authorizeView('login','配对或账户发生变化，请重新连接。');
       checkSession();
@@ -2842,8 +2964,11 @@ async function refresh() {
     }
     snapshot = s;
     if (Number.isFinite(s.serverTime)) serverDelta = s.serverTime - Date.now();
-    online = true;
-    if (s.ready === false) return;
+    if (s.ready === false) {
+      rememberReading(); readingPaused = true; online = false;
+      return;
+    }
+    if (!first && bookmarks.size) pruneBookmarks();
     for (const [id,mark] of aliases) {
       if (byThread(id)?.rootId !== mark.rootId || !rootById(mark.rootId)) {
         aliases.delete(id); lastNav = ''; saveDrafts();
@@ -2858,10 +2983,10 @@ async function refresh() {
       if (requested && !selected) toast('找不到指定的对话，请从电脑对话中重新选择。');
       else if (!target) selected = s.activeIds?.[0] || s.activeId || null;
       first = false;
-      setDraft(drafts.get(selected)?.text || '');
+      setDraft(selected ? '' : drafts.get(null)?.text || '');
       clearThread();
-      if (drafts.get(selected)?.skipped) toast('上次上传尚未完成，请检查附件并重新选择。');
-      else if (drafts.get(selected)?.text && !drafts.get(selected)?.pending) toast('已恢复当前标签页的草稿。');
+      if (!selected && drafts.get(null)?.skipped) toast('上次上传尚未完成，请检查附件并重新选择。');
+      else if (!selected && drafts.get(null)?.text && !drafts.get(null)?.pending) toast('已恢复当前标签页的草稿。');
       saveDrafts();
     }
     for (const [id,d] of drafts) {
@@ -2878,11 +3003,14 @@ async function refresh() {
         Object.assign(empty,projectDefault(empty.rootId));
     }
     renderNav();
+    if (document.hidden && readingPaused) return;
     await reconcile(req);
     if (ticket !== req) return;
     if (selected) {
       const t = await api('thread?id=' + encodeURIComponent(selected));
       if (ticket !== req) return;
+      if (t.id !== selected || !rootById(t.rootId)) throw new Error('对话已变化，正在重新核对。');
+      const opened = !current;
       const d = drafts.get(selected);
       if (d && d.rootId && t.rootId && (d.rootId !== t.rootId || d.dir !== (t.dir || ''))) {
         voice?.reset();
@@ -2891,6 +3019,20 @@ async function refresh() {
       }
       if (d?.relayQueued && t.id===selected && t.control?.desktopDelivery) delete d.relayQueued;
       renderThread(t);
+      online = true;
+      if (readingPaused) {
+        if (opened) {
+          const saved = drafts.get(selected);
+          setDraft(saved?.text || '');
+          renderAttachments();
+        }
+        resumeReading(t);
+        const saved = opened && drafts.get(selected);
+        if (saved?.skipped) toast('上次上传尚未完成，请检查附件并重新选择。');
+        else if (saved?.text && !saved.pending && !readingNotice) toast('已恢复当前标签页的草稿。');
+      }
+    } else {
+      online = true; readingPaused = false;
     }
     lastSync = Date.now();
     retries = 0;
@@ -2898,6 +3040,8 @@ async function refresh() {
   } catch(err) {
     if (ticket !== req) return;
     if (selected && [403,404].includes(err.status)) {
+      readingPaused = true;
+      bookmarks.delete(selected); persistBookmarks();
       cancelTransfers(drafts.get(selected)); drafts.delete(selected); switchTo(null); toast(err.message); return;
     }
     if (selected && !current) write('loading',err.message + '，正在重试…');
@@ -4592,20 +4736,22 @@ $('useDir').onclick = () => {
 };
 
 document.addEventListener('visibilitychange',() => {
-  if (document.hidden) { interruptSpeech(); return; }
+  if (document.hidden) { interruptSpeech(); pauseReading(); return; }
   if (posting) return;
-  if (mode === 'chat') refresh();
+  if (mode === 'chat') verifyReturn();
   if (mode === 'waiting') { clearTimeout(timer); checkSession(); }
 });
 window.addEventListener('offline', () => {
   if (mode !== 'chat') return;
-  online = false; retries++; controls();
+  retries++; pauseReading();
 });
 window.addEventListener('online', () => {
-  if (mode === 'chat') refresh();
+  if (mode === 'chat') verifyReturn();
   else if (mode === 'boot') { clearTimeout(timer); checkSession(); }
 });
-window.addEventListener('pageshow', e => { if (e.persisted && mode === 'chat') refresh(); });
+window.addEventListener('pagehide',pauseReading);
+window.addEventListener('pageshow', e => { if (e.persisted) verifyReturn(); });
+navigator.connection?.addEventListener?.('change',verifyReturn);
 
 // iPhone Safari does not always reduce 100dvh when the soft keyboard opens.
 if (window.visualViewport && phone) {

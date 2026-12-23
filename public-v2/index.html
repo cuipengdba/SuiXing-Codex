@@ -124,6 +124,11 @@
       <button id="manageChats" aria-label="管理会话标签"><svg class="icon"><use href="#listVoice"/></svg></button>
     </div>
     <div id="notice" hidden></div>
+    <div id="recovery" hidden>
+      <span id="recoveryText" role="status"></span>
+      <button id="recoveryJump" type="button" hidden>查看更新</button>
+      <button id="recoveryClose" type="button" aria-label="收起更新提示" hidden><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
     <section id="findBar" role="search" aria-label="查找当前对话已加载的问答" hidden>
       <div class="findRow">
         <input type="search" id="findText" maxlength="120" placeholder="查找已加载的问答" aria-label="查找已加载的问答" enterkeyhint="next" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">

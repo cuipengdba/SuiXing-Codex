@@ -2,8 +2,8 @@
 
 **语言 / Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v4.4.0](https://img.shields.io/badge/Version-v4.4.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.4.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.4.0/SuiXing-Codex-4.4.0-win-x64.msi)
+[![Version v4.5.0](https://img.shields.io/badge/Version-v4.5.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.5.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.5.0/SuiXing-Codex-4.5.0-win-x64.msi)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20%E5%86%85%E7%BD%AE-43853D?logo=node.js)](package.json)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
@@ -12,13 +12,13 @@
 
 手机用浏览器，电脑用你已经登录的 Codex。中文听写先写入可编辑的草稿，回答可以分段朗读。Windows 安装包自带 Node.js、网页依赖和 Cloudflare 隧道工具，**不重复安装 Codex**。
 
-[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.4.0/SuiXing-Codex-4.4.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.4.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
+[**下载 Windows 一键安装包**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.5.0/SuiXing-Codex-4.5.0-win-x64.msi) · [版本与校验值](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.5.0) · [快速上手](docs/QUICKSTART.md) · [路线图](ROADMAP.md)
 
-**v4.4.0 · 追踪原会话回执**
+**v4.5.0 · 断线后回到原处**
 
-手机按消息显示原会话的投递进度和核对时间。消息排入电脑队列后，还能核对是否已出现在原会话中、是否开始回答。 服务重启后用必要的消息标识重新核对。暂时无法确认时保留「待核对」，请查看原会话，不要重复提交。
+从后台切回或网络恢复时，先检查授权和会话，再继续编辑。手机会提示离线内容和电脑端的新消息。 在同一有效授权和标签页内恢复阅读位置和草稿。更换临时网址或重新授权后，请重新配对并核对项目。
 
-[功能对照与测试记录](docs/COMPATIBILITY.md) · [升级与回退](docs/QUICKSTART.md) · [V4.3.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.3.0)
+[功能对照与测试记录](docs/COMPATIBILITY.md) · [升级与回退](docs/QUICKSTART.md) · [V4.4.0 回退包](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.4.0)
 
 [项目授权与配对](docs/QUICKSTART.md) · [语音与隐私](SECURITY.md) · [版本记录](CHANGELOG.md)
 
@@ -83,7 +83,7 @@
 
 | 方式 | 适合谁 | 从哪里开始 |
 | --- | --- | --- |
-| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.4.0/SuiXing-Codex-4.4.0-win-x64.msi) |
+| **Windows 一键安装** | 电脑上已经在用 Codex 的用户 | [下载 MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.5.0/SuiXing-Codex-4.5.0-win-x64.msi) |
 | **手机浏览器** | 临时离开电脑，想继续原有工作 | 点「开启临时访问并配对」，扫码核对 |
 | **iPhone 主屏幕** | 想像打开 App 一样使用 | 先添加主屏幕图标，再从图标输入 12 位配对码 |
 | **源码运行** | 想修改功能或参与开发 | [源码启动说明](docs/QUICKSTART.md) · [贡献指南](CONTRIBUTING.md) |
@@ -109,7 +109,7 @@
 
 ## 快速开始
 
-1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.4.0/SuiXing-Codex-4.4.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，安装前请核对 [SHA-256](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.4.0/SHA256SUMS.txt)。
+1. 在 Windows 10/11 x64 电脑上确认 **已使用自己的 ChatGPT 账户登录 Codex**。当前不支持仅用 API Key 登录。双击 [MSI](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.5.0/SuiXing-Codex-4.5.0-win-x64.msi)，点「安装并打开」。当前 MSI 未签名，安装前请核对 [SHA-256](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.5.0/SHA256SUMS.txt)。
 2. 点击「从 Codex 批量添加」，勾选需要的目录。也可手动添加文件夹，按需开启「桌面对话」。
 3. 点「开启临时访问并配对」，确认中转说明并保持页面打开。15 分钟内验证通过后自动生成配对码，5 分钟内有效。扫码核对两端的 4 位数字，在电脑上选择项目和发送方式，再点「保存授权」。
 4. 手机上点「继续电脑上的对话」。电脑需要保持开机、联网且不休眠。

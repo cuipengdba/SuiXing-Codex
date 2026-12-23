@@ -58,6 +58,10 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 #connection.wait:before{background:#db8635}
 #notice,#returnTask{font-size:14px;text-align:center;color:#885827;line-height:1.5;background:#fff6e9;overflow-wrap:anywhere}
 #notice{padding:9px 18px;max-height:20vh;overflow:auto}
+#recovery{display:flex;align-items:center;gap:8px;padding:2px 10px 2px 16px;background:var(--soft);color:var(--muted);font-size:13px;line-height:1.45;min-height:40px}
+#recoveryText{flex:1;overflow-wrap:anywhere}
+#recovery button{min-height:40px;color:var(--accent);font-weight:600}
+#recoveryClose{display:grid;place-items:center;width:36px}
 #scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;scroll-padding-bottom:40px}
 #welcome{width:min(100%,448px);margin:auto;padding:42px 24px 72px;text-align:center}
 .logo{width:48px;height:48px;margin:0 auto 18px}

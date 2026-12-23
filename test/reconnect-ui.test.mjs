@@ -2,6 +2,81 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mockPage,settle} from './mobile-page.mjs';
 
+test('断线后只显示上次快照，先核对授权及原会话，再允许手动提交', async()=>{
+  let hold=false, release;
+  const p=mockPage({search:'?thread=a',route:({path,result,thread})=>{
+    if (hold && path.startsWith('/api/thread?')) return new Promise(resolve=>{
+      release=()=>resolve(result(thread));
+    });
+  }});
+  p.thread.messages=[{role:'assistant',text:'上一条内容',at:10}];
+  await settle();
+  p.type('保留原文');
+  Object.assign(p.ui.scroll,{clientHeight:400,scrollHeight:1900,scrollTop:317});
+  p.browser.window.onoffline();
+  assert.match(p.ui.recoveryText.textContent,/快照/);
+  p.thread.messages.push({role:'assistant',text:'电脑新回复',at:12});
+  hold=true; p.browser.window.ononline(); await settle();
+  assert.equal(p.requests.at(-2).path,'/api/state');
+  assert(p.ui.send.disabled);
+  p.send(); p.ui.scroll.scrollTop=0;
+  release(); await settle();
+  assert.equal(p.ui.scroll.scrollTop,317);
+  assert(!p.ui.recoveryJump.hidden);
+  assert.equal(p.ui.prompt.value,'保留原文');
+  assert(!p.ui.send.disabled);
+  assert(!p.storage.getItem('sx.reading.v1').includes('上一条内容'));
+  assert(!p.requests.some(r=>r.body));
+});
+
+test('刷新时草稿仅在原会话核验后恢复，跨会话的阅读位置彼此独立',async()=>{
+  let release,hold=false;
+  function page(storage) {
+    const p=mockPage({search:'?thread=a',storage,route:({path,result,thread,state})=>{
+      if (path==='/api/thread?id=b') return result(state.threads[1]);
+      if (hold && path==='/api/thread?id=a') return new Promise(resolve=>{release=()=>resolve(result(thread));});
+    }});
+    p.state.threads.push({...p.thread,id:'b'});
+    Object.assign(p.ui.scroll,{clientHeight:300,scrollHeight:1400});
+    return p;
+  }
+  const p=page(); await settle(); p.type('甲草稿'); p.ui.scroll.scrollTop=245;
+  p.run("switchTo('b')"); await settle(); p.type('乙草稿'); p.ui.scroll.scrollTop=519;
+  p.browser.window.onpagehide();
+  hold=true;
+  const q=page(p.storage); await settle();
+  assert.equal(q.ui.prompt.value,'');
+  assert(q.ui.send.disabled);
+  release(); await settle();
+  assert.equal(q.ui.prompt.value,'甲草稿');
+  assert.equal(q.ui.scroll.scrollTop,245);
+  q.run("switchTo('b')"); await settle();
+  assert.equal(q.ui.prompt.value,'乙草稿'); assert.equal(q.ui.scroll.scrollTop,519);
+  assert(!q.requests.some(r=>r.body));
+});
+
+test('锁屏恢复忽略过时响应，撤权、切换账户或临时入口后清理阅读记录与草稿',async()=>{
+  for(const change of ['revoked','scope','expired']){
+    let stale,hold=false;
+    const p=mockPage({search:'?thread=a',route:({path,result,thread})=>{
+      if(hold && path==='/api/thread?id=a')return new Promise(resolve=>{stale=()=>resolve(result(thread));});
+      if(!hold && path==='/api/state' && change==='expired' && stale)return result({},401);
+    }});
+    await settle(); p.type('旧草稿');
+    hold=true; const pending=p.run('refresh()'); await settle();
+    p.browser.document.hidden=true; p.browser.document.onvisibilitychange();
+    if(change==='revoked'){p.state.roots=[]; p.state.threads=[];}
+    if(change==='scope'){p.state.draftScope='new'; p.state.threads=[];}
+    hold=false; p.browser.document.hidden=false; p.browser.document.onvisibilitychange();
+    await settle(); stale(); await pending; await settle();
+    assert.equal(p.ui.prompt.value,'');
+    assert.equal(p.run('selected'),null);
+    assert.equal(p.storage.getItem('sx.reading.v1'),null);
+    assert(!p.storage.getItem('sx.drafts.v2')?.includes('旧草稿'));
+    assert(!p.requests.some(r=>r.body));
+  }
+});
+
 test('同页刷新与重连按会话恢复文字和已上传的附件，配对变化清空缓存',async()=>{
   const p=mockPage({search:'?thread=a'});
   await settle();
