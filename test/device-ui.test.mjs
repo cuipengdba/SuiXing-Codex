@@ -40,7 +40,7 @@ test('仅安装版提供电脑原会话审批配置，首次就绪检查一次�
   const {run,ui,requests}=adminPermissions();
   run(`let approve=false,question=[],state='absent';
     confirmWith=async(...args)=>{question=args;return approve};
-    call=async(method,payload)=>{requests.push({method,...payload});return {state,changed:payload.action!=='status'}};
+    call=async(method,payload)=>{if(method==='approval-setup')requests.push({method,...payload});return {state,changed:payload.action!=='status'}};
     render({...statusData,network:'local',ready:true,bundled:false})`);
   assert(ui.approvalSetup.hidden);await ui.approvalCheck.onclick();assert.equal(requests.length,0);
   run("render({...statusData,bundled:true,ready:false})");
@@ -80,13 +80,39 @@ test('审批钩子检查失败不回显错误，断开后过期的确认和响�
   assert(ui.approvalCheck.disabled);
   run("disconnect();resolveSetup({state:'ready'})");await pending;
   assert(ui.approvalSetup.hidden);assert.equal(ui.approvalSetupState.textContent,'尚未检查');
-  run(`call=async(method,payload)=>{requests.push(payload.action);return {state:'absent'}};
+  run(`call=async(method,payload)=>{if(method==='approval-setup')requests.push(payload.action);return {state:'absent'}};
     confirmWith=()=>new Promise(done=>{resolveSetup=done});
     render({network:'local',bundled:true,ready:true})`);
   await settle();
   const install=ui.approvalInstall.onclick();
   await ui.approvalInstall.onclick();run('disconnect();resolveSetup(true)');await install;
   assert.deepEqual(requests,['status']);
+});
+
+test('手机答题只自动检查一次，两个组件分别确认，取消不写配置',async()=>{
+  const {run,ui,requests}=adminPermissions();
+  run(`let approved=false;
+    confirmWith=async()=>approved;
+    call=async(method,v)=>{
+      if(method==='question-setup')requests.push(v.component+' '+v.action);
+      return {state:v.action==='install'?(v.component==='hook'?'review':'configured'):'absent'}
+    };
+    render({...statusData,network:'local',ready:true,bundled:false})`);
+  assert(ui.questionSetup.hidden);
+  run('render({...statusData,bundled:true});render(statusData)');
+  await settle();
+  run('render(statusData)');
+  assert(!ui.questionSetup.hidden);
+  await ui.hookToggle.onclick();
+  assert.deepEqual(requests,['hook status','tool status']);
+  run('approved=true');
+  await ui.hookToggle.onclick();
+  assert.equal(ui.hookState.textContent,'待审核');
+  await ui.toolToggle.onclick();
+  assert.equal(ui.toolState.textContent,'已配置');
+  await ui.toolToggle.onclick();
+  assert.equal(ui.toolState.textContent,'未安装');
+  assert.deepEqual(requests.slice(2),['hook install','tool install','tool remove']);
 });
 
 test('临时入口在线时固定设置只读，关闭后可创建命名隧道，令牌仅提交一次',async()=>{

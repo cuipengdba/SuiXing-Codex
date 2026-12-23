@@ -10,6 +10,8 @@ import {listener} from './http-v2.mjs';
 import {TaskQueue} from './queue.mjs';
 import {FixedAccess} from './fixed-access.mjs';
 import {DesktopApprovals} from './desktop-approval.mjs';
+import {DesktopQuestions} from './desktop-questions.mjs';
+import {listenQuestions} from './question-link.mjs';
 import {listenApproval} from './approval-hook.mjs';
 import {Startup} from './startup.mjs';
 
@@ -62,12 +64,13 @@ const startup=new Startup(bundled);
 void startup.refresh();
 const services={jobs,queue,bridge,pairs,tunnel,fixed,startup,secret,shutdown,adminHost:'',spaces,ticket,instance,bundled};
 const desktopApprovals=new DesktopApprovals(jobs);
-let approvalChannel;
+let approvalChannel,questionChannel;
 const admin=listener(services,true),phone=listener(services,false);
 let closing=false;
 function shutdown(exitCode=0){
   if(closing)return;closing=true;
   try{approvalChannel?.close()}catch{}
+  try{questionChannel?.close()}catch{}
   try{queue.clear();fixed.disconnect();jobs.close();bridge.close();phone.close();admin.close()}catch{}
   try{if(JSON.parse(fs.readFileSync(info,'utf8')).instance===instance)fs.unlinkSync(info)}catch{}
   try{fs.unlinkSync(ticket)}catch{}
@@ -93,6 +96,11 @@ try{
   approvalChannel=await listenApproval(store,desktopApprovals);
   services.desktopApprovals=desktopApprovals;
 }catch{console.warn('手机审批通道不可用，审批保留在电脑端。')}
+try{
+  const questions=new DesktopQuestions(jobs);
+  questionChannel=await listenQuestions(store,questions);
+  services.desktopQuestions=questions;
+}catch{console.warn('手机答题通道不可用，请在电脑上作答。')}
 services.adminHost='127.0.0.1:'+port;
 const tmp=info+'.'+instance+'.part';
 fs.writeFileSync(tmp,JSON.stringify({pid:process.pid,port,instance}),{flag:'wx',mode:0o600});

@@ -214,6 +214,10 @@ dialog .actions{justify-content:flex-end;margin-top:22px}
 #approvalSetup .caption{margin-top:5px}
 #approvalSetup .inline:not(:has(button:not([hidden]))){display:none}
 #approvalSetup .inline{margin-top:10px}
+#questionSetup .row{flex-wrap:wrap}
+#questionSetup .row:not(:first-child){margin-top:10px}
+#questionSetup .caption{margin-top:4px;overflow-wrap:anywhere}
+#questionSetup .caption:last-child{color:#824414;margin-top:10px}
 #scopeEditor[open]{display:flex;flex-direction:column;width:min(560px,94%);max-height:90vh;max-height:90dvh}
 #scopeBody{overflow:auto;overscroll-behavior:contain;margin:6px -6px 0;padding-inline:6px}
 #scopeEditor .actions{margin-top:14px;flex-wrap:wrap}

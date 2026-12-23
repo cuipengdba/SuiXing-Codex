@@ -731,10 +731,60 @@ async function configureApproval(action){
 byId('approvalCheck').onclick=()=>configureApproval('status');
 byId('approvalInstall').onclick=()=>configureApproval('install');
 byId('approvalRemove').onclick=()=>configureApproval('remove');
+const questionSetup={hook:'',tool:''};
+let questionBusy=false;
+function questionControls(){
+  const available=statusData?.bundled===true&&!stopped;
+  show('questionSetup',available);
+  const disabled=!available||busy||!statusData?.ready||questionBusy;
+  byId('questionCheck').disabled=disabled;
+  for(const component of ['hook','tool']){
+    const hook=component==='hook', state=questionSetup[component];
+    const labels={configured:'已配置',ready:'已启用',absent:'未安装',review:'待审核',offline:'暂不可用',unknown:'未能确认'};
+    const installed=['configured','review','ready'].includes(state);
+    statusBadge(component+'State',questionBusy?'处理中':labels[state]||'尚未检查',
+      !questionBusy&&['ready','configured'].includes(state)?'good':'');
+    const button=byId(component+'Toggle');
+    show(component+'Toggle',installed||state==='absent');
+    button.disabled=disabled;
+    button.textContent=installed?'移除':'安装';
+    button.className=installed?'link danger':'link';
+    put(component+'Hint',state==='unknown'?'无法核对，可能存在同名规则或配置冲突。请在 Codex 中检查。':
+      state==='offline'?'请先启动 Codex 并登录。':hook?
+        state==='review'?'在 Codex 设置 → Hooks 审核 PreToolUse，再检查状态。':
+        '新题先交给手机。已回答时取消重复弹窗，通过钩子反馈把答案交回本轮。':
+        '可在原会话说「用 ask_phone 问我」。工具变更后，已打开的会话可能需要重启 Codex。');
+  }
+}
+async function configureQuestions(component){
+  if(stopped||busy||questionBusy||statusData?.bundled!==true||!statusData.ready)return;
+  questionBusy=true;
+  questionControls();
+  try{
+    for(const part of component?[component]:['hook','tool']){
+      let action='status';
+      if(component){
+        const state=questionSetup[part];
+        if(!['absent','review','ready','configured'].includes(state))return;
+        const install=state==='absent',verb=install?'安装':'移除';
+        action=install?'install':'remove';
+        const hint=part==='hook'?'仅更新 hooks.json 中随行的 PreToolUse 提问钩子。安装后须在 Codex 审核。':
+          '仅更新 config.toml 中的本机 suixing_ask 工具。它可以在原会话等待已授权手机回答。';
+        if(!await confirmWith(verb+(part==='hook'?'电脑提问钩子？':'手机答题工具？'),
+          hint+' 答案可能出现在 Codex 历史或诊断记录。已打开的会话可能需要重启 Codex。','确认'+verb)||busy||stopped)return;
+      }
+      try{questionSetup[part]=(await call('question-setup',{component:part,action})).state}
+      catch{questionSetup[part]='unknown'}
+    }
+  }finally{questionBusy=false;questionControls()}
+}
+byId('questionCheck').onclick=()=>configureQuestions();
+for(const part of ['hook','tool'])byId(part+'Toggle').onclick=()=>configureQuestions(part);
 function controls() {
   const disabled = busy || !statusData || stopped;
   for (const b of document.querySelectorAll('main button')) b.disabled = disabled;
   approvalControls();
+  questionControls();
   byId('generate').disabled = disabled || !endpoint || statusData.network!=='online';
   byId('pairStart').disabled = disabled;
   byId('networkToggle').disabled=disabled || !!statusData?.fixed?.configured && !statusData.fixed.origin;
@@ -874,6 +924,7 @@ function render(data) {
   renderPair();
   controls();
   if(data.bundled===true && data.ready && !approvalState)void configureApproval('status');
+  if(data.bundled===true && data.ready && !questionSetup.hook)void configureQuestions();
   void finishPairStart();
 }
 function disconnect() {

@@ -1,4 +1,5 @@
 import {manageApproval} from './approval-status.mjs';
+import {manageQuestions} from './question-setup.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -65,7 +66,7 @@ export function listener(services,pc){
   // The admin and the mobile listeners share a revocation counter.
   if(!generation.has(spaces))generation.set(spaces,{version:0,closing:false});
   const access=generation.get(spaces);
-  const busy=()=>access.closing||jobs.active.size||jobs.forks?.active.size||jobs.relay?.active?.size;
+  const busy=()=>access.closing||jobs.active.size||jobs.forks?.active.size||jobs.relay?.active?.size||services.desktopQuestions?.pending.size;
   // Queue entries live in memory and are cleared on shutdown. Only expose a
   // count to the admin UI, never a different device's queue contents.
   const queuedTasks=()=>{
@@ -213,6 +214,11 @@ export function listener(services,pc){
           jobs.invalidate();
           return json({ok:true,root});
         }
+        case '/admin/question-setup':{
+          if(!services.bundled||!['status','install','remove'].includes(v.action)||!['hook','tool'].includes(v.component)||Object.keys(v).length!==2)
+            fault('请在正式安装版的电脑控制台操作。',409);
+          return json(await manageQuestions(services,v.component,v.action));
+        }
         case '/admin/approval-setup':{
           if(!services.bundled||!['status','install','remove'].includes(v.action)||Object.keys(v).length!==1)
             fault('请在正式安装版的电脑控制台操作。',409);
@@ -337,9 +343,12 @@ export function listener(services,pc){
         case '/api/state':{
           const draftScope=currentScope();
           const state=policy.state({...basic(),computer:pc,...jobs.state(policy.views,d.id),appVersion,draftScope,queueSupport:support(),serverTime:Date.now(),queue:queue?.list(d.id)??[]});
-          if(policy.desktopApproval&&services.desktopApprovals)for(const t of state.threads){
-            if(policy.canDesktopApprove(t)&&services.desktopApprovals.current(t.id,d)){
+          if(policy.desktopApproval)for(const t of state.threads){
+            if(!policy.canDesktopApprove(t))continue;
+            if(services.desktopApprovals?.current(t.id,d)){
               t.status='approval';t.decision='approve';t.progress='等待你审批电脑操作';
+            }else if(services.desktopQuestions?.current(t.id,d)){
+              t.status='approval';t.decision='answer';t.progress='电脑正在等你回答';
             }
           }
           return json(state);
@@ -358,6 +367,11 @@ export function listener(services,pc){
           if(approvals&&policy.canDesktopApprove(t)){
             approvals.watch(t,d,row=>authorized()&&policy.canDesktopApprove(row));
             result=approvals.decorate(result,t,d);
+          }
+          const questions=services.desktopQuestions;
+          if(questions&&policy.canDesktopApprove(t)){
+            questions.watch(t,d,row=>authorized()&&policy.canDesktopApprove(row));
+            result=questions.decorate(result,t,d);
           }
           if(result.turnReport?.desktop&&!policy.canRelay(t)){
             const {desktop,...report}=result.turnReport;
@@ -432,6 +446,15 @@ export function listener(services,pc){
           }
         }
         case '/api/answer':policy.thread(v.id);jobs.answer(v.id,v.questionId,v.answers,v.cancel,d.id);return json();
+        case '/api/desktop-answer':{
+          const t=policy.thread(v.id), questions=services.desktopQuestions;
+          if(!questions||!v.draftScope||v.draftScope!==currentScope()||!policy.canDesktopApprove(t))
+            fault('手机答题需要直发和逐项审批权限，请在电脑上核对。',403);
+          if(Object.keys(v).length!==4||query.size||typeof v.questionId!=='string'||!Array.isArray(v.answers))
+            fault('请重新核对本次问题。',400);
+          await questions.answer(t,d,v.questionId,v.answers,row=>authorized()&&v.draftScope===currentScope()&&policy.canDesktopApprove(row));
+          check();return json();
+        }
         case '/api/desktop-approve':{
           const t=policy.thread(v.id), approvals=services.desktopApprovals;
           if(!approvals||!v.draftScope||v.draftScope!==currentScope()||!policy.canDesktopApprove(t))

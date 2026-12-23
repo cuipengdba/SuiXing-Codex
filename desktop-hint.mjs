@@ -74,7 +74,7 @@ function questionHint(questions){
 
 // Saved tool calls can already be resolved on the desktop. This is strictly
 // a display hint. No request IDs, command text, arguments or outputs leave here.
-function currentHint(data,turnId){
+function currentHint(data,turnId,match){
   let started=false;
   const calls=new Set(), pending=new Map();
   for(const line of utf8.decode(data).split('\n')){
@@ -99,6 +99,10 @@ function currentHint(data,turnId){
     if(p.type!=='function_call')continue;
     if(!id(p.call_id)||calls.has(p.call_id))return;
     calls.add(p.call_id);
+    if(match){
+      if(match(p))pending.set(p.call_id,true);
+      continue;
+    }
     if(p.namespace!=null||!['request_user_input','request_permissions','exec_command'].includes(p.name))continue;
     if(typeof p.arguments!=='string')return;
     const args=JSON.parse(p.arguments);
@@ -115,7 +119,7 @@ function currentHint(data,turnId){
 }
 
 // Call only for an authorized, still-open desktop turn confirmed by app-server.
-export async function savedHint(options){
+export async function savedHint(options,match){
   let handle;
   try{
     const {file,remote,turnId,home=process.env.CODEX_HOME||path.join(os.homedir(),'.codex')}=options??{};
@@ -126,17 +130,19 @@ export async function savedHint(options){
     if(!before)return;
     handle=await fs.open(target,constants.O_RDONLY|(constants.O_NOFOLLOW||0)|(constants.O_NONBLOCK||0));
     if(!same(before,await handle.stat({bigint:true})))return;
-    const size=Number(before.size), small=size<=TAIL;
+    // A task can contain large image/tool outputs before a live question.
+    // Only the local broker requests the wider window, never passive polling.
+    const size=Number(before.size), limit=match?16*TAIL:TAIL, small=size<=limit;
     const head=await read(handle,0,small?size:HEAD), end=head.indexOf(10);
     if(end<0||end>=HEAD)return;
     const meta=JSON.parse(utf8.decode(head.subarray(0,end)));
     if(meta?.type!=='session_meta'||meta.payload?.id!==remote)return;
     // Ignore an incomplete first line of a tail window. A matching task_started
     // must be visible in full, as must the newline after the last record.
-    const tail=small?head:await read(handle,size-TAIL,TAIL);
+    const tail=small?head:await read(handle,size-limit,limit);
     const start=tail.indexOf(10)+1;
     if(!start||tail.at(-1)!==10||start>=tail.length-1)return;
-    const result=currentHint(tail.subarray(start,-1),turnId);
+    const result=currentHint(tail.subarray(start,-1),turnId,match);
     if(result&&same(before,await handle.stat({bigint:true}))&&same(before,await checked(target)))return result;
   }catch{
     // Missing, incomplete, moved or unsupported history is normal.

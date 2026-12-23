@@ -1,4 +1,8 @@
-# 随行Codex · V4.13.0 原会话进度与手机审批
+# 随行Codex · V4.14.0 手机答题
+
+新问题可在手机上选择、填空并提交到电脑当前轮次。支持的原生问题通过提问钩子转交，复杂问卷使用本机工具。已弹出的旧题仍在电脑处理。[配置说明](docs/QUICKSTART.md#在手机回答电脑原会话的问题) · [发布页](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.14.0)
+
+## V4.13.0 原会话进度与手机审批
 
 打开原会话可查看已保存的进度、近期操作和用时。Windows 安装版支持把符合条件的新命令和补丁审批交给明确授权的手机。每项请求只能决定一次，手机未处理则交回电脑。[安装与审批设置](docs/QUICKSTART.md#在手机审批电脑原会话) · [发布页](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.13.0)
 

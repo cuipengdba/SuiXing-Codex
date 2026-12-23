@@ -148,6 +148,22 @@
             <button class="link danger" type="button" id="approvalRemove" aria-haspopup="dialog" hidden>移除审批钩子</button>
           </div>
         </section>
+        <section id="questionSetup" aria-labelledby="questionTitle" hidden>
+          <div class="row">
+            <h2 id="questionTitle"><svg><use href="#phone"/></svg>手机答题</h2>
+            <button type="button" class="link" id="questionCheck">检查状态</button>
+          </div>
+          <p class="small">获准逐项审批的手机打开原会话后，可在 4 分钟内作答。已弹出的题目请留在电脑处理。</p>
+          <div class="row"><strong>电脑提问转手机</strong><span class="badge" id="hookState" role="status"></span>
+            <button type="button" class="link" id="hookToggle" aria-haspopup="dialog" hidden>安装</button>
+          </div>
+          <p class="caption" id="hookHint"></p>
+          <div class="row"><strong>多选和填空工具</strong><span class="badge" id="toolState" role="status"></span>
+            <button type="button" class="link" id="toolToggle" aria-haspopup="dialog" hidden>安装</button>
+          </div>
+          <p class="caption" id="toolHint"></p>
+          <p class="caption">答案可能留在 Codex 历史和诊断记录中。请勿填写密码、验证码或密钥。</p>
+        </section>
       </div>
       </div>
       <section class="card workspaces">
@@ -262,7 +278,7 @@
         <label id="approvalOption" hidden>
           <input type="checkbox" id="desktopApproval" disabled autocomplete="off" aria-describedby="desktopApprovalNote">
           <span><strong>允许这台手机逐项审批电脑原会话</strong>
-            <small id="desktopApprovalNote">仅对已选项目中支持的请求生效。每项单独确认，允许后会按电脑权限执行。请只授权可信手机，超时后回到电脑处理。</small>
+            <small id="desktopApprovalNote">仅对已选项目中支持的请求生效。每项单独确认，允许后会按电脑权限执行。启用手机答题后还可回答电脑原会话中的问题。请只授权可信手机。</small>
           </span>
         </label>
         <label>

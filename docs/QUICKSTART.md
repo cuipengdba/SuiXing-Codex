@@ -1,5 +1,16 @@
 # 快速开始
 
+## 在手机回答电脑原会话的问题
+
+1. 在 Windows 安装版控制台找到「手机答题」。安装「电脑提问转手机」，在 Codex 设置 → Hooks 或 `/hooks` 检查并信任指向安装目录中 `question-hook.mjs` 的 PreToolUse 规则。它仅匹配 `request_user_input` 和 `request_user_input_async`。点击「检查状态」核对。
+2. 需要多选或纯填空时，在同一处安装「多选和填空工具」。这会在 Codex 用户配置中登记 `mcp_servers.suixing_ask`，使用安装包内置的 Node.js。已打开的会话若未加载新设置，请等本轮结束后重启 Codex。
+3. 开启临时访问并扫码。在电脑上确认数字、项目、「可直发电脑原会话」和逐项审批。用自己的手机提前打开对应的电脑原会话，保持页面联网。
+4. 可在原会话发送「请用 ask_phone 同时问我报告格式、标题和需要哪些章节，等我回答后再做」。点「去回答」，在 4 分钟内提交。普通答案不代表批准执行命令。**不要填写密码、验证码、密钥或其他隐私信息**，Codex 可能在历史和诊断中记录答案。
+5. 电脑原生提问在弹出前交给手机。用户答完后，钩子取消重复提问并通过同一条工具调用的反馈送回答案。Codex 可能显示工具被钩子拦截的记录。没有授权、未打开对话、超时或核验失败时，原生问题继续由电脑处理。独立工具未收到回答时会提示模型在电脑上询问。已经弹出的窗口、账户验证、未触发钩子的异步卡片和只有历史提示的问题无法转交。
+6. 需要关闭时，在「手机答题」分别移除两项。回退到旧版或卸载前也请先移除。若配置冲突，请在 Codex 核对同名工具与规则，随行不会覆盖自定义内容。
+
+[Codex 钩子](https://developers.openai.com/codex/hooks/) · [本机 MCP 工具](https://developers.openai.com/codex/mcp/)
+
 ## 在手机审批电脑原会话
 
 1. 在 Windows 安装版控制台的「已授权设备」下找到「电脑原会话审批」，选择安装。只添加一条用户级 Codex 规则，保留已有设置。若遇冲突，先核对原规则。已有配置在同一目录备份。
@@ -15,7 +26,7 @@
 
 ### Windows 一键安装
 
-先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.1.1/SuiXing-Codex-4.1.1-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
+先用自己的 ChatGPT 账户登录这台电脑上的 Codex。当前不支持仅用 API Key 登录。下载 [Windows x64 安装包](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.14.0/SuiXing-Codex-4.14.0-win-x64.msi)，双击后点「安装并打开」。程序自带私有的 Node.js、网页依赖和 cloudflared，无需 npm、Git 或额外安装隧道工具。不会安装另一份 Codex、修改系统 PATH 或覆盖原有配置。首次打开仅限本机。安装包尚未签名，请核对发行页的 SHA-256 和来源。若公司策略限制，请联系管理员。
 
 ### 从源码启动（开发者）
 

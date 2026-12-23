@@ -185,7 +185,7 @@
           <div id="changedFiles"></div>
         </section>
         <button type="button" id="openQuestions" aria-controls="questionSheet" aria-haspopup="dialog" hidden>
-          <span><strong id="askHeading">Codex 正在等待回答</strong><small id="askRemaining"></small></span>
+          <span><strong id="askHeading">Codex 正在等待回答</strong><span id="askPreview" hidden></span><small id="askRemaining"></small></span>
           <svg class="icon"><use href="#chevron"/></svg>
         </button>
         <section id="approval" hidden>
@@ -214,7 +214,7 @@
         <span id="receiptText" role="status"></span>
         <button id="checkReceipt">查询</button><button id="retrySend">原样重试</button><button id="clearPending">清除</button>
       </div>
-      <div id="handoff" hidden><div id="relayStatus"><strong id="controlBadge"></strong><small id="relayChecked" hidden></small></div><span id="desktopHint" role="status"></span><button id="reload">刷新</button></div>
+      <div id="handoff" hidden><div id="relayStatus"><strong id="controlBadge"></strong><small id="relayChecked" hidden></small></div><span id="desktopHint" role="status"></span><button id="jumpQuestion" type="button" aria-controls="questionSheet" aria-haspopup="dialog" hidden>去回答</button><button id="reload">刷新</button></div>
       <p id="relayReadiness" hidden></p>
       <div id="handoffActions">
         <button id="desktopRelaySend" type="button" class="primary" aria-describedby="desktopHint" hidden disabled>发送到电脑原会话</button>
@@ -292,9 +292,10 @@
   <dialog id="questionSheet" class="sheet" aria-labelledby="askTitle">
     <div class="sheetBody">
       <div class="sheetTitle"><h2 id="askTitle">回答 Codex</h2><button type="button" class="iconBtn" data-dismiss aria-label="关闭"><svg class="icon"><use href="#cross"/></svg></button></div>
-      <p class="tip">回答将发给当前任务。请勿填写密码、验证码、密钥等敏感信息。操作审批仍需单独确认。</p>
+      <p id="askTarget" hidden></p>
+      <p id="askSafety" class="tip">回答将发给当前任务。请勿填写密码、验证码、密钥等敏感信息。操作审批仍需单独确认。</p>
       <div id="askFields"></div>
-      <p id="askHint" role="status" class="tip"></p>
+      <p id="askHint" class="tip"></p>
       <div class="actions"><button type="button" id="skipQuestions">跳过本次</button><button type="button" class="primary" id="answerQuestions">提交回答</button></div>
     </div>
   </dialog>

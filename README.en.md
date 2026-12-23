@@ -2,20 +2,26 @@
 
 **Language**　[简体中文](README.md) | [English](README.en.md)
 
-[![Version v4.13.0](https://img.shields.io/badge/Version-v4.13.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.13.0)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.13.0/SuiXing-Codex-4.13.0-win-x64.msi)
+[![Version v4.14.0](https://img.shields.io/badge/Version-v4.14.0-blue)](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.14.0)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.14.0/SuiXing-Codex-4.14.0-win-x64.msi)
 [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 [![Windows tests](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml/badge.svg)](https://github.com/cuipengdba/SuiXing-Codex/actions/workflows/test.yml)
 
 **Continue a conversation from your PC on your phone.** Pick a completed desktop conversation, dictate a follow-up in Chinese, review the draft, and listen to the answer. Tasks run on the PC under your own Codex account. The user interface is in Chinese.
 
-[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.13.0/SuiXing-Codex-4.13.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.13.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
+[**Download the Windows x64 MSI**](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.14.0/SuiXing-Codex-4.14.0-win-x64.msi) · [Release notes](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.14.0) · [Run from source](docs/SOURCE-EN.md) · [Roadmap](ROADMAP.md)
 
-**v4.13.0 · Desktop progress and mobile approvals**
+**v4.14.0 · Answer desktop questions from your phone**
 
-See saved progress and recent actions in the original conversation. To review new commands and patches on your phone, install the optional PermissionRequest hook in the PC dashboard and review it in Codex Settings → Hooks. New direct pairings opt in by default. Approve once or decline. After 90 seconds the desktop handles the request. Existing devices keep their permissions.
+Open the original conversation on an authorized phone. Tap the question card, choose options or type an answer, then confirm. The desktop receives your response in the same turn. These WebKit screenshots use sample data.
 
-[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [V4.12.0 rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.12.0)
+| New questions | Review and submit |
+| :---: | :---: |
+| ![Pending questions on mobile](docs/assets/phone-question-414.png) | ![Single choice, multiple choice and text](docs/assets/phone-reply-414.png) |
+
+In the PC dashboard, install the optional PreToolUse hook under 手机答题 and review it in Codex Settings → Hooks. When you answer, the hook suppresses the duplicate prompt and returns your answers as tool feedback. The optional local `ask_phone` MCP tool supports multi-select. Only devices granted direct delivery and individual approvals can answer. Existing dialogs stay on the desktop. Keep sensitive information out of answers. Codex may retain them in history and diagnostic logs.
+
+[Capability matrix and validation (Chinese)](docs/COMPATIBILITY.md) · [V4.13.0 rollback package](https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v4.13.0)
 
 ![Illustration of the desktop and mobile experience](docs/assets/overview-en.svg)
 
@@ -89,7 +95,7 @@ Mobile-sized WebKit screenshots use synthetic data.
 
 ## Quick start
 
-1. Sign in to Codex with your ChatGPT account on a Windows x64 PC. API-key-only sign-in is unsupported. Verify the [SHA-256 checksum](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.13.0/SHA256SUMS.txt) of the unsigned MSI and install it for your Windows account.
+1. Sign in to Codex with your ChatGPT account on a Windows x64 PC. API-key-only sign-in is unsupported. Verify the [SHA-256 checksum](https://github.com/cuipengdba/SuiXing-Codex/releases/download/v4.14.0/SHA256SUMS.txt) of the unsigned MSI and install it for your Windows account.
 2. Choose the projects and conversations to share on the local dashboard. Choose 开启临时访问并配对 and review the privacy notice. Keep the dashboard open. If verification succeeds within 15 minutes, a pairing code appears and stays valid for five minutes.
 3. Scan the pairing QR code. Compare the four digits on both screens, select the projects and sending mode, then choose 保存授权. For an iPhone home-screen icon, add the plain URL first, then enter the pairing code inside the installed web app.
 4. Keep the computer awake and online. Temporary tunnel URLs change after restarts and require pairing again.

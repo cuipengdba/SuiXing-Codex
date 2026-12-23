@@ -1,4 +1,4 @@
-// Optional Windows installer for one user-scoped Codex PermissionRequest handler.
+// Optional Windows installer for independent, user-scoped Codex handlers.
 // No Codex configuration is accessed on import or without an explicit action.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import {isDeepStrictEqual} from 'node:util';
 class SetupError extends Error {}
 const fail=message=>{throw new SetupError(message)};
 const invalid=()=>fail('hooks.json 内容无效、键名重复或结构无法识别。请先检查原配置。');
-const conflict=()=>fail('检测到重复、改动过或可能重叠的审批规则。请先在 Codex 核对 hooks.json。');
+const conflict=()=>fail('检测到重复、改动过或可能重叠的钩子规则。请先在 Codex 核对 hooks.json。');
 const unsafe=()=>fail('请使用本机安装目录和普通 Codex 用户目录，不支持链接或特殊路径。');
 const changed=()=>fail('配置在操作中发生变化，请核对后重试。');
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -27,6 +27,9 @@ function local(file){
 // The paths are literal, absolute strings. Pipe the original UTF-8 bytes
 // directly to the bundled Node process, including on Windows PowerShell 5.1.
 export function processHook(node,script){
+  return hookCommand(node,script,'--permission-request');
+}
+function hookCommand(node,script,flag){
   const quote=value=>"'"+value.replaceAll("'","''")+"'";
   node=local(node);
   script=local(script);
@@ -35,7 +38,7 @@ export function processHook(node,script){
     "$inStream=[Console]::OpenStandardInput()",
     "$p=[Diagnostics.Process]::new()",
     "$p.StartInfo.FileName="+quote(node),
-    "$p.StartInfo.Arguments="+quote('"'+script+'" --permission-request'),
+    "$p.StartInfo.Arguments="+quote('"'+script+'" '+flag),
     "$p.StartInfo.CreateNoWindow=$true",
     "$p.StartInfo.UseShellExecute=$false",
     "$p.StartInfo.RedirectStandardInput=$true",
@@ -118,36 +121,53 @@ function parse(text){
   }catch{invalid()}
 }
 
-function overlaps(matcher){
+const approval={
+  event:'PermissionRequest',script:'approval-hook.mjs',flag:'--permission-request',timeout:110,
+  matcher:'^(Bash|apply_patch)$',names:['Bash','apply_patch','Edit','Write']
+};
+const question={
+  event:'PreToolUse',script:'question-hook.mjs',flag:'--question-request',timeout:265,
+  matcher:'^(request_user_input|request_user_input_async)$',names:['request_user_input','request_user_input_async']
+};
+function rule(installDir,spec){
+  const command=hookCommand(path.join(installDir,'tools','node.exe'),path.join(installDir,spec.script),spec.flag);
+  return {matcher:spec.matcher,hooks:[{type:'command',command,timeout:spec.timeout}]};
+}
+export function questionRule(installDir){
+  return rule(local(installDir),question);
+}
+
+function overlaps(matcher,names){
   // Only compile simple literal alternatives. Unknown regexes may overlap.
   if(typeof matcher!=='string'||matcher.length>512||
      !/^\^?\(?[a-zA-Z0-9_-]+(?:\|[a-zA-Z0-9_-]+)*\)?\$?$/.test(matcher))return true;
   try{
     const pattern=new RegExp(matcher);
-    return ['Bash','apply_patch','Edit','Write'].some(name=>pattern.test(name));
+    return names.some(name=>pattern.test(name));
   }catch{return true}
 }
 
-function edit(text,entry,install){
+function edit(text,entry,install,spec){
   const {data,root}=parse(text);
   if(!object(data)||(data.hooks!==undefined&&!object(data.hooks)))invalid();
-  const groups=data.hooks?.PermissionRequest??[];
-  if(!Array.isArray(groups)||data.hooks?.PermissionRequest===null)invalid();
+  const groups=data.hooks?.[spec.event]??[];
+  if(!Array.isArray(groups)||data.hooks?.[spec.event]===null)invalid();
   let found=-1;
   for(const [i,group] of groups.entries()){
     if(!object(group)||!Array.isArray(group.hooks)||!group.hooks.every(object))invalid();
     if(isDeepStrictEqual(group,entry)){
       if(found!==-1)conflict();
       found=i;
-    }else if(group.hooks.some(h=>typeof h.command==='string'&&/approval-hook\.mjs/i.test(h.command))||
-      (install&&group.hooks.length&&overlaps(group.matcher)))conflict();
+    }else if(group.hooks.some(h=>typeof h.command==='string'&&h.command.toLowerCase().includes(spec.script))||
+      (install&&group.hooks.length&&overlaps(group.matcher,spec.names)))conflict();
   }
   if(install===(found!==-1))return;
-  const hooks=root.children.get('hooks'), list=hooks?.children.get('PermissionRequest');
+  const hooks=root.children.get('hooks'), list=hooks?.children.get(spec.event);
   if(install){
     const target=list||hooks||root;
     const item=JSON.stringify(entry);
-    const add=list?item:hooks?'"PermissionRequest":['+item+']':'"hooks":{"PermissionRequest":['+item+']}';
+    const property=JSON.stringify(spec.event)+':['+item+']';
+    const add=list?item:hooks?property:'"hooks":{'+property+'}';
     const offset=[...target.children.values()].at(-1)?.end??target.end-1;
     return text.slice(0,offset)+(target.children.size?',':'')+add+text.slice(offset);
   }
@@ -175,29 +195,40 @@ function create(file,bytes){
 }
 
 export function approvalInstalled(home,installDir){
-  const command=processHook(path.join(installDir,'tools','node.exe'),path.join(installDir,'approval-hook.mjs'));
-  const entry={matcher:'^(Bash|apply_patch)$',hooks:[{type:'command',command,timeout:110}]};
+  return installed(home,installDir,approval);
+}
+export function questionInstalled(home,installDir){
+  return installed(home,installDir,question);
+}
+function installed(home,installDir,spec){
+  const entry=rule(local(installDir),spec);
   directory(local(home));
   const before=snapshot(path.join(home,'hooks.json'));
   if(!before)return false;
   // A dry removal computes the change in memory only.
-  return edit(new TextDecoder('utf8',{fatal:true}).decode(before.bytes),entry,false)!==undefined;
+  return edit(new TextDecoder('utf8',{fatal:true}).decode(before.bytes),entry,false,spec)!==undefined;
 }
 
-export function setupApproval({action,home,installDir}={}){
+export function setupApproval(options){
+  return setup(options,approval);
+}
+export function setupQuestion(options){
+  return setup(options,question);
+}
+function setup({action,home,installDir}={},spec){
   if(!['install','remove'].includes(action))fail('请明确指定 --install 或 --remove。');
   home=local(home);
   installDir=local(installDir);
-  const tools=path.join(installDir,'tools'), node=path.join(tools,'node.exe'), script=path.join(installDir,'approval-hook.mjs');
+  const tools=path.join(installDir,'tools'), node=path.join(tools,'node.exe'), script=path.join(installDir,spec.script);
   directory(tools);
   regular(node);
   regular(script);
-  const entry={matcher:'^(Bash|apply_patch)$',hooks:[{type:'command',command:processHook(node,script),timeout:110}]};
+  const entry=rule(installDir,spec);
   const base=directory(home), file=path.join(home,'hooks.json'), before=snapshot(file);
   let text;
   try{text=before?new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(before.bytes):'{}\n'}catch{invalid()}
   const bom=text.startsWith('\ufeff')?'\ufeff':'';
-  const updated=edit(text.slice(bom.length),entry,action==='install');
+  const updated=edit(text.slice(bom.length),entry,action==='install',spec);
   if(updated===undefined)return {changed:false,backup:undefined};
   const bytes=Buffer.from(bom+updated);
   if(bytes.length>limit)fail('更新后的 hooks.json 将超过 1 MiB，请手动核对。');

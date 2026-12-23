@@ -822,7 +822,7 @@ function renderNav() {
     button.classList.toggle('busy',busy(t.status));
     button.classList.toggle('pending',t.status === 'approval');
     const date = new Date(t.updatedAt);
-    const time = opening === t.id ? '正在打开…' : t.status === 'approval' ? '待确认' : t.status === 'running' ? '进行中'
+    const time = opening === t.id ? '正在打开…' : t.status === 'approval' ? (t.decision==='answer'?'待回答':'待确认') : t.status === 'running' ? '进行中'
       : t.status === 'error' ? '异常' : Number.isNaN(+date) ? '' : (date.getMonth()+1) + '/' + date.getDate();
     const label = make('span','rowLabel');
     label.append(make('strong','',name),make('span','',(desktop ? '电脑' : '手机') + (dir ? ' · ' + leaf(dir) : '')));
@@ -958,7 +958,7 @@ function showReadiness(thread,root,d,ready){
   const desktop=thread?.source==='desktop';
   const initial=!selected;
   visible('pairReadiness',initial&&!first);
-  visible('relayReadiness',desktop&&!!current);
+  visible('relayReadiness',desktop&&!!current&&!thread.question?.desktop);
   const id=initial?'pairReadiness':'relayReadiness';
   if(!initial&&(!desktop||!current))return;
   const queue=queueSupport();
@@ -1044,7 +1044,9 @@ function controls() {
   const hasUploads = !!d.files && uploading(d);
   const failedUploads = d.files?.some(f => f.error);
   const frozen = !!(d.posting || d.pending);
+  const deskAsk=ready&&pendingQuestions()?.desktop===true;
   const status = !online ? (retries ? '断线重连中…':'正在连接…') : !ready ? '电脑未就绪' :
+    deskAsk ? '等你回答' :
     thread?.approval?.desktop ? '等你审批' :
     desktop&&thread?.turnReport?.phase==='approval'?'电脑待审批':
     desktop&&thread?.turnReport?.phase==='question'?'电脑待回答':
@@ -1104,8 +1106,9 @@ function controls() {
   const relayLabel=delivery==='queued'?'已交桌面':delivery==='unknown'?'待核对':
     blockedDraft==='policy'?'工作区限制':blockedDraft?'原对话占用':answering?'已开始回答':delivery==='received'?'桌面已收到':'';
   write('controlBadge',viewer ? '只读' : useDesktop ? '原会话直发' : grantNeeded ? '未开直发' :
-    thread?.approval?.desktop ? '等你审批' : relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
+    deskAsk ? '待回答' : thread?.approval?.desktop ? '等你审批' : relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
   write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' :
+    deskAsk?'提交后继续本轮任务。':
     thread?.approval?.desktop?'核对电脑操作后逐项决定，超时交回电脑。':
     delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
     delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
@@ -1118,7 +1121,7 @@ function controls() {
     delivery==='received'?'已收到上次消息，请在原会话查看最新进度。' :
     occupied ? control.note : waitingDraft ? '已读到最新进度。草稿还未发送，请先核对。' :
     control?.note || (locked ? '可以写草稿，请等待本轮结束。' : '正在核对任务状态。'));
-  visible('reload',locked);
+  visible('reload',locked&&!deskAsk);
   visible('progress',!!current);
   const step = !online ? '正在重连，显示上次进度' :
     delivery==='queued' ? '等待电脑接收' : delivery==='unknown' ? '原会话回执待核对' :
@@ -1143,7 +1146,7 @@ function controls() {
   visible('stop',isRunning && !locked && control?.canStop === true);
   const listening = !!voice?.state().listening;
   $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || waitingRelay || hasUploads || failedUploads || !root ||
-    !$('prompt').value.trim() || !!thread?.approval;
+    !$('prompt').value.trim() || !!thread?.approval || !!thread?.question;
   $('retryOrdinary').disabled=!(useDesktop||hasFiles) || $('send').disabled;
   $('send').setAttribute('aria-label',useDesktop?'确认发送到电脑原会话':'发送');
   if (useDesktop && reason) $('send').disabled=true;
@@ -1160,7 +1163,7 @@ function controls() {
   visible('dictate',!listening || heldMic);
   for (const btn of document.querySelectorAll('[data-prompt]')) btn.disabled = viewer || listening || first || frozen || noProjects;
   $('resume').disabled = noProjects;
-  $('prompt').placeholder = locked ? '只写草稿，完成后手动发送…' : thread?.question ? '点上方提问卡片作答…' : thread?.approval ? '请先确认上面的操作…' :
+  $('prompt').placeholder = deskAsk ? '先写草稿，点上方作答…' : locked ? '只写草稿，完成后手动发送…' : thread?.question ? '点上方提问卡片作答…' : thread?.approval ? '请先确认上面的操作…' :
     isRunning ? '给当前任务补充指令…' : '给电脑发消息…';
   $('add').disabled = !available || !root || frozen || hasUploads || d.files?.length >= 8;
   syncMarks();
@@ -1265,7 +1268,7 @@ function renderTurnWatch() {
   const desktop=current?.control?.mode==='desktop' || current?.control?.mode==='other';
   const hint=!watching?'页面内提醒，不会自动发送。':
     done ? watchLabels[w.phase] + (d?.text?.trim() ? '，请核对草稿后手动发送。' : '，可查看最新进度。') :
-    ['approval','question'].includes(w.phase) ? watchLabels[w.phase]+(desktop?'，请在原设备处理。':'，处理后继续提醒。') :
+    ['approval','question'].includes(w.phase) ? watchLabels[w.phase]+(desktop&&!pendingQuestions()&&!allowedResponses().deny?'，请在原设备处理。':'，处理后继续提醒。') :
     watchLabels[w.phase] + '，回到本页会补查。';
   write('watchHint',watching || offer ? hint : '');
 }
@@ -1468,7 +1471,7 @@ $('notifyTasks').onclick = async () => {
 };
 function observeCompletion(before,after) {
   if (!notificationMode || !before?.ready || !after.ready || before.draftScope !== after.draftScope) return;
-  const finished = after.threads.some(t => ['idle','error'].includes(t.status) &&
+  const finished = after.threads.some(t => !t.desktopBusy && ['idle','error'].includes(t.status) &&
     before.threads?.some(old => t.id === old.id && t.rootId === old.rootId && busy(old.status)));
   if (!finished) return;
   const message = '电脑上的任务已结束，请打开随行Codex查看。';
@@ -1940,7 +1943,7 @@ function renderBoard() {
     const group = t.status === 'approval' ? 'approval' : t.status === 'error' ? 'failed' :
       t.status === 'running' || activeIds.has(t.id) || t.desktopBusy ? 'running' : '';
     if (!group) continue;
-    const label = group === 'approval' ? '待确认' : group === 'failed' ? '执行失败' : t.desktopBusy ? '电脑忙碌' : '执行中';
+    const label = group === 'approval' ? (t.decision==='answer'?'待回答':'待确认') : group === 'failed' ? '执行失败' : t.desktopBusy ? '电脑忙碌' : '执行中';
     const alias = aliases.get(t.id);
     tasks.push({id:t.id,rootId:t.rootId,status:t.status,group,label,
       title:(alias?.rootId === t.rootId && alias.name) || t.title || '未命名对话',detail:t.conflict || t.progress});
@@ -2155,7 +2158,7 @@ function renderEvidence(t,clock) {
   const empty=verifiedProgress(t)==='暂无进度事件';
   const pieces=[];
   if (model) pieces.push(label+' · '+(model.name || model.id));
-  if ((!model || empty || !online) && clock) pieces.push('上次同步 '+clock);
+  if (((!model && !t?.question?.desktop) || empty || !online) && clock) pieces.push('上次同步 '+clock);
   visible('turnEvidence',!!t && !!pieces.length);
   write('turnEvidence',t ? pieces.join('　') : '');
 }
@@ -2820,18 +2823,30 @@ function changeButtons(list,approval = null) {
 }
 // A question batch is separate from task approvals and never enters saved drafts.
 let answerView = null, questionTimer;
+// Retain only the receipt state in memory. An ambiguous POST must never be
+// retried automatically or converted into an ordinary chat message.
+const deskAnswerReceipts=new Map();
 function pendingQuestions() {
   const batch=current?.question;
-  return mode==='chat' && !snapshot.readOnly && current?.id===selected && current?.control?.mode==='local' &&
-    current.control.canAnswer===true && !current.approval &&
-    batch?.items?.length && batch.expires>Date.now()+serverDelta ? batch : null;
+  if(mode!=='chat'||snapshot.readOnly||current?.id!==selected||current?.control?.canAnswer!==true||
+    current.approval||!batch?.id||!batch.items?.length||!(batch.expires>Date.now()+serverDelta))return null;
+  if(batch.desktop===true){
+    if(current.source!=='desktop'||current.control.mode!=='desktop'||snapshot.desktopApproval!==true||
+       !scope||scope!==snapshot.draftScope)return null;
+  }else if(current.control.mode!=='local')return null;
+  return batch;
+}
+function sameQuestions(view,batch){
+  return !!batch && selected===view.thread && view.scope===scope && view.id===batch.id &&
+    view.desktop===(batch.desktop===true) && (!view.desktop ||
+      (view.expires===batch.expires && view.items===JSON.stringify(batch.items) && !deskAnswerReceipts.has(batch.id)));
 }
 function discardAnswers() {
   for (const area of answerView?.inputs || []) area.value='';
   if (answerView) answerView.values.length=0;
   answerView=null;
   $('askFields').replaceChildren();
-  write('askHint','');
+  write('askHint',''); write('askTarget','');
   $('answerQuestions').onclick=$('skipQuestions').onclick=null;
   if ($('questionSheet').open) $('questionSheet').close();
 }
@@ -2839,42 +2854,78 @@ function clearQuestions() {
   clearTimeout(questionTimer);
   discardAnswers();
   visible('openQuestions',false);
-  write('askHeading',''); write('askRemaining','');
+  visible('jumpQuestion',false);
+  write('askHeading',''); write('askRemaining',''); write('askPreview','');
 }
 $('questionSheet').addEventListener('close',()=>{if (!$('questionSheet').open) discardAnswers();});
 function syncQuestions() {
   clearTimeout(questionTimer);
   const batch=pendingQuestions();
   if (!batch || !online || snapshot.ready===false) {
-    if (answerView || !$('openQuestions').hidden) clearQuestions();
+    if (answerView || !$('openQuestions').hidden){
+      const expired=answerView?.desktop && answerView.expires<=Date.now()+serverDelta;
+      clearQuestions();
+      if(expired)toast('本次问题已过期，请核对原会话。');
+    }
     return;
   }
-  if (answerView && answerView.id!==batch.id) discardAnswers();
+  if (answerView && !sameQuestions(answerView,batch)) discardAnswers();
+  const follow=$('openQuestions').hidden && batch.desktop && !readingPaused && nearBottom();
+  const desktop=batch.desktop===true, receipt=desktop&&deskAnswerReceipts.get(batch.id);
   const total=batch.items.length, sec=Math.max(0,Math.ceil((batch.expires-Date.now()-serverDelta)/1000));
   const countdown=Math.floor(sec/60)+' 分 '+sec%60+' 秒后过期';
-  write('askHeading','Codex 正在等待回答 · ' + total + ' 题');
-  write('askRemaining','点此作答 · ' + countdown);
+  write('askHeading',receipt || (desktop?'手机答题':'Codex 正在等待回答')+' · '+total+' 题');
+  visible('askPreview',desktop&&!receipt);
+  write('askPreview',desktop&&!receipt?batch.items[0].text:'');
+  write('askRemaining',receipt?'请核对原会话进度，勿重复提交。':'点此作答 · '+countdown);
   visible('openQuestions',true);
-  const posting=!!drafts.get(selected)?.posting;
-  $('openQuestions').disabled=posting;
+  const posting=!!drafts.get(selected)?.posting || !!receipt;
+  $('openQuestions').disabled=$('jumpQuestion').disabled=posting;
+  visible('jumpQuestion',desktop&&!receipt);
+  if (receipt)write('desktopHint',receipt+'，请核对原会话。');
+  if(follow)requestAnimationFrame(()=>{if(current?.question===batch && !readingPaused)end()});
   if (answerView) {
-    const answered=answerView.values.filter(v=>Number.isInteger(v)||!!v?.trim()).length;
-    write('askHint','已回答 ' + answered + '/' + total + ' · ' + countdown);
-    $('answerQuestions').disabled=posting || answered!==total;
+    const answered=answerView.values.filter(v=>Number.isInteger(v)||(Array.isArray(v)?v.length:!!v?.trim())).length;
+    let tooLong=false;
+    if(desktop&&answered===total){
+      const answers=batch.items.map((q,i)=>{
+        const v=answerView.values[i],label=n=>q.options[n]?.label;
+        return {question:q.text,answer:Array.isArray(v)?v.map(label):Number.isInteger(v)?label(v):v.trim()};
+      });
+      tooLong=new Blob([JSON.stringify({answers})]).size>10000;
+    }
+    write('askHint',tooLong?'整份答卷过长，请缩短文字后再提交。':'已回答 ' + answered + '/' + total + ' · ' + countdown);
+    $('answerQuestions').disabled=posting || answered!==total || tooLong;
     $('skipQuestions').disabled=posting;
   }
-  questionTimer=setTimeout(syncQuestions,1000);
+  questionTimer=setTimeout(()=>{
+    if (desktop && batch.expires<=Date.now()+serverDelta)controls();
+    else syncQuestions();
+  },1000);
 }
-$('openQuestions').onclick=()=>{
+$('jumpQuestion').onclick=$('openQuestions').onclick=()=>{
   const batch=pendingQuestions();
   if (!batch || !online || snapshot.ready===false || $('openQuestions').disabled || answerView) return;
-  const view=answerView={id:batch.id,thread:selected,values:[],inputs:[]};
-  const valid=()=>view===answerView && selected===view.thread && $('questionSheet').open &&
-    pendingQuestions()?.id===view.id && online && snapshot.ready!==false && !drafts.get(selected)?.posting;
+  const desktop=batch.desktop===true;
+  if (desktop&&deskAnswerReceipts.has(batch.id))return;
+  const view=answerView={id:batch.id,thread:selected,scope,desktop,values:[],inputs:[],
+    items:desktop?JSON.stringify(batch.items):'',expires:batch.expires};
+  const valid=()=>view===answerView && $('questionSheet').open && sameQuestions(view,pendingQuestions()) &&
+    online && snapshot.ready!==false && !drafts.get(selected)?.posting;
+  $('questionSheet').dataset.desktop=String(desktop);
+  visible('skipQuestions',!desktop);
+  visible('askTarget',desktop);
+  write('askTarget',desktop?'电脑原会话 · '+titleOf(current):'');
+  write('askTitle',desktop?'回答电脑上的问题':'回答 Codex');
+  write('askSafety',(desktop?'答案可能写入 Codex 记录。':'回答将发给当前任务。')+'请勿填写密码、验证码或密钥。操作审批仍需单独确认。');
+  write('answerQuestions',desktop?'提交到电脑原会话':'提交回答');
   for (const [index,q] of batch.items.entries()) {
-    const group=make('fieldset'), buttons=[];
+    const multiple=desktop&&q.multiple===true;
+    const group=make('fieldset',multiple?'multiple':''), buttons=[];
     const prefix=(index+1) + '. ' + (q.header ? q.header+' · ' : '');
-    group.append(make('legend','',prefix+q.text));
+    const legend=make('legend','',prefix+q.text);
+    if(desktop)legend.prepend(make('span','askType',multiple?'多选 · 至少选一项':q.options.length?'单选':'填写文字'));
+    group.append(legend);
     const area=make('textarea');
     function choice(value,label,description) {
       const button=make('button','',label);
@@ -2883,6 +2934,12 @@ $('openQuestions').onclick=()=>{
       button.setAttribute('aria-pressed','false');
       button.onclick=()=>{
         if (!valid()) return;
+        if(multiple){
+          button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+          view.values[index]=buttons.flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[]);
+          syncQuestions();
+          return;
+        }
         for(const b of buttons)b.setAttribute('aria-pressed',String(b===button));
         area.hidden=value!==null;
         view.values[index]=area.hidden?value:area.value;
@@ -2893,7 +2950,7 @@ $('openQuestions').onclick=()=>{
       group.append(button);
     }
     q.options.forEach((o,k)=>choice(k,o.label,o.description));
-    if(q.free) {
+    if(q.free&&!multiple) {
       if(q.options.length) choice(null,'自行填写');
       area.hidden=!!q.options.length;
       area.autocomplete='off';area.spellcheck=false;area.maxLength=1600;area.rows=3;
@@ -2909,15 +2966,21 @@ $('openQuestions').onclick=()=>{
     $('askFields').append(group);
   }
   function submit(cancel) {
-    if(!valid() || $(cancel?'skipQuestions':'answerQuestions').disabled)return;
+    if(!valid() || (cancel&&desktop) || $(cancel?'skipQuestions':'answerQuestions').disabled)return;
     if(cancel && !confirm('跳过本次所有问题？不会向 Codex 提交已填写的回答。'))return;
+    if(desktop && (document.hidden || !confirm('把这 '+batch.items.length+' 题的回答提交到电脑原会话？提交后本轮任务可以继续，无法撤回。')))return;
     if(!valid())return;
     const body={id:view.thread,questionId:view.id,...(cancel?{cancel:true}:{answers:view.values.slice()})};
     discardAnswers();
+    if(desktop){
+      deskAnswerReceipts.set(view.id,'正在提交回答');
+      while(deskAnswerReceipts.size>64)deskAnswerReceipts.delete(deskAnswerReceipts.keys().next().value);
+      return postTask('desktop-answer',{...body,draftScope:view.scope});
+    }
     return postTask('answer',body);
   }
   $('answerQuestions').onclick=()=>submit(false);
-  $('skipQuestions').onclick=()=>submit(true);
+  $('skipQuestions').onclick=desktop?null:()=>submit(true);
   show('questionSheet');syncQuestions();
 };
 function updateExpiry() {
@@ -2985,12 +3048,13 @@ function renderDesktopUpdate(t){
   const actionTitle=a=>liveTypes[a.type] || (a.type==='subAgentActivity'?'协作进度':'已记录操作');
   const actionState=a=>liveLabels[a.status]||'已记录';
   const summary=actions[0]?actionTitle(actions[0])+' · '+actionState(actions[0]):'等待电脑保存下一步。';
-  write('desktopHeadline',t.approval?.desktop?'原会话 · 等你审批':wait?'原会话 · 等待确认':'电脑原会话进度');
+  const canReply=pendingQuestions()?.desktop===true;
+  write('desktopHeadline',t.approval?.desktop?'原会话 · 等你审批':wait&&!canReply?'原会话 · 等待确认':'电脑原会话进度');
   write('deskLatest',notes.at(-1)||summary);
-  const kind=wait||state?.hint;
+  const kind=canReply?'':wait||state?.hint;
   visible('deskAwait',!!kind&&!t.approval?.desktop);
   write('deskWaitTitle',!kind?'':kind==='question'?(wait?'电脑正在等你回答':'电脑发来问题，请核对'):(wait?'电脑正在等待审批':'检测到权限请求，请核对'));
-  write('deskWaitNote',kind?(wait?'请在电脑原会话处理。':'已保存的请求可能已经处理，请在电脑原会话核对。'):'');
+  write('deskWaitNote',kind==='question'?'此提示仅供查看。如问题仍在等待，请在电脑原会话作答。':kind?(wait?'请在电脑原会话处理。':'已保存的请求可能已经处理，请在电脑原会话核对。'):'');
   $('deskQuestions').replaceChildren(...(kind==='question'&&state?.hint==='question'?state.questions||[]:[]).map(q=>
     make('p','',q.title+(q.options?.length?'\n'+q.options.join(' / '):''))));
   visible('deskHistory',!!actions.length||notes.length>1);
@@ -3441,6 +3505,11 @@ async function postTask(path,body,offerRelay=false) {
   try {
     const s = await api(path,body);
     if (stamp !== screen || drafts.get(from) !== d) return;
+    if (path === 'desktop-answer') {
+      if (s.ok!==true) throw Error('缺少答题回执。');
+      deskAnswerReceipts.set(body.questionId,'已提交回答');
+      if(selected===from && view===conversationView)toast('已向电脑原会话提交回答。');
+    }
     if (path === 'answer') toast(body.cancel ? '已跳过本次提问。' : '已向 Codex 提交回答。');
     if (path === 'desktop-approve') toast(body.allow?'已向电脑提交本次允许。':'已向电脑提交本次拒绝。');
     if (path === 'approve') toast(body.allow ? '已允许本次操作。' : '已拒绝本次操作。');
@@ -3474,6 +3543,14 @@ async function postTask(path,body,offerRelay=false) {
     }
   } catch(err) {
     if (stamp !== screen) return;
+    if(path==='desktop-answer'){
+      if(err.status===401)return notifyError(err);
+      const rejected=err.status>=400 && err.status<500 && err.status!==408;
+      if(rejected && ![403,404,409,410].includes(err.status))deskAnswerReceipts.delete(body.questionId);
+      else deskAnswerReceipts.set(body.questionId,rejected?'问题或授权已变化':'尚未确认回答是否送达');
+      if(selected===from && view===conversationView)toast(rejected ? err.message : '未能确认回答是否送达，请先核对电脑原会话，勿重复提交。');
+      return;
+    }
     if (path === 'queue' && d.pending) {
       if (err.status >= 400 && err.status < 500 && err.status !== 408) delete d.pending;
       else d.pending.status = 'unknown';

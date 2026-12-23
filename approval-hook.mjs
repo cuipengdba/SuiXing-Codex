@@ -26,6 +26,9 @@ function lines(socket){
 }
 
 export async function listenApproval(store,broker){
+  return listenLocal(store,broker,link,98000);
+}
+export async function listenLocal(store,broker,link,wait){
   const file=path.join(store,link), client=token(), server=token();
   const sockets=new Set();
   const listener=net.createServer(socket=>{
@@ -37,7 +40,7 @@ export async function listenApproval(store,broker){
       if((await next(stream)).client!==client)return;
       line(socket,{server});
       const request=await next(stream);
-      socket.setTimeout(98000);
+      socket.setTimeout(wait);
       const deliver=async allow=>{
         if(socket.destroyed)return false;
         const receipt=token();
@@ -67,34 +70,48 @@ export async function listenApproval(store,broker){
   }};
 }
 
-async function run(){
+export async function exchange(link,request,wait,respond,signal){
   const store=path.join(process.env.LOCALAPPDATA,'SuixingCodexCommunity-v01');
   const f=path.join(store,link),stat=fs.lstatSync(f);
   if(!stat.isFile()||stat.nlink!==1||stat.size>500||path.relative(f,fs.realpathSync.native(f)))return;
   const {port,client,server}=JSON.parse(fs.readFileSync(f,'utf8'));
   if(!Number.isInteger(port)||port<1||port>65535||![client,server].every(s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)))return;
+  if(signal?.aborted)return;
+  const socket=net.createConnection({port,host:'127.0.0.1'}),stream=lines(socket);
+  const stop=()=>socket.destroy();
+  signal?.addEventListener('abort',stop,{once:true});
+  socket.setTimeout(3000,()=>socket.destroy());
+  try{
+    line(socket,{client});
+    if((await next(stream)).server!==server)return;
+    socket.setTimeout(wait);
+    line(socket,request);
+    const {allow,receipt}=await next(stream);
+    if(signal?.aborted||typeof receipt!=='string'||!/^[a-f0-9]{64}$/.test(receipt)||
+       !await respond(allow))return;
+    socket.end(JSON.stringify({receipt})+'\n');
+    return true;
+  }catch{socket.destroy()}
+  finally{signal?.removeEventListener('abort',stop);if(!socket.writableEnded)socket.destroy()}
+}
+export async function readHook(){
   const data=[];let length=0;
   for await(const chunk of process.stdin){
     length+=chunk.length;if(length>95000)return;
     data.push(chunk);
   }
-  const request=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(data)));
+  return JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(Buffer.concat(data)));
+}
+async function run(){
+  const request=await readHook();
   if(request?.hook_event_name!=='PermissionRequest')return;
-  const socket=net.createConnection({port,host:'127.0.0.1'}),stream=lines(socket);
-  socket.setTimeout(3000,()=>socket.destroy());
-  try{
-    line(socket,{client});
-    if((await next(stream)).server!==server)return;
-    socket.setTimeout(99000);
-    line(socket,request);
-    const {allow,receipt}=await next(stream);
-    if(typeof allow!=='boolean'||typeof receipt!=='string'||!/^[a-f0-9]{64}$/.test(receipt))return;
+  await exchange(link,request,99000,async allow=>{
+    if(typeof allow!=='boolean')return false;
     const decision=allow?{behavior:'allow'}:{behavior:'deny',message:'用户已在随行Codex拒绝本次操作。'};
     const reply={hookSpecificOutput:{hookEventName:'PermissionRequest',decision}};
     await new Promise((ok,bad)=>process.stdout.write(JSON.stringify(reply)+'\n',err=>err?bad(err):ok()));
-    socket.end(JSON.stringify({receipt})+'\n');
-  }catch{socket.destroy()}
-  finally{if(!socket.writableEnded)socket.destroy()}
+    return true;
+  });
 }
 if(process.argv[2]==='--permission-request'&&process.argv[1]&&
     path.relative(fileURLToPath(import.meta.url),process.argv[1])===''){

@@ -158,6 +158,20 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 .file small{margin-left:auto;color:var(--muted);white-space:nowrap}
 #openQuestions{display:flex;width:100%;padding:14px 16px;margin:12px 0;background:var(--mint);border-radius:14px;color:var(--accent);align-items:center;justify-content:space-between;gap:6px;text-align:left;line-height:1.5}
 #openQuestions small{display:block;font-size:13px;margin-top:3px}
+#openQuestions>span{min-width:0}
+#askPreview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;color:var(--ink);margin:6px 0}
+#jumpQuestion{flex:none;background:var(--mint);color:var(--accent);font-size:14px;font-weight:650;border-radius:12px;min-height:44px;padding:6px 14px}
+#askTarget{border-radius:12px;padding:10px 12px;background:var(--mint);color:var(--accent);font-size:14px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+#askTarget:not([hidden])+#askSafety{margin-top:8px}
+#questionSheet[data-desktop=true] #askHint{font-variant-numeric:tabular-nums}
+#questionSheet[data-desktop=true] .actions{margin-top:8px}
+#questionSheet[data-desktop=true] #askFields legend{font-size:16px}
+#questionSheet[data-desktop=true] #askFields button{position:relative;padding-left:42px}
+#questionSheet[data-desktop=true] #askFields button::before{position:absolute;top:14px;left:12px;border:1.5px solid var(--muted);border-radius:50%;width:17px;height:17px;display:grid;place-items:center;content:"";font-size:13px;font-weight:800;line-height:1}
+#questionSheet[data-desktop=true] #askFields .multiple button::before{border-radius:5px}
+#questionSheet[data-desktop=true] #askFields button[aria-pressed=true]::before{content:"✓";background:var(--accent);border-color:var(--accent);color:var(--on-accent,white)}
+#askFields .askType{display:block;color:var(--accent);font-size:13px;font-weight:600;margin-bottom:3px}
+#askFields textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 #askFields fieldset{margin:16px 0 0;padding:0;border:0;min-width:0}
 #askFields legend{font-weight:600;max-width:100%;padding:0;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
 #askFields button,#askFields textarea{display:block;width:100%;margin:8px 0 0;padding:11px 12px;min-height:46px;border:1px solid var(--line);border-radius:12px;line-height:1.5;text-align:left;background:var(--soft);color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
