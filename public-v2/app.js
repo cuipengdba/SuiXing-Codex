@@ -973,24 +973,31 @@ function showReadiness(thread,root,d,ready){
   const stage=mode==='desktop'?'电脑正在回答，等本轮结束':mode==='local'?'本轮使用已有模型':
     mode!=='ready'?'等待本轮结束':thread.control?.writerBusy?'电脑仍占用原会话':'写入权发送时核对';
   const route=!snapshot.desktopRelay||queue==='unsupported'?why+' · 普通发送用手机所选模型':
-    d.files?.length?'附件仅普通发送，使用手机所选模型':
+    imageDraft(d)?'图片直发前须核对，沿用桌面设置':
+    d.files?.length?'附件用普通发送，使用手机所选模型':
     (queue==='supported'?'可直发':why)+' · 普通用手机所选模型，直发沿用桌面设置';
   write(id,stage+' · '+(mode==='ready'?route:why));
+}
+function imageDraft(d) {
+  return !!d.files?.length && d.files.every(f=>f.path && !f.error && !f.uploading && /\.(png|jpe?g|webp)$/i.test(f.path));
+}
+function sameFiles(paths,d) {
+  return paths.length===d.files.length && paths.every((path,i)=>path===d.files[i].path);
 }
 function relayAvailable(d) {
   return mode==='chat' && !first && !!selected && current?.id===selected && current.source==='desktop' &&
     current.control?.mode==='ready' && current.control.canSend===true &&
-    (current.control.writerBusy===true || !d?.files?.length) &&
     !current.approval && !current.question && !isReadOnly(current) && !running() && !relayWaiting(current,d) &&
     snapshot.desktopRelay===true && queueSupport()!=='unsupported' && !!scope && snapshot.draftScope===scope && !!current.revision &&
     !!d?.rootId && current.rootId===d.rootId && (current.dir||'')===d.dir && byThread(selected)?.rootId===d.rootId &&
     !!rootById(d.rootId) && rootById(d.rootId).desktop!==false;
 }
-function relayBlock(d) {
+function relayBlock(d,textOnly=false) {
   if (!online || !snapshot.ready) return '请等待电脑重新连接。';
   if (!globalThis.crypto?.randomUUID) return '请使用支持生成请求编号的浏览器。';
   if (d.posting || d.pending || d.checking || d.forking || d.forkRequest) return '请先核对上一次提交的结果。';
-  if (d.files.length) return '直发只支持文字，请先移除附件。';
+  if (d.files.some(f=>!f.path||f.uploading||f.error)) return '请先完成附件上传。';
+  if (d.files.length && !textOnly && !imageDraft(d)) return '这些附件需要普通发送。仅直发文字会把附件留在草稿中。';
   if (voice?.state().listening || slashQuery()!==null) return '请先完成当前输入。';
   if (snapshot.queue?.some(row=>row.threadId===selected && ['running','waiting','paused'].includes(row.status)))
     return '请先在队列中处理这条对话的任务。';
@@ -1006,7 +1013,7 @@ function resumeGuidance(d,direct,reason) {
   if (snapshot.desktopRelay===false)
     return (d.text?'请先复制草稿。':'')+'在电脑「已授权设备 → 项目权限」选择「可直发电脑原会话」，保存后刷新手机。';
   if (queueSupport()==='unsupported') return '此版本不能直发，请更新电脑 Codex，或在电脑释放后重试普通发送。';
-  if (snapshot.desktopRelay && d.files?.length) return '直发只支持文字，请先移除附件。';
+  if (snapshot.desktopRelay && d.files?.length) return '直发暂不可用，附件已保留。';
   return '请刷新进度，核对电脑端的原会话和工作区设置。';
 }
 function controls() {
@@ -1067,15 +1074,22 @@ function controls() {
   const occupied=!!control?.writerBusy&&!viewer&&!locked&&!waitingRelay;
   showReadiness(thread,root,d,ready);
   const direct=relayAvailable(d), reason=direct?relayBlock(d):'';
-  const useDesktop=occupied && direct && !d.files.length;
+  const hasFiles=direct && !!d.files?.length && !hasUploads && !failedUploads;
+  const unsupported=hasFiles && !imageDraft(d);
+  const useDesktop=occupied && direct && !unsupported;
   const grantNeeded=occupied && snapshot.desktopRelay===false;
   const blockedDraft=desktop && !locked && !isRunning && !waitingRelay && !frozen &&
     control?.mode==='ready' && d.text?.trim() && d.resumeIssue;
   visible('handoff',desktop || locked || isRunning || waitingDraft || occupied);
-  visible('desktopRelaySend',direct);
+  visible('desktopRelaySend',direct && !unsupported);
+  write('desktopRelaySend',hasFiles?'核对图片并直发':'发送到电脑原会话');
   $('desktopRelaySend').disabled=!direct||!!reason;
-  visible('retryOrdinary',useDesktop);
-  visible('continueBranch',occupied && !useDesktop);
+  visible('keepAttachmentDraft',unsupported);
+  visible('relayTextOnly',hasFiles);
+  $('relayTextOnly').disabled=!hasFiles||!!relayBlock(d,true);
+  visible('retryOrdinary',useDesktop||hasFiles);
+  write('retryOrdinary',hasFiles?'普通发送附件':'重试普通发送');
+  visible('continueBranch',occupied && !useDesktop && !hasFiles);
   $('continueBranch').disabled=!occupied||useDesktop||!!forkBlock(d);
   write('continueBranch',d.forkRequest?'核对分支回执':'带历史建分支并复制当前草稿');
   $('handoff').classList.toggle('locked',locked);
@@ -1087,6 +1101,8 @@ function controls() {
     delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
     delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
     answering&&control.mode==='desktop'?'已在原会话读到回复，等待本轮结束。' :
+    hasFiles ? (unsupported ? '原会话无法直收这类附件。无需移除附件，可保留草稿、普通发送或仅直发文字。' :
+      '可核对后直发 '+d.files.length+' 张图片，合计上限 8 MB。仅直发文字会保留图片。') :
     blockedDraft || (occupied && desktop && snapshot.desktopRelay!==undefined) ? resumeGuidance(d,direct,reason) :
     direct ? reason || (delivery==='received'?'可继续发到电脑原会话，沿用桌面设置。':
       '电脑上还开着这条对话？可直接发到原会话。') :
@@ -1118,7 +1134,7 @@ function controls() {
   const listening = !!voice?.state().listening;
   $('send').disabled = listening || !available || control?.canSend === false || limit || frozen || waitingRelay || hasUploads || failedUploads || !root ||
     !$('prompt').value.trim() || !!thread?.approval;
-  $('retryOrdinary').disabled=!useDesktop || $('send').disabled;
+  $('retryOrdinary').disabled=!(useDesktop||hasFiles) || $('send').disabled;
   $('send').setAttribute('aria-label',useDesktop?'确认发送到电脑原会话':'发送');
   if (useDesktop && reason) $('send').disabled=true;
   $('stop').disabled = d.posting || !ready || !current || locked || control?.canStop !== true;
@@ -2962,24 +2978,61 @@ function acceptDesktopReceipt(d,pending,result) {
   delete d.pending;
   delete d.resumeIssue;
   d.relayQueued=result.delivery==='queued';
-  if (d.text.trim()===text && !d.files.length) {
+  const attached=pending.body.attachments?.map(a=>a.path) || [];
+  if (d.text.trim()===text && (pending.keepFiles || sameFiles(attached,d))) {
     d.text=''; d.waiting=false;
+    if (attached.length && !pending.keepFiles) {
+      d.files=[];
+      if (selected===id) renderAttachments();
+    }
     if (selected===id && $('prompt').value.trim()===text) setDraft('');
   }
   saveDrafts();
   if (selected===id) toast(d.relayQueued?'已排入电脑原会话，等待接收。':'电脑已收到，请查看原会话进度。');
 }
 $('desktopRelaySend').onclick=()=>sendToDesktop(false);
-async function sendToDesktop(occupied) {
+$('keepAttachmentDraft').onclick=()=>{
+  if ($('keepAttachmentDraft').hidden) return;
+  saveDrafts();$('prompt').blur();
+  toast('文字和附件已保留，未发送。');
+};
+$('relayTextOnly').onclick=()=>{
+  if (!$('relayTextOnly').disabled && !$('relayTextOnly').hidden) return sendToDesktop(false,true);
+};
+async function sendToDesktop(occupied,textOnly=false) {
   const from=selected, d=drafts.get(from), stamp=screen;
-  if (document.hidden || !relayAvailable(d) || relayBlock(d)) return;
+  if (document.hidden || !relayAvailable(d) || relayBlock(d,textOnly)) return;
   const revision=current.revision, text=d.text.trim(), draftScope=scope;
   const valid=()=>mode==='chat' && stamp===screen && drafts.get(from)===d && scope===draftScope && !snapshot.readOnly;
+  const paths=d.files.map(f=>f.path),view=conversationView;
+  const unchanged=()=>!document.hidden && valid() && view===conversationView && selected===from &&
+    relayAvailable(d) && !relayBlock(d,textOnly) && current.revision===revision && d.text.trim()===text && sameFiles(paths,d);
+  let attachments,detail='只发送文字，';
+  if (textOnly) detail='仅发送文字，'+paths.length+' 个附件将留在草稿中。';
+  else if (paths.length) {
+    d.posting=true; controls();
+    let result;
+    try {
+      result=await api('desktop-images',{id:from,revision,draftScope,paths});
+    } catch(err) {
+      if (valid() && (selected===from || err.status===401)) notifyError(err);
+      return;
+    } finally { d.posting=false;if (valid() && selected===from) controls(); }
+    if (!unchanged()) return;
+    attachments=result?.attachments;
+    if (!Array.isArray(attachments) || attachments.length!==paths.length ||
+        attachments.some((a,i)=>a?.path!==paths[i] || !/^[\da-f]{64}$/.test(a.version)))
+      return toast('无法核对图片，附件仍在草稿中。');
+    detail='随文字直发以下 '+paths.length+' 张图片（'+bytes(result.total)+'）\n'+
+      paths.map(path=>leaf(path)).join('\n')+'\n\n';
+  }
   const intro=occupied?'电脑端仍打开这条对话。草稿尚未发送。\n\n':'';
-  if (!confirm(intro+'发送到电脑原会话？\n\n电脑端需保持原会话打开。若未加载，可能要等到电脑重新打开这条会话才能接收。\n\n沿用桌面端的模型、权限和审批设置，权限可能比手机端更大。只发送文字，可能需要等待审批。入队后无法从手机撤回。')) return;
-  if (document.hidden || !valid() || selected!==from || !relayAvailable(d) || relayBlock(d) || current.revision!==revision || d.text.trim()!==text) return;
+  if (!confirm(intro+'发送到电脑原会话？\n\n电脑端需保持原会话打开。若未加载，可能要等到电脑重新打开这条会话才能接收。\n\n沿用桌面端的模型、权限和审批设置，权限可能比手机端更大。'+detail+'可能需要等待审批。入队后无法从手机撤回。')) return;
+  if (!unchanged()) return;
   const body={id:from,revision,text,requestId:crypto.randomUUID(),draftScope};
+  if (attachments) body.attachments=attachments;
   const pending=d.pending={relay:true,body,status:'pending',time:Date.now()};
+  if (textOnly) pending.keepFiles=true;
   d.posting=true;
   if (phone) $('prompt').blur();
   saveDrafts(); controls();
@@ -3256,7 +3309,8 @@ async function postTask(path,body,offerRelay=false) {
       // Only a rejected pre-start request can offer an alternate send. A
       // timeline error, an active turn or a missing receipt is not proof.
       if (resuming && err.status===423 && drafts.get(from)===d && d.pending.body===body && body.text===d.text.trim()) {
-        if (err.busyRevision && offerRelay && snapshot.desktopRelay===true && !body.attachments?.length) {
+        if (err.busyRevision && offerRelay && snapshot.desktopRelay===true && sameFiles(body.attachments||[],d) &&
+            (!d.files.length || imageDraft(d))) {
           busyRevision=err.busyRevision;
           d.resumeIssue='occupied';
         } else if (/安全策略|工作区保护启动失败/.test(err.message)) d.resumeIssue='policy';
@@ -3282,7 +3336,7 @@ async function postTask(path,body,offerRelay=false) {
         try { refreshed=await refresh(); }
         finally { d.posting=false; controls(); }
         if (refreshed && stamp===screen && view===conversationView && grant===scope &&
-            selected===from && drafts.get(from)===d && d.text.trim()===body.text &&
+            selected===from && drafts.get(from)===d && d.text.trim()===body.text && sameFiles(body.attachments||[],d) &&
             current?.control?.writerBusy===true && current.revision===busyRevision &&
             !document.hidden && !document.querySelectorAll('dialog[open]').length)
           await sendToDesktop(true);
@@ -3394,7 +3448,7 @@ function submitDraft(path,ordinaryOnly=false) {
   if (d.forkRequest) return toast('请先在工作台核对分支结果。');
   if (!text) return;
   if (phone) $('prompt').blur();
-  if (path==='send' && !ordinaryOnly && current?.control?.writerBusy && relayAvailable(d) && !d.files.length)
+  if (path==='send' && !ordinaryOnly && current?.control?.writerBusy && relayAvailable(d) && (!d.files.length || imageDraft(d)))
     return sendToDesktop(true);
   const body = {id:selected,text,attachments:d.files.map(f => f.path)};
   if (!selected) Object.assign(body,{rootId:d.rootId,dir:d.dir});

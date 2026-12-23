@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import {Jobs} from '../jobs-v2.mjs';
 import {Workspaces} from '../workspaces.mjs';
 import {Bridge} from '../bridge.mjs';
+import {relayImages} from '../relay-images.mjs';
 
 const status = expected => e => e.httpStatus === expected;
 const model = {model:'demo', supportedReasoningEfforts:[{reasoningEffort:'medium'}]};
@@ -1015,7 +1016,61 @@ test('desktop relay issues one queue write, verifies the matching message and co
   const log=fs.readFileSync(path.join(path.dirname(storage),'desktop-receipts.json'),'utf8');
   assert(!log.includes(v.text)&&!log.includes(next.text)&&!log.includes(v.requestId));
 });
-test('desktop relay refuses attachments, changed settings, stale revision, missing scope and busy queues',async t=>{
+test('desktop relay sends image snapshots once and needs matching images in saved history',async t=>{
+  const {spaces,jobs,root,v,send,control,head,id,from,storage}=await desktopFixture(t);
+  const t0=jobs.find(id),name='章节/中文标注图片.png';
+  const png=fs.readFileSync(new URL('../public/icon-180.png',import.meta.url));
+  fs.writeFileSync(path.join(root,name),png);
+  const {attachments}=await relayImages(spaces,t0,[name],()=>{});
+  const body={...v,attachments};
+  control.onAdd=params=>({queuedSubmission:{id:'queued',clientUserMessageId:params.clientUserMessageId,input:params.input}});
+  assert.equal((await send(body)).delivery,'queued');
+  assert.equal((await send(body)).replayed,true);
+  assert.equal(control.writes,1);
+  const {input,clientUserMessageId}=control.sent;
+  assert.equal(input.length,2);
+  assert.deepEqual(input[1],{type:'image',url:'data:image/png;base64,'+png.toString('base64')});
+  const seen=async content=>{
+    head.id=randomUUID();
+    head.items=[{type:'userMessage',clientId:clientUserMessageId,content}];
+    jobs.find(id).checked=0;
+    return (await jobs.get(id,from)).control.desktopDelivery;
+  };
+  assert.notEqual(await seen(input.slice(0,1)),'received');
+  assert.notEqual(await seen([input[0],{type:'image',url:'data:image/png;base64,AAAA'}]),'received');
+  assert.equal(await seen(input),'received');
+  await assert.rejects(send(v),status(409));
+  const log=fs.readFileSync(path.join(path.dirname(storage),'desktop-receipts.json'),'utf8');
+  assert(!log.includes('data:image')&&!log.includes(name)&&!log.includes(v.text));
+});
+
+test('changing an image after preflight or losing authorization never submits a text fallback',async t=>{
+  for(const change of ['replace','revoke','echo','unsupported']){
+    const {spaces,jobs,root,v,send,control,id,from}=await desktopFixture(t);
+    const target=path.join(root,'标注.png');
+    fs.copyFileSync(new URL('../public/icon-180.png',import.meta.url),target);
+    const {attachments}=await relayImages(spaces,jobs.find(id),['标注.png'],()=>{});
+    let allowed=true;
+    control.onList=()=>{
+      if(change==='replace'){
+        fs.renameSync(target,target+'.old');
+        fs.copyFileSync(target+'.old',target);
+      }
+      if(change==='revoke')allowed=false;
+    };
+    if(change==='unsupported')control.onAdd=()=>{
+      throw Object.assign(Error('Invalid request: unknown variant `image`'),{rpcCode:-32600});
+    };
+    // Unless explicitly rejected, the mock queue acknowledges only the
+    // message ID and omits its input. Such a response remains uncertain.
+    await assert.rejects(send({...v,attachments},from,()=>allowed),status({replace:409,revoke:403,echo:503,unsupported:501}[change]));
+    assert.equal(control.writes,['echo','unsupported'].includes(change)?1:0);
+    if(change==='unsupported')assert.equal(jobs.relay.blocked(jobs.find(id)),false);
+    if(change==='echo')assert.equal(jobs.relay.receipt(v.requestId,from,()=>true).status,'unknown');
+  }
+});
+
+test('desktop relay refuses unverified attachments, changed settings, stale revision, missing scope and busy queues',async t=>{
   const {send,v,control}=await desktopFixture(t);
   for(const more of [{model:'demo'},{attachments:['a']},{text:' '},{requestId:'x'},{text:'A'.repeat(16001)}])
     await assert.rejects(send({...v,...more}),status(400));
@@ -1125,6 +1180,40 @@ async function restartRelay(t,f){
   await j.catalog.refresh();
   return j;
 }
+test('after restart only the same image bytes in the same order prove receipt and answer progress',async t=>{
+  const f=await desktopFixture(t,false);
+  const {spaces,jobs,root,id,v,from,control,head,storage}=f;
+  const paths=['标注.png','截图.png'];
+  fs.copyFileSync(new URL('../public/icon-180.png',import.meta.url),path.join(root,paths[0]));
+  fs.copyFileSync(new URL('../public/icon-192.png',import.meta.url),path.join(root,paths[1]));
+  const {attachments}=await relayImages(spaces,jobs.find(id),paths,()=>{});
+  control.onAdd=()=>{throw Error('lost response after queue write')};
+  await assert.rejects(f.send({...v,attachments}),status(503));
+  const {input,clientUserMessageId:clientId}=control.sent;
+  assert.notEqual(input[1].url,input[2].url);
+  const saved=fs.readFileSync(path.join(path.dirname(storage),'desktop-receipts.json'),'utf8');
+  for(const value of [clientId,input[1].url,input[2].url,...paths,...attachments.map(a=>a.version)])assert(!saved.includes(value));
+  const service=await restartRelay(t,f);
+  const receipt=()=>service.relay.receipt(v.requestId,from,()=>true);
+  const read=async content=>{
+    head.id=randomUUID();
+    head.items=[{type:'userMessage',clientId,content},{type:'agentMessage',text:'回复'}];
+    service.find(id).checked=0;
+    return (await service.get(id,from)).control;
+  };
+  for(const incomplete of [input.slice(0,1),input.slice(0,2),[input[0],input[2],input[1]]]){
+    const state=await read(incomplete);
+    assert.equal(state.desktopStage,'unknown');
+    assert(!state.canSend);
+    assert.equal(receipt().status,'unknown');
+  }
+  assert.equal((await read(input)).desktopStage,'answering');
+  assert.equal(receipt().delivery,'received');
+  const next=await restartRelay(t,{...f,jobs:service});
+  assert.equal((await next.get(id,from)).control.desktopStage,'answering');
+  assert.equal(control.writes,1);
+});
+
 test('a relay reservation interrupted before acceptance or after enqueue is rechecked on restart only by exact ID',async t=>{
   for(const failure of ['before','after','success']){
     const f=await desktopFixture(t,false);

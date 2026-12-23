@@ -1,6 +1,7 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {fault} from './jobs.mjs';
 import {Receipts} from './receipts.mjs';
+import {checkedImages,relayImages,relayIdentity} from './relay-images.mjs';
 
 const fingerprint=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const context=t=>fingerprint([t.accountKey,t.id,t.remote,t.rootId,t.dir||'',t.workspace]);
@@ -150,8 +151,9 @@ export class DesktopRelay{
     const {id,text,revision,requestId}=input;
     if(!owner||typeof id!=='string'||typeof text!=='string'||!text.trim()||text.length>16000||
        typeof revision!=='string'||!revision||typeof requestId!=='string'||!uuid.test(requestId)||
-       Object.keys(input).some(k=>!['id','text','revision','requestId'].includes(k)))
-      fault('仅支持向原会话提交 1 至 16000 个字符的纯文字。');
+       Object.keys(input).some(k=>!['id','text','revision','requestId','attachments'].includes(k))||
+       ('attachments' in input&&!checkedImages(input.attachments)))
+      fault('请提交 1 至 16000 个字符，可随附已核对的图片。');
     const j=this.jobs,t=j.find(id),account=j.bridge.accountKey;
     if(t.source!=='desktop'||!uuid.test(t.remote)||id!=='desk-'+t.remote||
        !account||account!==t.accountKey||!allowed(t))fault('无法向这个项目的原会话发送。',403);
@@ -192,10 +194,14 @@ export class DesktopRelay{
           fault('原会话队列中可能还有消息，请等待处理并刷新。',409);
         await j.verifyHead(t,expected);
         guard();
+        const images=input.attachments?(await relayImages(j.spaces,t,input.attachments.map(a=>a.path),guard,input.attachments)).images:[];
+        guard();
         const clientId=randomUUID(),scope=context(t);
+        const expectedIdentity=relayIdentity(clientId,images);
         // Reserve before the only write. Never equate disappearance from the
-        // native queue with delivery. Only a userMessage matching clientId counts.
-        reserve(id,{client:fingerprint(clientId),scope});
+        // native queue with delivery. The saved userMessage must include the
+        // same client ID and, if sent, the exact images in the original order.
+        reserve(id,{client:fingerprint(expectedIdentity),scope});
         const r=this.log.entry(requestId);
         this.tracked.set(scope,{r});
         t.checked=0;t.revision=randomUUID();
@@ -203,14 +209,20 @@ export class DesktopRelay{
         t.lastError=null;t.errorHead=null;t.status='idle';t.writerBusy=false;
         try{
           const result=await worker.call('thread/queue/add',{threadId:remote,clientUserMessageId:clientId,
-            input:[{type:'text',text:text.trim(),text_elements:[]}]});
+            input:[{type:'text',text:text.trim(),text_elements:[]},...images]});
           const sent=result?.queuedSubmission;
-          if(!sent?.id||typeof sent.id!=='string'||sent.clientUserMessageId!==clientId)uncertain();
+          if(!sent?.id||typeof sent.id!=='string'||sent.clientUserMessageId!==clientId||
+            relayIdentity(clientId,sent.input)!==expectedIdentity)uncertain();
           return {id};
         }catch(e){
-          if(e?.rpcCode===-32601||e?.rpcCode===-32602){
+          // Codex rejects an unknown input variant while decoding the request
+          // (-32600). Other errors with that code can be ambiguous.
+          const imageRejected=images.length && (e?.rpcCode===-32602 ||
+            (e?.rpcCode===-32600 && /unknown variant [`'"]image[`'"]/i.test(e.message)));
+          if(imageRejected||e?.rpcCode===-32601||e?.rpcCode===-32602){
             this.tracked.delete(scope);
             delete r.relay;this.log.flush();
+            if(imageRejected)fault('电脑端无法直收图片，草稿已保留。可普通发送附件或仅直发文字。',501);
             unsupported();
           }
           uncertain();

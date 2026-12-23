@@ -94,6 +94,37 @@ const relayUrl='/api/desktop-relay';
 const relayInput={id:'a1',revision:'v1',text:'继续原对话',requestId:'01900000-1234-4000-8000-000000000000'};
 const relayReceipt=relayUrl+'?requestId='+relayInput.requestId;
 
+test('image preflight verifies grant, revision, working directory, type and total size without sending',async t=>{
+  const {jobs,spaces,phone,pair,root}=setup(t);
+  spaces.share('default',true);
+  const workspace=path.join(root,'任务');fs.mkdirSync(workspace);
+  const thread={id:'t',source:'desktop',rootId:'default',dir:'任务',workspace,revision:'rev'};
+  jobs.find=()=>thread;
+  const {token}=await pair(false,true);
+  const restricted=await pair(false,false);
+  const {draftScope}=(await phone('/api/state',{token})).value;
+  const paths=['任务/图.png'];
+  const data={id:'t',draftScope,revision:'rev',paths};
+  const check=(more={},as=token)=>phone('/api/desktop-images',{token:as,data:{...data,...more}});
+  const png=fs.readFileSync(new URL('../public/icon-180.png',import.meta.url));
+  fs.writeFileSync(path.join(workspace,'图.png'),png);
+  fs.writeFileSync(path.join(root,'外部.png'),png);
+  fs.writeFileSync(path.join(workspace,'损坏.jpg'),'document');
+  fs.writeFileSync(path.join(workspace,'超大.webp'),Buffer.alloc(8*1024*1024+1));
+  const preview=await check();
+  assert.equal(preview.status,200);assert.equal(preview.value.total,png.length);
+  assert.deepEqual(preview.value.attachments.map(x=>x.path),paths);
+  assert.match(preview.value.attachments[0].version,/^[a-f0-9]{64}$/);
+  assert.equal((await check({},restricted.token)).status,403);
+  assert.equal((await check({draftScope:'stale'})).status,403);
+  assert.equal((await check({revision:'changed'})).status,409);
+  assert.equal((await check({paths:['外部.png']})).status,403);
+  assert.equal((await check({paths:['任务/超大.webp']})).status,413);
+  for(const list of [[],[...paths,...paths],['任务/损坏.jpg'],['任务/文件.pdf'],['任务/图.gif']])
+    assert.equal((await check({paths:list})).status,400);
+  assert.equal(jobs.sent,undefined);
+});
+
 test('desktop relay is a separate explicit grant and delegates only checked text to the owner', async t=>{
   const {phone,pc,pair,jobs,queue,spaces}=setup(t);
   spaces.share('default',true);

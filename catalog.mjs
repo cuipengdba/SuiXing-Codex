@@ -1,6 +1,7 @@
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fault} from './jobs.mjs';
+import {relayIdentity} from './relay-images.mjs';
 
 function cleanUser(s) {
   if (/^\s*(?:# AGENTS\.md instructions for |<(?:environment_context|system-reminder|permissions instructions|app-context|collaboration_mode|turn_aborted|subagent_notification|INSTRUCTIONS|user_shell_command|skills_instructions)\b)/i.test(s)) return '';
@@ -16,18 +17,26 @@ function cleanUser(s) {
 }
 // A subsequent turn, an activity notification or a pre-existing answer is
 // never evidence that the submitted question has begun receiving an answer.
-function answerEvidence(turns){
-  const ids=[];
+function relayEvidence(turns){
+  const answerIds=[],clientIds=[],latestClients=[];
   for(const turn of turns){
     let client;
     for(const item of turn.items||[]){
-      if(item.type==='userMessage')client=item.clientId;
+      if(item.type==='userMessage'){
+        // Compute the digest only once per image-bearing message, even when
+        // the same message also proves that its answer has started.
+        client=item.clientId&&relayIdentity(item.clientId,item.content);
+        if(client){
+          clientIds.push(client);
+          if(turn===turns[0])latestClients.push(client);
+        }
+      }
       if(client&&item.type==='agentMessage'&&item.text?.trim()){
-        ids.push(client);client=null;
+        answerIds.push(client);client=null;
       }
     }
   }
-  return ids;
+  return {answerIds,clientIds,latestClients};
 }
 export function visibleMessages(turns) {
   const messages=[];
@@ -184,9 +193,7 @@ export class Catalog{
     ])).digest('hex'):null;
     const lastId=typeof last?.id==='string'&&last.id?last.id:null;
     return {messages:visibleMessages(r.data),olderCursor:r.nextCursor||null,
-      ...(withProgress?{completed:last?.status==='completed',
-        latestClients:(last?.items||[]).filter(i=>i.type==='userMessage'&&i.clientId).map(i=>i.clientId),
-        answerIds:answerEvidence(r.data),clientIds:r.data.flatMap(turn=>(turn.items||[]).filter(i=>i.type==='userMessage'&&i.clientId).map(i=>i.clientId)),
+      ...(withProgress?{completed:last?.status==='completed',...relayEvidence(r.data),
         progress:savedStep(last),running:last?.status==='inProgress',
         outcome:!blockedTurn(last)?last.status:undefined,
         changes:(last?.items||[]).filter(item=>item.type==='fileChange').slice(-100)}:{}),

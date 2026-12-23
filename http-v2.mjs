@@ -7,6 +7,7 @@ import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 import {inspectFile} from './preview.mjs';
 import {DeliveryCards} from './delivery-cards.mjs';
+import {imagePaths,checkedImages,relayImages} from './relay-images.mjs';
 import {searchProject,sourcePage} from './project-search.mjs';
 import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
 import {backup,diagnostics,version as appVersion} from './maintenance.mjs';
@@ -255,6 +256,22 @@ export function listener(services,pc){
       try{return jobs.relay?.capability?.(d.id,row=>authorized()&&scope===currentScope()&&policy.canRelay(row),t)}
       catch{return 'unknown'}
     };
+    if(key==='/api/desktop-images'&&write){
+      const v=await body(req);
+      if(query.size||Object.keys(v).length!==4||!imagePaths(v.paths)||!v.revision||typeof v.revision!=='string')
+        fault('请选择 PNG、JPEG 或 WebP 图片。',400);
+      const t=policy.thread(v.id);
+      const guard=()=>{
+        check();
+        const scope=currentScope();
+        if(!scope||!policy.canRelay(t)||policy.thread(v.id)!==t||t.source!=='desktop'||!equal(v.draftScope,scope))
+          fault('原会话授权已变化，请刷新。',403);
+        if(t.revision!==v.revision)fault('原会话进度已更新，请刷新。',409);
+      };
+      const {attachments,total}=await relayImages(spaces,t,v.paths,guard);
+      guard();
+      return json({attachments,total});
+    }
     if(key==='/api/desktop-relay'){
       if(!policy.desktopRelay)fault('请在电脑上为此设备选择「可直发电脑原会话」。',403);
       const scope=currentScope();
@@ -267,7 +284,8 @@ export function listener(services,pc){
       let result;
       if(write){
         const v=await body(req);
-        if(query.size||Object.keys(v).length!==relayFields.length||
+        if(query.size||Object.keys(v).length!==relayFields.length+('attachments' in v?1:0)||
+          ('attachments' in v&&!checkedImages(v.attachments))||
           relayFields.some(k=>typeof v[k]!=='string'||!v[k].trim()))fault('原会话发送参数无效。',400);
         verify(v.id);
         const {draftScope,...input}=v;
@@ -372,7 +390,7 @@ export function listener(services,pc){
             if(e.httpStatus!==423||e.writerBusy!==true||!v.requestId||
                typeof e.busyRevision!=='string'||!e.busyRevision)throw e;
             check();
-            if(!policy.canRelay(policy.thread(v.id))||v.attachments?.length)throw e;
+            if(!policy.canRelay(policy.thread(v.id))||v.attachments?.length&&!imagePaths(v.attachments))throw e;
             return json({ok:false,error:e.message,resumeBlocked:'writerBusy',
               requestId:v.requestId,busyRevision:e.busyRevision},423);
           }
