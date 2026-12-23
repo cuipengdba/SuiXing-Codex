@@ -2355,10 +2355,21 @@ function answerText(text) {
   }
   return budget < 0 || !block.childElementCount ? plain() : block;
 }
+function deliveryCard(file) {
+  if (file.error) return make('div','sxDelivery tip',file.error);
+  const link=make('a','sxDelivery');
+  link.download=file.name;
+  link.href='/api/file?delivery='+encodeURIComponent(file.token);
+  link.append(icon('document'),make('strong','',file.name),icon('download'),
+    make('small','',(file.size<1024?file.size+' B':bytes(file.size))+' · 预览与下载'));
+  globalThis.SxTransfer?.attach(link);
+  return link;
+}
 function piece(item) {
   const role = ['user','assistant','status','error'].includes(item.role) ? item.role:'status';
   const node = make('article','message ' + role);
   node.sourceText = item.text;
+  node.deliveryKey = JSON.stringify(item.deliveries);
   if (role === 'user' && item.text && !snapshot.readOnly) {
     const reuse = make('button','reuseQuestion');
     reuse.append(icon('edit')); reuse.setAttribute('aria-label','再次编辑这条提问');
@@ -2374,6 +2385,7 @@ function piece(item) {
     node.append(title);
   }
   node.append(role === 'assistant' ? answerText(item.text || '') : make('div','text',item.text || ''));
+  if (role === 'assistant' && item.deliveries) node.append(...item.deliveries.map(deliveryCard));
   if (role === 'assistant' && item.text && voice) {
     const read = make('button','copy voiceRead');
     read.title = '用浏览器或系统语音朗读';
@@ -2870,7 +2882,7 @@ function renderThread(t) {
   items.forEach((m,i) => {
     const old = rows.children[i];
     if (!old) rows.append(piece(m));
-    else if (old.sourceText !== m.text || !old.classList.contains(m.role)) {
+    else if (old.sourceText !== m.text || old.deliveryKey !== JSON.stringify(m.deliveries) || !old.classList.contains(m.role)) {
       changed = true; old.replaceWith(piece(m));
     }
   });

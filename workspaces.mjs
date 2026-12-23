@@ -198,13 +198,14 @@ export class Workspaces {
       return {full, stat};
     };
     const {full, stat} = inspect();
-    return {name, full, size:Number(stat.size), mtime:Number(stat.mtimeMs), open:() => {
+    const version = [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join(':');
+    return {name, full, version, size:Number(stat.size), mtime:Number(stat.mtimeMs), open:() => {
       let fd;
       try {
         if (!sameFile(stat, inspect().stat)) denied();
         fd = fs.openSync(full, 'r');
         const actual = fs.fstatSync(fd, {bigint:true});
-        if (!sameFile(actual, stat) || actual.size !== stat.size || actual.mtimeNs !== stat.mtimeNs ||
+        if (!sameFile(actual, stat) || actual.size !== stat.size || actual.mtimeNs !== stat.mtimeNs || actual.ctimeNs !== stat.ctimeNs ||
             !sameFile(actual, inspect().stat)) denied();
         return fs.createReadStream(full, {fd, autoClose:true, end:Math.max(0, Number(actual.size) - 1)});
       } catch (e) {

@@ -6,6 +6,7 @@ import {createHmac,timingSafeEqual} from 'node:crypto';
 import {cookie,maxAge,readCookie} from './pairing.mjs';
 import {fault} from './jobs.mjs';
 import {inspectFile} from './preview.mjs';
+import {DeliveryCards} from './delivery-cards.mjs';
 import {searchProject,sourcePage} from './project-search.mjs';
 import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
 import {backup,diagnostics,version as appVersion} from './maintenance.mjs';
@@ -57,6 +58,7 @@ function download(res,file,authorized){
 export function listener(services,pc){
   const {jobs,queue,bridge,pairs,tunnel,secret,shutdown,spaces,fixed,startup}=services;
   const audit=services.audit??=new DeviceAudit();
+  const cards=new DeliveryCards(spaces);
   const computer={device:'电脑'};
   // The admin and the mobile listeners share a revocation counter.
   if(!generation.has(spaces))generation.set(spaces,{version:0,closing:false});
@@ -283,6 +285,15 @@ export function listener(services,pc){
     }
     if(!write){
       const id=query.get('id'),cursor=query.get('cursor');
+      if(query.has('delivery')&&(key==='/api/inspect'||key==='/api/file')){
+        const scope=currentScope();
+        const file=cards.open(query.get('delivery'),policy,scope);
+        const valid=()=>authorized()&&scope===currentScope();
+        if(key==='/api/file')return download(res,file,valid);
+        const info=await inspectFile(file,valid);
+        check();cards.open(query.get('delivery'),policy,currentScope());
+        return json(info);
+      }
       switch(key){
         case '/api/state':{
           const draftScope=currentScope();
@@ -297,11 +308,17 @@ export function listener(services,pc){
           const data=await jobs.get(id,d.id,policy.views);
           check();
           const t=policy.thread(id);
-          return json(policy.threadResult({...data,queueSupport:t.source==='desktop'?support(t):undefined}));
+          const result=policy.threadResult({...data,queueSupport:t.source==='desktop'?support(t):undefined});
+          return json(cards.render(result,t,currentScope()));
         }
         case '/api/diff':policy.thread(id);return finish(jobs.diff(id,query.get('changeId'),query.get('offset'),d.id,policy.views));
         case '/api/desktop':return finish(jobs.desktop(cursor,t=>policy.can(t)).then(data=>policy.desktop(data)));
-        case '/api/earlier':policy.thread(id);return finish(jobs.earlier(id,cursor,policy.views),id);
+        case '/api/earlier':{
+          policy.thread(id);
+          const data=await jobs.earlier(id,cursor,policy.views);
+          check();
+          return json(cards.render(data,policy.thread(id),currentScope()));
+        }
         case '/api/browse':return json(spaces.browse(policy.root(rootId),dir,Number(query.get('offset')??0)));
         case '/api/file':return download(res,jobs.file(id,t=>policy.can(t)),authorized);
         case '/api/inspect':return finish(inspectFile(id?jobs.file(id,t=>policy.can(t)):spaces.file(policy.root(rootId),query.get('path')),authorized));

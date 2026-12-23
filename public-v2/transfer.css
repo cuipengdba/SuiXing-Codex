@@ -1,4 +1,7 @@
 dialog.transfer{overflow:auto;max-height:82dvh;overflow-wrap:anywhere}
+.message .sxDelivery{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:3px 10px;margin:10px 0;padding:13px;border:1px solid currentColor;border-radius:14px;color:var(--accent);font-size:14px;line-height:1.5;text-decoration:none;overflow-wrap:anywhere}
+.sxDelivery small{grid-column:2/-1;font-weight:500;font-size:13px}
+.message .sxDelivery.tip{display:block;color:inherit;font-size:13px}
 .transfer .sxBar,.sxPreview .sxBar{display:flex;align-items:center;gap:12px;justify-content:space-between;min-height:44px}
 .transfer>.sxBar{position:sticky;top:0;background:#fff;z-index:2;border-bottom:1px solid #e3eae8;padding:10px 20px}
 .transfer h2{font-size:17px;margin:0}

@@ -342,6 +342,57 @@ test('draft scopes isolate devices, adding a root preserves drafts, revocation g
   assert.equal((await phone(receipt,{token:b.token})).status,401);
 });
 
+test('delivery cards scope preview and download to the same thread, device and file version',async t=>{
+  const {jobs,root,phone,pair,project}=setup(t);
+  const {token}=await pair(true);
+  const other=await pair();
+  const name='项目周报（中文文件名与空间校验）'.repeat(3);
+  const files=[[name+'.pdf','%PDF-1.6 /Count 2','pdf'],[name+'.docx','PK mock','office'],
+    [name+'.png',fs.readFileSync(new URL('../public/icon-180.png',import.meta.url)),'photo']];
+  const folder=path.join(root,'报告');
+  fs.mkdirSync(folder);
+  const refs=[];
+  for(const [filename,content] of files){
+    fs.writeFileSync(path.join(folder,filename),content);
+    refs.push(':codex-file-citation{path="'+path.join(folder,filename).replaceAll('\\','/')+'" purpose="output"}');
+  }
+  const message={role:'assistant',text:'已完成\n'+refs.join('\n'),at:22};
+  jobs.get=jobs.earlier=async()=>({messages:[message]});
+  jobs.find=id=>({id,rootId:'default',dir:'报告'});
+  const get=async()=> (await phone('/api/thread?id=a',{token})).value.messages[0];
+  const {text,deliveries}=await get();
+  assert.equal(text,'已完成');
+  assert.equal(deliveries.length,3);
+  assert.deepEqual((await phone('/api/earlier?id=a&cursor=123',{token})).value.messages[0].deliveries,deliveries);
+  assert(!JSON.stringify(deliveries).includes('报告'));
+  for(const [i,file] of deliveries.entries()){
+    const [filename,content,kind]=files[i];
+    assert.equal(file.name,filename);
+    assert.equal(file.size,Buffer.byteLength(content));
+    const query='?delivery='+file.token;
+    assert.equal((await phone('/api/inspect'+query,{token})).value.kind,kind);
+    assert.deepEqual((await phone('/api/file'+query,{token})).value,Buffer.from(content));
+    assert.equal((await phone('/api/file'+query,{token:other.token})).status,409);
+    const target=path.join(folder,filename);
+    fs.renameSync(target,target+'.old');
+    if(i)fs.writeFileSync(target,Buffer.alloc(file.size));
+    for(const endpoint of ['inspect','file']){
+      const denied=await phone('/api/'+endpoint+query,{token});
+      assert.equal(denied.status,409);
+      assert.match(denied.value.error,/已移动、已替换/);
+    }
+    assert.equal((await get()).deliveries[i].token,file.token);
+  }
+  fs.writeFileSync(path.join(root,'other.txt'),'x');
+  message.text=['../other.txt',path.join(root,'other.txt'),path.join(project,'external.txt'),'secret.txt']
+    .map(raw=>'::codex-file-citation{path="'+raw+'"}').join('\n');
+  const denied=await get();
+  assert.equal(denied.text,'');
+  assert.equal(denied.deliveries.length,4);
+  assert(denied.deliveries.every(d=>d.error&&!d.token));
+  assert(!JSON.stringify(denied).includes('.txt'));
+});
+
 test('previews use normal file grants and verified bytes, including when removed',async t=>{
   const {phone,pc,pair,root}=setup(t);
   const {token,id,admin}=await pair();
