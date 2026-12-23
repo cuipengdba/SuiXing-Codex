@@ -168,7 +168,25 @@
       <p>固定网址首次配对后，升级或重启可保留有效授权。更换网址、清除浏览器数据、授权过期或被撤销后需要重新配对。临时网址每次启动都会变化，需要重新添加图标并配对。</p>
     </details>
     <details id="maintenance">
-      <summary>版本、连接诊断与升级备份</summary>
+      <summary>升级与重新配对 · 连接诊断</summary>
+      <div id="upgradePlan">
+        <div>
+          <h3>1. 核对正式版</h3>
+          <p id="versionResult" class="small" role="status">手动检查会连接 GitHub，不发送项目或对话内容。</p>
+          <button class="outline" id="checkUpdate">检查 GitHub 正式版</button>
+          <a id="releasePage" href="https://github.com/cuipengdba/SuiXing-Codex/releases/latest" target="_blank" rel="noreferrer noopener">下载与校验值 ↗</a>
+        </div>
+        <div>
+          <h3>2. 保存工作</h3>
+          <p id="upgradeJobs" class="small"></p>
+          <p class="caption">先另存手机草稿，确认电脑原会话也已结束。完成下方备份后，从页底停止服务，再运行核对过的 MSI。</p>
+        </div>
+        <div>
+          <h3>3. 确认手机连接</h3>
+          <p id="upgradePair" class="small"></p>
+          <button class="outline" id="findPair">前往配对区域</button>
+        </div>
+      </div>
       <p class="small" id="diagnostics"></p>
       <button class="outline" id="backup">备份项目设置和对话索引</button>
       <p class="caption" id="backupNote">备份只保存在这台电脑，不会复制登录凭据、设备授权或原始聊天正文。项目文件需单独备份。</p>

@@ -513,3 +513,25 @@ test('固定入口暂停只恢复原网址，连接异常可查看设置，两�
   assert.equal(ui.fixedEditor.open,true);
   assert.equal(requests.length,1);
 });
+
+test('升级向导明确区分忙碌、可备份、入口核验和新配对状态',async()=>{
+  const {ui,run}=adminNetwork();
+  run("render({...statusData,diagnostics:{version:'4.9.0',canSave:true},tasks:[{id:'a',status:'running'}]})");
+  assert.match(ui.upgradeJobs.textContent,/1 项/);
+  assert(ui.backup.disabled);
+  run("render({...statusData,tasks:[],networkMode:'cloudflare',network:'online',verifiedAt:null})");
+  assert.match(ui.upgradePair.textContent,/正在验证/);
+  assert(!ui.backup.disabled);
+  run("render({...statusData,verifiedAt:1})");
+  assert.match(ui.upgradePair.textContent,/生成一次性配对码/);
+  run("render({...statusData,devices:[{id:'d',desktopRelay:true}]})");
+  assert.match(ui.upgradePair.textContent,/允许直发 1 台/);
+  run("call=async method=>{if(method==='check-update')return {latest:'4.11.0',newer:true}; throw Error()}");
+  await ui.checkUpdate.onclick();
+  assert.match(ui.versionResult.textContent,/本机 v4.9.0.*正式版 v4.11.0.*有新版/);
+  assert.match(ui.releasePage.href,/releases\/tag\/v4.11.0$/);
+  run("call=async()=>{throw Error()}");
+  await ui.checkUpdate.onclick();
+  assert.match(ui.versionResult.textContent,/暂时无法/);
+  assert(!ui.checkUpdate.disabled);
+});

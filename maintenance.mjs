@@ -3,7 +3,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fault} from './jobs.mjs';
 
-export const version='4.10.0';
+export const version='4.11.0';
 export function diagnostics({bundled,bridge,tunnel,jobs}){
   return {
     version,runtime:process.versions.node,arch:process.arch,bundled:!!bundled,
@@ -56,5 +56,30 @@ export function backup(store){
   }catch(e){
     if(e.httpStatus)throw e;
     fault('无法完成备份，请检查设置或磁盘空间。请勿使用本次未完成的副本。',503);
+  }
+}
+
+// Manual, PC-only lookup. No project paths, credentials or user-supplied
+// addresses leave this process. Build download links from checked versions.
+export async function latestRelease(request=globalThis.fetch){
+  try{
+    const response=await request('https://api.github.com/repos/cuipengdba/SuiXing-Codex/releases/latest',{
+      redirect:'error',signal:AbortSignal.timeout(7500),
+      headers:{Accept:'application/vnd.github+json','User-Agent':'SuiXing-Codex'}
+    });
+    if(!response.ok)throw Error();
+    const release=await response.json();
+    const tag=release.tag_name;
+    if(release.draft!==false||release.prerelease!==false||typeof tag!=='string'||
+       !/^v(?:0|[1-9]\d{0,3})(?:\.(?:0|[1-9]\d{0,3})){2}$/.test(tag))throw Error();
+    const latest=tag.slice(1);
+    const file='SuiXing-Codex-'+latest+'-win-x64.msi';
+    const asset=release.assets?.find(x=>x.name===file&&x.state==='uploaded'&&x.size>0);
+    if(!asset)throw Error();
+    const current=version.split('.').map(Number);
+    const delta=latest.split('.').map((v,i)=>Number(v)-current[i]).find(n=>n!==0)||0;
+    return {latest,newer:delta>0,match:delta===0};
+  }catch{
+    fault('暂时无法核对 GitHub 正式版和安装包，请稍后重试。',503);
   }
 }

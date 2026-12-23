@@ -11,6 +11,7 @@ const make = (tag, cls, text) => {
   if (text) element.textContent = text;
   return element;
 };
+let checkingVersion = false;
 let statusData = null;
 let busy = false, stopped = false, pollTimer, toastTimer;
 let bundled = false;
@@ -661,8 +662,11 @@ function controls() {
   if(byId('fixedEditor').open){
     for(const id of ['fixedProvider','fixedOrigin','fixedToken','fixedDays'])byId(id).disabled=disabled || !fixedEditable();
   }
-  byId('shutdown').disabled = disabled || !!statusData?.running;
-  byId('backup').disabled = disabled || !!statusData?.running || !statusData?.diagnostics?.canSave;
+  byId('shutdown').disabled = disabled || !!statusData?.running || !!statusData?.tasks?.length;
+  const waiting=!!statusData?.tasks?.length || !!statusData?.running;
+  byId('backup').disabled = disabled || waiting || !statusData?.diagnostics?.canSave;
+  byId('checkUpdate').disabled = disabled || checkingVersion;
+  byId('findPair').disabled = disabled;
   const cannotEdit = disabled || !!statusData?.running;
   byId('addProjects').disabled = cannotEdit || !statusData?.ready;
   byId('addRoot').disabled = cannotEdit;
@@ -675,6 +679,46 @@ function controls() {
   for (const b of byId('suggestions').children) b.disabled = busy;
   projectControls();
 }
+function showUpgrade(data) {
+  const remaining=data.tasks?.length||0;
+  put('upgradeJobs',data.running||remaining?
+    '还有'+(remaining?' '+remaining+' 项':'')+'任务待处理，请先完成或确认，再升级。':
+    '随行任务已结束，可以备份设置和对话索引。');
+  const devices=data.devices||[];
+  const note=data.fixed?.configured?'已配置固定入口，请核对连接和设备有效期。':
+    data.networkMode==='private'?'请在手机访问区域核对私有入口。':
+    data.pending?.length?'请核对两端数字，选择项目和发送方式，再保存授权。':
+    data.network==='connecting'||data.network==='online'&&!data.verifiedAt?'正在验证手机入口，验证后再扫码。':
+    data.network!=='online'?'重启后点「开启临时访问并配对」，等待入口验证。旧网址和配对将失效。':
+    devices.length?'已配对 '+devices.length+' 台，允许直发 '+devices.filter(d=>d.desktopRelay&&!d.readOnly).length+' 台。可在项目权限中核对。':
+    data.link?'入口已验证，请扫码。核对两端数字，为自己的可信手机选择项目和直发权限。':
+    '入口已验证。生成一次性配对码，扫码后重新选择项目和发送方式。';
+  put('upgradePair',note);
+}
+byId('findPair').onclick=()=>{
+  const id=statusData?.pending?.length?'requests':statusData?.devices?.length?'total':'pairTitle';
+  (byId(id)||byId('pairTitle')).scrollIntoView?.({block:'center'});
+};
+byId('checkUpdate').onclick=async()=>{
+  if(checkingVersion||busy||stopped||!statusData)return;
+  checkingVersion=true;
+  controls();
+  put('versionResult','正在核对 GitHub 最新正式版…');
+  try {
+    const r=await call('check-update',{});
+    if(!statusData||stopped)return;
+    const here=statusData.diagnostics?.version;
+    put('versionResult','本机 v'+here+' · 正式版 v'+r.latest+
+      (r.newer?' · 有新版可用':r.match?' · 已是最新正式版':' · 本机版本较新'));
+    byId('releasePage').href='https://github.com/cuipengdba/SuiXing-Codex/releases/tag/v'+r.latest;
+  }catch{
+    put('versionResult','暂时无法核对正式版。可稍后再试或打开发布页。');
+    byId('releasePage').href='https://github.com/cuipengdba/SuiXing-Codex/releases/latest';
+  }finally{
+    checkingVersion=false;
+    controls();
+  }
+};
 function render(data) {
   if (!data.network) throw Error('状态不可用');
   statusData = data;
@@ -720,6 +764,7 @@ function render(data) {
   drawModels(data.models || []);
   put('networkNote',data.networkNote);
   connectionInfo(data);
+  showUpgrade(data);
   const diag=data.diagnostics;
   byId('appVersion').hidden=!diag?.version;
   put('appVersion',diag?.version?'v'+diag.version:'');

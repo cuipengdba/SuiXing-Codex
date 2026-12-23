@@ -241,3 +241,9 @@ dialog .actions{justify-content:flex-end;margin-top:22px}
 #appVersion{display:inline-flex;align-items:center;border:1px solid #cfe7df;border-radius:8px;padding:3px 7px;font:600 12px/1.2 "Segoe UI",sans-serif;color:#086657;letter-spacing:.1px;background:#eff9f5;white-space:nowrap}
 #appVersion[hidden]{display:none}
 @media(max-width:400px){.topbar .brand{gap:5px;font-size:16px}.topbar .preview{padding:7px;font-size:13px}.topbar .preview svg{display:none}#appVersion{padding:3px 5px;font-size:11px}}
+
+#upgradePlan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:18px;margin:18px 0}
+#upgradePlan>div{padding:16px;border:1px solid var(--line,#d1e3dd);border-radius:16px}
+#upgradePlan h3{font-size:16px;margin:0 0 10px}
+#upgradePlan p{margin:8px 0 12px;line-height:1.6}
+#releasePage{display:block;color:inherit;margin-top:12px}

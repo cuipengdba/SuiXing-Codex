@@ -10,7 +10,7 @@ import {DeliveryCards} from './delivery-cards.mjs';
 import {imagePaths,checkedImages,relayImages} from './relay-images.mjs';
 import {searchProject,sourcePage} from './project-search.mjs';
 import {assignRoots,DeviceAudit,DevicePolicy} from './device-policy.mjs';
-import {backup,diagnostics,version as appVersion} from './maintenance.mjs';
+import {backup,diagnostics,latestRelease,version as appVersion} from './maintenance.mjs';
 const base=import.meta.dirname;
 const pcCookie='sx_community_admin';
 const generation=new WeakMap();
@@ -200,6 +200,7 @@ export function listener(services,pc){
           jobs.invalidate();
           return json({ok:true,root});
         }
+        case '/admin/check-update':return json(await latestRelease());
         case '/admin/backup':
           if(busy()||jobs.failedSave)fault('请等任务和保存完成后再备份。',409);
           return json(backup(path.dirname(services.ticket)));
