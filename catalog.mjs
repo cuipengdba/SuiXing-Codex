@@ -14,6 +14,21 @@ function cleanUser(s) {
   }
   return s.trim();
 }
+// A subsequent turn, an activity notification or a pre-existing answer is
+// never evidence that the submitted question has begun receiving an answer.
+function answerEvidence(turns){
+  const ids=[];
+  for(const turn of turns){
+    let client;
+    for(const item of turn.items||[]){
+      if(item.type==='userMessage')client=item.clientId;
+      if(client&&item.type==='agentMessage'&&item.text?.trim()){
+        ids.push(client);client=null;
+      }
+    }
+  }
+  return ids;
+}
 export function visibleMessages(turns) {
   const messages=[];
   for (const t of [...turns].reverse()) {
@@ -163,7 +178,9 @@ export class Catalog{
     ])).digest('hex'):null;
     const lastId=typeof last?.id==='string'&&last.id?last.id:null;
     return {messages:visibleMessages(r.data),olderCursor:r.nextCursor||null,
-      ...(withProgress?{completed:last?.status==='completed',clientIds:r.data.flatMap(turn=>(turn.items||[]).filter(i=>i.type==='userMessage'&&i.clientId).map(i=>i.clientId)),
+      ...(withProgress?{completed:last?.status==='completed',
+        latestClients:(last?.items||[]).filter(i=>i.type==='userMessage'&&i.clientId).map(i=>i.clientId),
+        answerIds:answerEvidence(r.data),clientIds:r.data.flatMap(turn=>(turn.items||[]).filter(i=>i.type==='userMessage'&&i.clientId).map(i=>i.clientId)),
         progress:savedStep(last),running:last?.status==='inProgress',
         changes:(last?.items||[]).filter(item=>item.type==='fileChange').slice(-100)}:{}),
       desktopBusy:!lastId||blockedTurn(last),lastId,headKey,updatedAt:1000*(last?.completedAt||last?.startedAt||0)};

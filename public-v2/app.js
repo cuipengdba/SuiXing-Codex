@@ -617,7 +617,7 @@ function authorizeView(next, msg = '', check = '') {
     for (const id of ['messages','files','threads','detail','host','folderPath','approvalTitle','workspace','title','notice']) $(id).replaceChildren();
     online = false; desktopThreads = []; desktopCursor = null; listTicket++; fileTicket++; olderTicket++;
     for (const id of ['entries','model','effort','path','root','older','attachments','threadInfo','fileInfo','projectName','modelName','toast',
-      'step','synced','desktopHint','speechPreview','queueCount','receiptText','returnTask','loading','diffHint','fileInfo']) $(id).replaceChildren();
+      'step','synced','desktopHint','relayChecked','relayReadiness','pairReadiness','speechPreview','queueCount','receiptText','returnTask','loading','diffHint','fileInfo']) $(id).replaceChildren();
     $('query').value = ''; $('project').title = $('settings').title = ''; visible('toast',false);
   }
 }
@@ -1043,7 +1043,12 @@ function controls() {
   const waitingDraft = d.waiting && !!d.text && !locked && control?.mode === 'ready';
   const previousDelivery=control?.desktopDelivery;
   const delivery=desktop&&!viewer && (d.pending?.relay?'unknown':d.relayQueued?'queued':
-    previousDelivery==='received'&&(control.writerBusy||locked)?null:previousDelivery);
+    previousDelivery==='received'&&(control.writerBusy||locked&&control.mode!=='desktop')?null:previousDelivery);
+  const answering=delivery==='received'&&control?.desktopStage==='answering';
+  const checked=delivery&&delivery===previousDelivery&&control?.desktopCheckedAt;
+  const checkedText=Number.isFinite(checked)&&checked>0?new Date(checked).toTimeString().slice(0,8)+' 核对':'';
+  write('relayChecked',checkedText);
+  visible('relayChecked',!!checkedText);
   const waitingRelay=relayWaiting(thread,d);
   const occupied=!!control?.writerBusy&&!viewer&&!locked&&!waitingRelay;
   showReadiness(thread,root,d,ready);
@@ -1061,12 +1066,13 @@ function controls() {
   write('continueBranch',d.forkRequest?'核对分支回执':'带历史建分支并复制当前草稿');
   $('handoff').classList.toggle('locked',locked);
   const relayLabel=delivery==='queued'?'已交桌面':delivery==='unknown'?'待核对':
-    blockedDraft==='policy'?'工作区限制':blockedDraft?'原对话占用':delivery==='received'?'桌面已收到':'';
+    blockedDraft==='policy'?'工作区限制':blockedDraft?'原对话占用':answering?'已开始回答':delivery==='received'?'桌面已收到':'';
   write('controlBadge',viewer ? '只读' : useDesktop ? '原会话直发' : grantNeeded ? '未开直发' :
     relayLabel || (occupied ? '原对话占用' : desktop&&control?.mode==='ready' ? '待核验' : controlLabels[control?.mode] || (locked ? '仅查看':'同步中')));
   write('desktopHint',viewer ? '仅可查看对话和下载授权文件。' :
     delivery==='queued'?'已排入原会话，等待电脑接收。请勿重复发送。' :
     delivery==='unknown'?'正在核对原会话的接收情况，请勿重复发送。' :
+    answering&&control.mode==='desktop'?'已在原会话读到回复，等待本轮结束。' :
     blockedDraft || (occupied && desktop && snapshot.desktopRelay!==undefined) ? resumeGuidance(d,direct,reason) :
     direct ? reason || (delivery==='received'?'可继续发到电脑原会话，沿用桌面设置。':
       '电脑上还开着这条对话？可直接发到原会话。') :

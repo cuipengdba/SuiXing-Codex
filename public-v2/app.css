@@ -206,7 +206,9 @@ footer{flex:none;width:min(100%,802px);margin:0 auto;padding:8px 14px calc(14px 
 #pairReadiness{background:var(--mint);border-radius:12px;padding:9px 12px;margin:12px 0 -10px}
 #relayReadiness{margin:0 0 6px}
 #handoff.locked{color:#885827}
-#controlBadge{flex:none;border-radius:8px;color:var(--accent);background:var(--mint);padding:3px 7px}
+#relayStatus{flex:none;text-align:center}
+#relayChecked{display:block;margin-top:4px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+#controlBadge{display:inline-block;border-radius:8px;color:var(--accent);background:var(--mint);padding:3px 7px}
 #handoff.locked #controlBadge{color:inherit;background:#fff3e0}
 #desktopHint{min-width:0;overflow-wrap:anywhere}
 #reload{color:var(--accent);flex:none;font-size:13px;padding:5px}

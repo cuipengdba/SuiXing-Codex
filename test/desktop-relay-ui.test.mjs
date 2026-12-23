@@ -427,3 +427,21 @@ test('the pairing summary and composer explain the project, desktop queue, turn 
   assert.match(a.ui.relayReadiness.textContent,/仅普通发送.*项目权限/);
   assert.equal(writes(a).length,0);
 });
+
+test('mobile displays separate desktop delivery stages with a check time and never posts to reconcile a stage',async()=>{
+  const p=phone();
+  await settle();
+  for(const [desktopStage,label,mode] of [['queued','已交桌面','waiting'],['unknown','待核对','waiting'],
+      ['received','桌面已收到','desktop'],['answering','已开始回答','desktop'],['answering','已开始回答','ready']]){
+    p.thread.control={mode,desktopDelivery:desktopStage==='answering'?'received':desktopStage,desktopStage,
+      canSend:mode==='ready',desktopCheckedAt:Date.now()};
+    await p.run('refresh()');
+    assert.equal(p.ui.controlBadge.textContent,label);
+    assert(!p.ui.relayChecked.hidden);
+    assert.match(p.ui.relayChecked.textContent,/\d\d:\d\d:\d\d 核对/);
+  }
+  p.thread.control={mode:'ready',canSend:true};
+  await p.run('refresh()');
+  assert(p.ui.relayChecked.hidden);
+  assert.equal(writes(p).length,0);
+});

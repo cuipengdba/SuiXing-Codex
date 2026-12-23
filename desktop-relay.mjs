@@ -1,7 +1,9 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {fault} from './jobs.mjs';
 import {Receipts} from './receipts.mjs';
 
+const fingerprint=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const context=t=>fingerprint([t.accountKey,t.id,t.remote,t.rootId,t.dir||'',t.workspace]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const stale=()=>fault('原会话状态已变化，请刷新并核对最新消息。',409);
 const uncertain=()=>fault('尚未核对到电脑端回执。请保留草稿，先检查原会话，勿重复发送。',503);
@@ -14,7 +16,12 @@ export class DesktopRelay{
     this.jobs=jobs;
     this.log=new Receipts(file);
     this.active=new Map();
-    this.tracked=new WeakMap();
+    this.tracked=new Map();
+    for(const r of this.log.entries.values()){
+      const relay=r.relay;
+      if(!/^[0-9a-f]{64}$/.test(relay?.client)||!/^[0-9a-f]{64}$/.test(relay.scope))continue;
+      this.tracked.set(relay.scope,{r,restarted:true});
+    }
   }
   // Cache only a capability of the current Codex process, never queue data.
   // This check is optional and must not delay ordinary state/history polling.
@@ -71,28 +78,54 @@ export class DesktopRelay{
       op.worker?.close();
     }
   }
-  observe(t,clientIds){
-    const row=this.tracked.get(t);
-    if(!row||row.received||row.account!==t.accountKey||row.remote!==t.remote)return;
-    if(clientIds?.includes(row.clientId)){
-      row.received=true;
+  tracking(t){
+    if(t.source!=='desktop'||!t.accountKey||t.accountKey!==this.jobs.bridge.accountKey)return;
+    const row=this.tracked.get(context(t));
+    if(row&&row.r.id===t.id&&this.log.entries.get(row.r.key)===row.r)return row;
+  }
+  observe(t,clientIds,answerIds,latestClients){
+    const row=this.tracking(t);
+    if(!row)return;
+    const meta=row.r.relay;
+    // Only persist transitions, not every read. The original reservation is
+    // enough to recheck saved history after a crash or failed disk update.
+    const matches=id=>typeof id==='string'&&fingerprint(id)===meta.client;
+    row.older=latestClients&&!latestClients.some(matches);
+    const found=clientIds?.some(matches);
+    if(meta.receivedAt&&!found)return;
+    row.checkedAt=Date.now();
+    if(!found)return;
+    let changed=false;
+    if(!meta.receivedAt){
+      meta.receivedAt=row.checkedAt;changed=true;
       t.writerBusy=false;
       t.lastError=null;t.errorHead=null;
       t.status='idle';
     }
+    if(!meta.startedAt&&answerIds?.some(matches)){
+      meta.startedAt=row.checkedAt;changed=true;
+    }
+    if(changed)this.log.flush();
   }
   blocked(t){
-    const row=this.tracked.get(t);
-    return this.active.has(t.id)||!!(row&&!row.received);
+    const row=this.tracking(t);
+    return this.active.has(t.id)||!!(row&&!row.r.relay.receivedAt);
   }
-  delivery(t,owner,requestId){
-    const row=this.tracked.get(t);
-    if(!row||row.owner!==owner||row.account!==this.jobs.bridge.accountKey||
-      row.remote!==t.remote||requestId&&requestId!==row.requestId)return;
-    if(row.received)return 'received';
-    if(!row.accepted||Date.now()-row.at>90000)return 'unknown';
-    return 'queued';
+  progress(t,owner,requestId){
+    const current=this.tracking(t),account=this.jobs.bridge.accountKey;
+    const r=requestId?this.log.entry(requestId):current?.r;
+    if(!r?.relay||r.id!==t.id||r.relay.scope!==context(t)||account!==t.accountKey||
+       !this.log.owns(r,owner,account)&&!(owner==='desktop'&&!requestId))return {};
+    const row=current?.r===r?current:null;
+    const meta=r.relay;
+    if(!requestId&&row?.older&&meta.receivedAt)return {};
+    const desktopDelivery=meta.receivedAt?'received':
+      row&&!row.restarted&&r.acceptedAt&&Date.now()-r.acceptedAt<=90000?'queued':'unknown';
+    const desktopStage=meta.startedAt?'answering':desktopDelivery;
+    const desktopCheckedAt=row?.checkedAt||meta.startedAt||meta.receivedAt||r.acceptedAt;
+    return {desktopDelivery,desktopStage,desktopCheckedAt};
   }
+  delivery(t,owner,requestId){return this.progress(t,owner,requestId).desktopDelivery}
   visible(id,allowed){
     const t=this.jobs.threads.find(t=>t.id===id);
     return !!t&&this.jobs.visible(t)&&allowed(t);
@@ -102,12 +135,16 @@ export class DesktopRelay{
     if(r.status==='unknown'){
       // A queue RPC may have arrived even though the response was lost.
       // Recover only on the same device after an exact match in saved history.
-      const t=this.jobs.threads.find(row=>this.delivery(row,owner,requestId)==='received');
-      if(t&&this.jobs.visible(t)&&allowed(t))return {requestId,id:t.id,status:'accepted',delivery:'received'};
+      const id=this.log.entry(requestId)?.id;
+      if(id&&this.visible(id,allowed)){
+        const progress=this.progress(this.jobs.find(id),owner,requestId);
+        if(progress.desktopDelivery==='received')return {requestId,id,status:'accepted',delivery:'received',...progress};
+      }
     }
     if(r.status!=='accepted')return r;
     const t=this.jobs.find(r.id);
-    return {...r,delivery:this.delivery(t,owner,requestId)||'unknown'};
+    const progress=this.progress(t,owner,requestId);
+    return {...r,delivery:progress.desktopDelivery||'unknown',...progress};
   }
   async send(input,owner,allowed,queue){
     const {id,text,revision,requestId}=input;
@@ -155,24 +192,25 @@ export class DesktopRelay{
           fault('原会话队列中可能还有消息，请等待处理并刷新。',409);
         await j.verifyHead(t,expected);
         guard();
-        const row={requestId,owner,remote,account,clientId:randomUUID(),at:Date.now()};
+        const clientId=randomUUID(),scope=context(t);
         // Reserve before the only write. Never equate disappearance from the
         // native queue with delivery. Only a userMessage matching clientId counts.
-        reserve(id);
-        this.tracked.set(t,row);
+        reserve(id,{client:fingerprint(clientId),scope});
+        const r=this.log.entry(requestId);
+        this.tracked.set(scope,{r});
         t.checked=0;t.revision=randomUUID();
         t.messages=t.messages.filter(m=>m!==t.lastError);
         t.lastError=null;t.errorHead=null;t.status='idle';t.writerBusy=false;
         try{
-          const result=await worker.call('thread/queue/add',{threadId:remote,clientUserMessageId:row.clientId,
+          const result=await worker.call('thread/queue/add',{threadId:remote,clientUserMessageId:clientId,
             input:[{type:'text',text:text.trim(),text_elements:[]}]});
           const sent=result?.queuedSubmission;
-          if(!sent?.id||typeof sent.id!=='string'||sent.clientUserMessageId!==row.clientId)uncertain();
-          row.accepted=true;
+          if(!sent?.id||typeof sent.id!=='string'||sent.clientUserMessageId!==clientId)uncertain();
           return {id};
         }catch(e){
           if(e?.rpcCode===-32601||e?.rpcCode===-32602){
-            this.tracked.delete(t);
+            this.tracked.delete(scope);
+            delete r.relay;this.log.flush();
             unsupported();
           }
           uncertain();
@@ -183,6 +221,7 @@ export class DesktopRelay{
       }
     });
     if(!authorized())fault('设备授权已变化，请检查电脑原会话。',403);
-    return {...r,delivery:this.delivery(t,owner,requestId)||'unknown'};
+    const progress=this.progress(t,owner,requestId);
+    return {...r,delivery:progress.desktopDelivery||'unknown',...progress};
   }
 }

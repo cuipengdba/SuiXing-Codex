@@ -192,7 +192,7 @@ export class Jobs {
       // the desktop has completed a newer turn. Keep real, current failures.
       if(t.source==='desktop'&&t.status==='error'&&!t.lastError&&page.completed&&
          !busy&&page.updatedAt>t.updatedAt)t.status='idle';
-      this.relay.observe(t,page.clientIds);
+      this.relay.observe(t,page.clientIds,page.answerIds,page.latestClients);
       t.messages=page.messages;
       if(t.lastId!==page.lastId||!t.review||t.seenGeneration!==gen){
         t.review=new Review(t,this.spaces);
@@ -212,9 +212,10 @@ export class Jobs {
     return pending;
   }
   control(t,owner){
-    const desktopDelivery=this.relay.delivery(t,owner);
+    const delivery=this.relay.progress(t,owner);
+    const {desktopDelivery}=delivery;
     if(this.relay.blocked(t))return {mode:'waiting',source:'history',canSend:false,canStop:false,canApprove:false,
-      ...(desktopDelivery?{desktopDelivery}:{}),
+      ...delivery,
       note:desktopDelivery==='queued'?'已进入电脑原会话队列，等待桌面端接收。':desktopDelivery==='unknown'?'尚未核对到原会话消息，请先查看记录，勿重复发送。':'原会话投递中，请稍候。'};
     if(this.forks.active.has(t.id))return {mode:'waiting',source:'history',canSend:false,canStop:false,canApprove:false,note:'正在核对分支对话，请稍候。'};
     const job=this.active.get(t.id);
@@ -237,7 +238,7 @@ export class Jobs {
       mode==='ready'?'本轮已结束，发送时核对原对话写入权。':
       mode==='desktop'?'电脑正在执行。当前轮次由电脑处理，可先写草稿，结束后手动发送。':
       '暂时无法确认本轮是否结束，请先保留草稿并刷新进度。';
-    return {mode,...(desktopDelivery?{desktopDelivery}:{}),...(writerBusy?{writerBusy}:{}),source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
+    return {mode,...delivery,...(writerBusy?{writerBusy}:{}),source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
   }
   async get(id,owner,views){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);

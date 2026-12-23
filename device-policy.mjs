@@ -75,7 +75,12 @@ export class DevicePolicy{
     return row;
   }
   threadResult(t){
-    if(!this.readOnly)return t;
+    if(!this.readOnly){
+      if(!t.control?.desktopDelivery||this.canRelay(t))return t;
+      const {desktopDelivery,desktopStage,desktopCheckedAt,...control}=t.control;
+      if(control.mode==='waiting')control.note='请等电脑更新原会话后再核对。';
+      return {...t,control};
+    }
     return {...t,approval:undefined,activity:undefined,timeline:undefined,question:undefined,control:{mode:'readOnly',source:t.control?.source,
       canSend:false,canApprove:false,canStop:false,note:'此设备只能查看对话和下载已授权文件。'}};
   }

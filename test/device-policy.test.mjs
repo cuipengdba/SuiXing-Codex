@@ -135,3 +135,11 @@ test('device audit is bounded and stores only coarse event metadata',()=>{
   records[0].device='injected';
   assert.equal(audit.list()[0].device,'浏览器');
 })
+
+test('removing direct send permission also hides the previous delivery status and check time',()=>{
+  const control={mode:'waiting',desktopDelivery:'received',desktopStage:'answering',desktopCheckedAt:12345,note:'private receipt'};
+  const {policy}=sample(['other']);
+  const filtered=policy.threadResult({rootId:'other',control}).control;
+  for(const field of ['desktopDelivery','desktopStage','desktopCheckedAt'])assert(!(field in filtered));
+  assert.notEqual(filtered.note,control.note);
+});

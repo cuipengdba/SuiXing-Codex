@@ -42,10 +42,16 @@ export class Receipts{
       fault('电脑无法保存发送回执，请检查原对话，再决定下一步。',503);
     }
   }
+  owns(r,owner,account){
+    return !!owner&&!!account&&r?.owner===hash([owner,account]);
+  }
+  entry(requestId){
+    return validKey(requestId)?this.entries.get(hash(requestId)):undefined;
+  }
   read(requestId,owner,account,visible){
     if(!validKey(requestId))fault('发送编号无效。');
     const key=hash(requestId),live=this.pending.get(key),r=this.entries.get(key)||live;
-    if(!account||!r||r.owner!==hash([owner,account]))fault('没有找到这次发送的回执。',404);
+    if(!this.owns(r,owner,account))fault('没有找到这次发送的回执。',404);
     if(live)return {requestId,status:'pending'};
     if(!r.acceptedAt||!visible(r.id))return {requestId,status:'unknown'};
     return {requestId,id:r.id,status:'accepted',acceptedAt:r.acceptedAt};
@@ -66,8 +72,11 @@ export class Receipts{
     this.prune();
     if(this.entries.size+this.pending.size>=capacity)fault('最近发送请求过多，请稍后再试。',429);
     const entry={key,intent,owner:principal};
-    const reserve=id=>{
+    const reserve=(id,relay)=>{
       const record={...entry,id,createdAt:Date.now()};
+      // The desktop queue's ID must be durable before the one possible write.
+      // No message, raw client ID, account, path or queue payload is retained.
+      if(relay)record.relay={client:relay.client,scope:relay.scope};
       this.entries.set(key,record);
       try{this.flush()}catch(e){this.entries.delete(key);throw e}
       // A fork's new ID is allocated by Codex after the durable reservation.

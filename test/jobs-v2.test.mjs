@@ -1099,3 +1099,99 @@ test('queue support checks only an eligible project and never resumes, enqueues 
   await settle();
   assert.equal(check(),'unknown');
 });
+
+async function restartRelay(t,f){
+  f.jobs.close();
+  const j=new Jobs(f.spaces,f.storage,f.bridge,f.create);
+  t.after(()=>j.close());
+  await j.catalog.refresh();
+  return j;
+}
+test('a relay reservation interrupted before acceptance or after enqueue is rechecked on restart only by exact ID',async t=>{
+  for(const failure of ['before','after','success']){
+    const f=await desktopFixture(t,false);
+    const {jobs,from,id,v,control,send,storage,head}=f;
+    let client,actual=0;
+    control.onAdd=({clientUserMessageId})=>{
+      client=clientUserMessageId;
+      const raw=fs.readFileSync(path.join(path.dirname(storage),'desktop-receipts.json'),'utf8');
+      assert(JSON.parse(raw)[0].relay.client);
+      for(const privateValue of [v.text,v.requestId,client,from,f.bridge.accountKey,f.root])assert(!raw.includes(privateValue));
+      if(failure==='before')throw Error('interrupted before enqueue');
+      actual++;
+      if(failure==='after')throw Error('lost response');
+      return {queuedSubmission:{id:randomUUID(),clientUserMessageId}};
+    };
+    if(failure==='success')assert.equal((await send()).delivery,'queued');
+    else await assert.rejects(send(),status(503));
+    const service=await restartRelay(t,f);
+    const receipt=()=>service.relay.receipt(v.requestId,from,()=>true);
+    const read=async owner=>{
+      service.find(id).checked=0;
+      return (await service.get(id,owner)).control;
+    };
+    let c=await read(from);
+    assert.equal(c.desktopStage,'unknown');
+    assert(!c.canSend&&c.desktopCheckedAt>0);
+    assert.equal((await read('other')).desktopStage,undefined);
+    assert.equal((await read('desktop')).desktopStage,'unknown');
+    assert.throws(()=>service.relay.receipt(v.requestId,'other',()=>true),status(404));
+    assert.equal(service.relay.receipt(v.requestId,from,()=>false).status,'unknown');
+    await assert.rejects(service.relay.send({...v,requestId:randomUUID()},from,()=>true),status(409));
+    const user=clientId=>({type:'userMessage',content:[{type:'text',text:v.text}],clientId});
+    const answer={type:'agentMessage',text:'回答'};
+    head.id=randomUUID();
+    head.items=[user(randomUUID()),answer];
+    assert.equal((await read(from)).desktopStage,'unknown');
+    if(failure!=='before'){
+      head.items.push(user(client));
+      c=await read(from);
+      assert.equal(c.desktopStage,'received');
+      assert.equal(receipt().delivery,'received');
+      assert.equal(c.desktopDelivery,'received');
+      assert(c.canSend);
+      head.items.push({type:'agentMessage',text:' '});
+      assert.equal((await read(from)).desktopStage,'received');
+      head.items.push(answer);
+      c=await read(from);
+      assert.equal(c.desktopStage,'answering');assert.equal(c.desktopDelivery,'received');
+      assert.equal(receipt().desktopStage,'answering');
+      assert.equal((await read('other')).desktopStage,undefined);
+      assert.equal((await read('desktop')).desktopStage,'answering');
+      const next=await restartRelay(t,{...f,jobs:service});
+      assert.equal((await next.get(id,from)).control.desktopStage,'answering');
+      head.id=randomUUID();head.items=[user(randomUUID()),answer];
+      next.find(id).checked=0;
+      assert.equal((await next.get(id,from)).control.desktopStage,undefined);
+    }else{
+      assert.equal(receipt().status,'unknown');
+    }
+    assert.equal(actual,failure==='before'?0:1);
+    assert.equal(control.writes,1);
+  }
+});
+test('two identical relay messages keep separate receipts after restart and never cross thread scope',async t=>{
+  const f=await desktopFixture(t,false);
+  const {id,v,send,control,seen,from,head}=f;
+  await send();
+  const first=control.sent.clientUserMessageId;
+  const page=await seen();
+  const second={...v,requestId:randomUUID(),revision:page.revision};
+  await send(second);
+  const last=control.sent.clientUserMessageId;
+  assert.notEqual(first,last);
+  const j=await restartRelay(t,f);
+  const read=req=>j.relay.receipt(req.requestId,from,()=>true);
+  assert.equal((await j.get(id,from)).control.desktopStage,'unknown');
+  assert.equal(read(v).delivery,'received');
+  assert.equal(read(second).delivery,'unknown');
+  head.items.push({type:'userMessage',clientId:last,content:[{type:'text',text:v.text}]});
+  const thread=j.find(id);
+  thread.checked=0;
+  assert.equal((await j.get(id,from)).control.desktopStage,'received');
+  assert.equal(read(second).delivery,'received');
+  assert.equal(j.relay.delivery({...thread,rootId:'different'},from),undefined);
+  assert.equal(j.relay.delivery({...thread,workspace:'different'},from),undefined);
+  assert.equal(j.relay.delivery({...thread,accountKey:randomUUID()},from),undefined);
+  assert.equal(control.writes,2);
+});
