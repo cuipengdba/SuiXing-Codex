@@ -129,6 +129,7 @@
       <button id="recoveryJump" type="button" hidden>查看更新</button>
       <button id="recoveryClose" type="button" aria-label="收起更新提示" hidden><svg class="icon"><use href="#cross"/></svg></button>
     </div>
+    <nav id="arrivalLinks" aria-label="跳转到离开后更新的内容" hidden></nav>
     <section id="findBar" role="search" aria-label="查找当前对话已加载的问答" hidden>
       <div class="findRow">
         <input type="search" id="findText" maxlength="120" placeholder="查找已加载的问答" aria-label="查找已加载的问答" enterkeyhint="next" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
@@ -171,6 +172,7 @@
         </details>
         <div id="working" hidden><i></i><i></i><i></i>正在处理</div>
         <div id="progress" hidden><span id="step"></span><button id="exportOpen" aria-label="生成交接摘要或导出对话">交接</button><button id="findToggle" aria-controls="findBar" aria-expanded="false" aria-label="查找当前对话"><svg class="icon"><use href="#search"/></svg>查找</button><button id="syncNow" aria-label="刷新当前对话"><svg class="icon"><use href="#refresh"/></svg><span id="synced"></span></button></div>
+        <div id="turnEvidence" hidden></div>
         <section id="changeSummary" hidden>
           <h2 id="changeTitle">文件改动</h2>
           <div id="changedFiles"></div>

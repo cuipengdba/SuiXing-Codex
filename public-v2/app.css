@@ -62,6 +62,11 @@ header{display:flex;align-items:center;gap:8px;flex:none;width:min(100%,930px);m
 #recoveryText{flex:1;overflow-wrap:anywhere}
 #recovery button{min-height:40px;color:var(--accent);font-weight:600}
 #recoveryClose{display:grid;place-items:center;width:36px}
+#arrivalLinks{display:flex;flex:none;gap:6px;align-items:center;overflow-x:auto;background:var(--soft);padding:0 14px 5px;scrollbar-width:none}
+#arrivalLinks button{flex:none;min-height:36px;padding:4px 10px;border-radius:12px;background:var(--mint);color:var(--accent);font-size:13px;font-weight:600}
+#turnEvidence{color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere;padding:0 0 6px}
+.message[data-arrival]{scroll-margin-top:12px}
+.message[data-arrival]::before{content:attr(data-arrival);display:block;font-size:13px;font-weight:600;color:var(--accent);border-top:2px solid var(--accent);padding-top:5px;margin-bottom:8px}
 #scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;scroll-padding-bottom:40px}
 #welcome{width:min(100%,448px);margin:auto;padding:42px 24px 72px;text-align:center}
 .logo{width:48px;height:48px;margin:0 auto 18px}

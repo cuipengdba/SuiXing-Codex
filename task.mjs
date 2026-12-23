@@ -169,6 +169,7 @@ export class Task{
     if(this.done)return;
     if(!r?.turn?.id)fault('没有收到本轮任务编号，请刷新检查结果。',409);
     this.turn=r.turn.id;this.record('已开始执行');
+    t.reportedModel=typeof r.turn.model==='string'?r.turn.model:undefined;
     t.liveStep='正在处理指令';t.lastEventAt=Date.now();
     const waiting=this.starting;this.starting=null;
     for(const event of waiting)this.event(event);

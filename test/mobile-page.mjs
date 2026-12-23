@@ -19,6 +19,7 @@ class Element {
     };
   }
   get childElementCount() { return this.children.length; }
+  get lastChild() { return this.children.at(-1); }
   get isConnected() { return true; }
   getAttribute(key) { return this[key]; }
   append(...nodes) {
@@ -27,8 +28,9 @@ class Element {
   }
   prepend(...nodes) { this.children.unshift(...nodes); }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
-  replaceWith(node) { this.parent.children.splice(this.parent.children.indexOf(this),1,node); }
+  replaceWith(node) { node.parent=this.parent;this.parent.children.splice(this.parent.children.indexOf(this),1,node); }
   remove() { if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this); }
+  scrollIntoView() { this.scrolled=(this.scrolled || 0)+1; }
   addEventListener(name,callback) {
     const old=this['on'+name];
     this['on'+name] = (...args)=>{old?.(...args);callback(...args);};

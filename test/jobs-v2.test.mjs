@@ -109,6 +109,20 @@ async function fixture(t,{legacy,override,onConnect}={}) {
   return {jobs,workers,spaces,root,thread,head,remote,id,open,storage,old,bridge,create};
 }
 
+test('thread model evidence and the recorded turn model cannot be replaced with the next input preference',async t=>{
+  const {jobs,open,id,head,thread}=await fixture(t);
+  await open();
+  jobs.find(id).model='unconfirmed-choice';
+  const initial=await jobs.get(id);
+  assert.equal(initial.turnReport.model,'demo');assert.equal(initial.turnReport.modelSource,'thread');
+  head.model='demo';jobs.find(id).checked=0;
+  const reported=await jobs.get(id);
+  assert.equal(reported.turnReport.model,'demo');assert.equal(reported.turnReport.modelSource,'turn');
+  delete head.model; delete thread.model;
+  await jobs.catalog.refresh(true);jobs.find(id).checked=0;
+  assert.equal((await jobs.get(id)).turnReport.model,undefined);
+});
+
 test('desktop reminder follows one turn from approval through failure without exposing raw flags or taking over',async t=>{
   const {jobs,open,id,head,thread,workers}=await fixture(t);
   thread.status={type:'active',activeFlags:['waitingOnApproval','private-info']};

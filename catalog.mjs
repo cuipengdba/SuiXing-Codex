@@ -196,6 +196,7 @@ export class Catalog{
       ...(withProgress?{completed:last?.status==='completed',...relayEvidence(r.data),
         progress:savedStep(last),running:last?.status==='inProgress',
         outcome:!blockedTurn(last)?last.status:undefined,
+        reportedModel:typeof last?.model==='string'?last.model:undefined,
         changes:(last?.items||[]).filter(item=>item.type==='fileChange').slice(-100)}:{}),
       desktopBusy:!lastId||blockedTurn(last),lastId,headKey,updatedAt:1000*(last?.completedAt||last?.startedAt||0)};
   }

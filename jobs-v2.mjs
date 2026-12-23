@@ -200,6 +200,7 @@ export class Jobs {
       }
       t.runningOnDesktop=page.running||this.catalog.runtime.get(t.remote)?.type==='active';
       t.savedOutcome=page.outcome;
+      t.reportedModel=page.reportedModel;
       t.savedStep=this.catalog.blocked(t.remote)&&!page.desktopBusy?'等待电脑保存最新进度':page.progress;
       if(t.lastError){t.errorHead=page.lastId;t.messages.push(t.lastError)}
       t.seenGeneration=gen;t.headKey=page.headKey;t.lastId=page.lastId;t.olderCursor=page.olderCursor;t.desktopBusy=busy;
@@ -250,8 +251,12 @@ export class Jobs {
       control.mode!=='ready'?'checking':
       t.lastError?.role==='status'?'interrupted':t.lastError?'failed':t.savedOutcome||'checking';
     const id=job?job.turn:control.mode==='desktop'&&t.savedOutcome?null:t.lastId;
-    const key=id?createHash('sha256').update(id).digest('hex').slice(0,24):undefined;
-    return {phase,key};
+    const key=typeof id==='string'&&id?createHash('sha256').update(id).digest('hex').slice(0,24):undefined;
+    // t.model is an input preference, not evidence of which model ran.
+    const reported=key && t.reportedModel;
+    const model=reported || (!job && this.catalog.entries.get(t.remote)?.model);
+    const known=typeof model==='string' && model.length<=120 && this.catalog.models.some(m=>m.id===model);
+    return {phase,key,...(known?{model,modelSource:reported?'turn':'thread'}:{})};
   }
   async get(id,owner,views){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);

@@ -923,6 +923,7 @@ function clearThread() {
   conversationView++;
   readingPaused = !!selected;
   readingNotice = null;
+  clearArrivals();
   showRecovery();
   clearEditor();
   closeSlash();
@@ -1112,12 +1113,13 @@ function controls() {
   visible('reload',locked);
   visible('progress',!!current);
   const step = !online ? '正在重连，显示上次进度' :
-    delivery==='queued' ? '等待电脑接收' : delivery==='unknown' ? '原会话回执待核对' : thread?.progress ||
-    (thread?.approval ? '等待你的确认' : locked ? '电脑上的任务尚未结束' : isRunning ? '电脑正在处理' : '已载入最近的消息');
+    delivery==='queued' ? '等待电脑接收' : delivery==='unknown' ? '原会话回执待核对' :
+    verifiedProgress(thread);
   write('step',step);
   const stamp = thread?.syncedAt || lastSync;
   const clock = stamp ? new Date(stamp).toTimeString().slice(0,8) : '';
   write('synced',clock ? clock + ' 同步' : '刷新');
+  renderEvidence(current,clock);
   visible('receipt',!!d.pending && !d.posting);
   if (d.pending) {
     const missing = !d.pending.relay && d.pending.status === 'missing';
@@ -2073,6 +2075,7 @@ function persistBookmarks() {
 function forgetReading() {
   clearTimeout(readingTimer);
   readingPaused = false; readingNotice = null;
+  clearArrivals(); write('turnEvidence',''); visible('turnEvidence',false);
   bookmarks.clear(); persistBookmarks();
   visible('recovery',false); write('recoveryText','');
 }
@@ -2105,7 +2108,8 @@ function rememberReading() {
     Array.from(rows).findIndex(row => row.getBoundingClientRect().bottom > top) : -1;
   const offset = index < 0 ? 0 : rows[index].getBoundingClientRect().top - top;
   const mark = {room:readingRoom(current),y:scrollPane.scrollTop,pinned,offset,
-    anchor:messageStamp(items[index]),last:messageStamp(items.at(-1)),count:items.length};
+    anchor:messageStamp(items[index]),last:messageStamp(items.at(-1)),count:items.length,
+    at:items.at(-1)?.at,previous:messageStamp(items.at(-2)),details:arrivalStamp(current)};
   bookmarks.delete(selected); bookmarks.set(selected,mark);
   if (bookmarks.size > 40) bookmarks.delete(bookmarks.keys().next().value);
   persistBookmarks();
@@ -2126,6 +2130,99 @@ function verifyReturn() {
   pauseReading();
   refresh();
 }
+function verifiedProgress(t) {
+  if (t?.question || t?.turnReport?.phase==='question') return '等待回答';
+  if (t?.approval || t?.turnReport?.phase==='approval') return '等待审批';
+  if (t?.progress) return t.progress;
+  const phase=t?.turnReport?.phase;
+  return phase && phase!=='checking' && Object.hasOwn(watchLabels,phase) ? watchLabels[phase] : '暂无进度事件';
+}
+function renderEvidence(t,clock) {
+  const report=t?.turnReport;
+  const label=report?.modelSource==='turn'?'本轮模型':report?.modelSource==='thread'?'电脑记录的会话模型':'';
+  const model=label && modelById(report.model);
+  const empty=verifiedProgress(t)==='暂无进度事件';
+  const pieces=[];
+  if (model) pieces.push(label+' · '+(model.name || model.id));
+  if ((!model || empty || !online) && clock) pieces.push('上次同步 '+clock);
+  visible('turnEvidence',!!t && !!pieces.length);
+  write('turnEvidence',t ? pieces.join('　') : '');
+}
+function arrivalStamp(t) {
+  return readingTag(JSON.stringify([t.changes?.map(c=>c.id),t.approval?.id,t.question?.id,
+    ['question','approval'].includes(t.turnReport?.phase) ? t.turnReport.phase : '']));
+}
+// Head pages slide as turns accumulate. Match the old boundary by content
+// and server timestamp. Prefer the previous index for repeated messages.
+function arrivalBoundary(items,b) {
+  if (!b.count) return {from:0};
+  const same=(item,key)=>item && messageStamp(item)===key;
+  if (same(items[b.count-1],b.last)) return {from:b.count};
+  const match=items.findLastIndex(m=>same(m,b.last));
+  if (match>=0) return {from:match+1};
+  if (b.previous && same(items[b.count-2],b.previous)) return {from:b.count-1,edited:true};
+  if (b.at>0) {
+    const next=items.findIndex(m=>m.at>=b.at);
+    if (next>=0) return {from:next,edited:items[next].at===b.at,partial:true};
+  }
+  // Never present all loaded messages as new when the previous page was lost.
+  return {from:items.length,partial:true};
+}
+let markedArrival;
+function clearArrivals() {
+  if (markedArrival) delete markedArrival.dataset.arrival;
+  markedArrival=null;
+  visible('arrivalLinks',false);
+  $('arrivalLinks').replaceChildren();
+}
+function jumpArrival(view,node) {
+  if (!node?.isConnected || !online || !snapshot.ready || !view || view!==readingNotice ||
+      current?.id!==view.id || selected!==view.id || view.base.room!==readingRoom(current)) return;
+  closeFind();
+  node.scrollIntoView?.({block:'start'});
+}
+function renderArrivals(t) {
+  clearArrivals();
+  const view=readingNotice;
+  if (!view || view.id!==t.id || view.base.room!==readingRoom(t)) return;
+  const items=t.messages || [], rows=$('messages').children;
+  const {from,partial,edited}=arrivalBoundary(items,view.base);
+  const answers=[];
+  for (let i=from;i<items.length;i++) if (items[i].role==='assistant') answers.push(rows[i]);
+  const files=[...$('changedFiles').children,...$('approvalFiles').children];
+  const pending=pendingQuestions();
+  const approval=t.approval && t.control?.canApprove===true && (!t.approval.expires || t.approval.expires>Date.now()+serverDelta);
+  const links=$('arrivalLinks');
+  function link(label,nodes) {
+    if (!nodes.length) return;
+    const button=make('button','',label);
+    button.type='button';
+    let index=0;
+    button.onclick=()=>{
+      if (!button.isConnected || view!==readingNotice || !online) return;
+      const node=nodes[index];
+      if (node.hidden) return toast('内容已变化，请刷新后查看。');
+      jumpArrival(view,node);
+      if (nodes.length>1) {
+        index=(index+1)%nodes.length;
+        button.textContent=label+' · 再点看第 '+(index+1)+' 项';
+      }
+    };
+    links.append(button);
+  }
+  link(answers.length+' 条回答',answers);
+  link(files.length+' 项文件改动',files);
+  if (pending) link('待答 '+pending.items.length+' 题',[$('openQuestions')]);
+  if (approval) link('待审批',[$('approval')]);
+  if (!pending && !approval && ['approval','question'].includes(t.turnReport?.phase))
+    link(watchLabels[t.turnReport.phase]+' · 原设备',[$('progress')]);
+  view.label=partial?'历史已更新 · 仅统计已加载内容':edited?'上次离开后回答已更新':
+    from<items.length?'上次离开后新增':'上次离开后进度有变化';
+  markedArrival=rows[from];
+  if (markedArrival) markedArrival.dataset.arrival=view.label;
+  view.first=markedArrival || files[0] || (pending && $('openQuestions')) || (approval && $('approval')) || $('progress');
+  showRecovery();
+}
 function showRecovery() {
   const stale = !!current && (!online || !snapshot.ready || readingPaused);
   const updated = !stale && !!readingNotice && readingNotice.id === selected;
@@ -2133,19 +2230,25 @@ function showRecovery() {
   const time = at ? new Date(at).toTimeString().slice(0,8) : '';
   visible('recovery',stale || updated);
   write('recoveryText',stale ? '正在重连 · 消息和进度为' + (time || '上次') + '的快照' :
-    updated ? '离开后对话有更新，请核对后再发送。' : '');
+    updated ? readingNotice.label : '');
+  visible('arrivalLinks',updated && !!$('arrivalLinks').childElementCount);
+  write('recoveryJump',updated && markedArrival?'从首条读':'查看更新');
   visible('recoveryJump',updated); visible('recoveryClose',updated);
 }
 $('recoveryJump').onclick = () => {
   if (readingNotice?.id !== selected || !online) return;
-  closeFind(); end(); $('recoveryClose').onclick();
+  jumpArrival(readingNotice,readingNotice.first);
 };
-$('recoveryClose').onclick = () => { readingNotice = null; showRecovery(); };
+$('recoveryClose').onclick = () => { readingNotice = null; clearArrivals(); showRecovery(); rememberReading(); };
 function resumeReading(t) {
   const b = bookmarks.get(t.id), items = t.messages || [];
   readingPaused = false;
   if (b && b.room === readingRoom(t)) {
-    if (b.last !== messageStamp(items.at(-1)) || b.count !== items.length) readingNotice = {id:t.id};
+    if (b.last !== messageStamp(items.at(-1)) || b.count !== items.length ||
+        b.details && b.details !== arrivalStamp(t)) {
+      readingNotice = {id:t.id,base:b};
+      renderArrivals(t);
+    }
     showRecovery();
     if (!findState && !b.pinned) {
       const index = b.anchor ? items.findIndex(m => messageStamp(m) === b.anchor) : -1;
@@ -2154,7 +2257,8 @@ function resumeReading(t) {
         scrollPane.getBoundingClientRect().top - b.offset : b.y;
       scrollPane.scrollTop = Math.max(0,y);
       visible('bottom',!nearBottom());
-    } else if (b.pinned) end();
+    } else if (b.pinned && markedArrival) jumpArrival(readingNotice,markedArrival);
+    else if (b.pinned) end();
   } else end();
   rememberReading();
 }
@@ -2877,7 +2981,8 @@ function renderThread(t) {
   const newApproval = (t.approval && current?.approval?.id !== t.approval.id) ||
     (t.question && current?.question?.id !== t.question.id);
   if (findState && (newApproval || current?.rootId !== t.rootId || current?.dir !== t.dir)) closeFind();
-  const pinned = !contentKey || nearBottom() || newApproval;
+  const beforeY = scrollPane.scrollTop;
+  const pinned = !contentKey || scrollPane.scrollHeight-beforeY-scrollPane.clientHeight < 8;
   current = t;
   if (key === contentKey) return;
   contentKey = key;
@@ -2934,8 +3039,9 @@ function renderThread(t) {
   write('detail',detail.startsWith(prefix) ? detail.slice(prefix.length) : detail);
   visible('detail',!!t.approval?.detail);
   renderChanges(t);
+  if (readingNotice) renderArrivals(t);
   if (pinned && !readingPaused) requestAnimationFrame(() => {
-    if (current === t && selected === t.id && !readingPaused) end();
+    if (current === t && selected === t.id && !readingPaused && scrollPane.scrollTop >= beforeY) end();
   });
 }
 $('earlier').onclick = async () => {
