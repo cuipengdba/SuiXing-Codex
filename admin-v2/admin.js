@@ -662,8 +662,8 @@ function controls() {
   if(byId('fixedEditor').open){
     for(const id of ['fixedProvider','fixedOrigin','fixedToken','fixedDays'])byId(id).disabled=disabled || !fixedEditable();
   }
-  byId('shutdown').disabled = disabled || !!statusData?.running || !!statusData?.tasks?.length;
-  const waiting=!!statusData?.tasks?.length || !!statusData?.running;
+  const waiting=!!statusData?.tasks?.length || !!statusData?.running || !!statusData?.queuedTasks;
+  byId('shutdown').disabled = disabled || waiting;
   byId('backup').disabled = disabled || waiting || !statusData?.diagnostics?.canSave;
   byId('checkUpdate').disabled = disabled || checkingVersion;
   byId('findPair').disabled = disabled;
@@ -681,23 +681,29 @@ function controls() {
 }
 function showUpgrade(data) {
   const remaining=data.tasks?.length||0;
-  put('upgradeJobs',data.running||remaining?
-    '还有'+(remaining?' '+remaining+' 项':'')+'任务待处理，请先完成或确认，再升级。':
+  const queueNote=data.queuedTasks?'队列中有 '+data.queuedTasks+' 项未完成。请在对应设备的「队列」中处理后再备份或停服。':'';
+  put('queueNotice',queueNote);
+  show('queueNotice',!!queueNote);
+  put('upgradeJobs',data.running||remaining||queueNote?
+    (data.running||remaining?'还有'+(remaining?' '+remaining+' 项':'')+'任务待处理，请先完成或确认，再升级。':'')+queueNote:
     '随行任务已结束，可以备份设置和对话索引。');
   const devices=data.devices||[];
   const note=data.fixed?.configured?'已配置固定入口，请核对连接和设备有效期。':
     data.networkMode==='private'?'请在手机访问区域核对私有入口。':
-    data.pending?.length?'请核对两端数字，选择项目和发送方式，再保存授权。':
+    data.pending?.some(r=>r.expires>Date.now())?'请核对两端数字，选择项目和发送方式，再保存授权。':
     data.network==='connecting'||data.network==='online'&&!data.verifiedAt?'正在验证手机入口，验证后再扫码。':
     data.network!=='online'?'重启后点「开启临时访问并配对」，等待入口验证。旧网址和配对将失效。':
+    data.link?.expires>Date.now()?'入口已验证，请扫码。核对两端数字，为自己的可信手机选择项目和直发权限。':
     devices.length?'已配对 '+devices.length+' 台，允许直发 '+devices.filter(d=>d.desktopRelay&&!d.readOnly).length+' 台。可在项目权限中核对。':
-    data.link?'入口已验证，请扫码。核对两端数字，为自己的可信手机选择项目和直发权限。':
     '入口已验证。生成一次性配对码，扫码后重新选择项目和发送方式。';
   put('upgradePair',note);
 }
 byId('findPair').onclick=()=>{
-  const id=statusData?.pending?.length?'requests':statusData?.devices?.length?'total':'pairTitle';
-  (byId(id)||byId('pairTitle')).scrollIntoView?.({block:'center'});
+  if(!statusData||stopped)return;
+  renderPair();
+  const id=!byId('requests').hidden?'requests':!byId('pairScan').hidden?'pairScan':
+    statusData.devices?.length&&statusData.network==='online'?'total':'pairNew';
+  byId(id).scrollIntoView?.({block:'center'});
 };
 byId('checkUpdate').onclick=async()=>{
   if(checkingVersion||busy||stopped||!statusData)return;
@@ -810,6 +816,9 @@ function disconnect() {
   put('networkNote','');
   byId('auditList').replaceChildren();
   byId('appVersion').hidden=true;
+  show('queueNotice',false);
+  put('upgradeJobs','服务未连接，暂时无法核对待处理任务。');
+  put('upgradePair','服务未连接，暂时无法核对配对状态。');
   put('diagnostics','电脑服务未连接。');
   byId('scopeEditor').close();byId('deviceRoots').replaceChildren();
   byId('fixedEditor').close();byId('fixedToken').value='';
@@ -847,15 +856,21 @@ async function post(path,payload,message,onError=toast) {
   clearTimeout(pollTimer);
   controls();
   try {
-      const reply=await call(path,payload);
-      if(path==='backup')put('backupNote','已核对 '+reply.count+' 个文件。备份位置 %LOCALAPPDATA%\\SuixingCodexCommunity-v01\\upgrades\\'+reply.name+'。请勿对外分享。');
+    if(path==='backup')put('backupNote','正在备份并核对项目设置和对话索引…');
+    const reply=await call(path,payload);
+    if(path==='backup'){
+      if(!Number.isInteger(reply.count)||reply.count<1||!reply.name)throw Error('未收到完整的备份结果，请核对后重试。');
+      put('backupNote','已核对 '+reply.count+' 个文件。备份位置 %LOCALAPPDATA%\\SuixingCodexCommunity-v01\\upgrades\\'+reply.name+'。请勿对外分享。');
+    }
     if (path==='shutdown') {
       stopped = true;
       disconnect();
     } else if (message) toast(message);
     return true;
   } catch (err) {
-    onError(err.name==='AbortError'?'请求超时，请检查当前状态。':err.message);
+    const reason=err.name==='AbortError'?'请求超时，请检查当前状态。':err.message;
+    if(path==='backup')put('backupNote','本次备份未确认成功。'+reason);
+    onError(reason);
     return false;
   } finally {
     busy = false;

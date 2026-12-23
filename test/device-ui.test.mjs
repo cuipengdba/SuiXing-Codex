@@ -11,7 +11,7 @@ function adminPermissions(){
     items:[],append(...items){this.items.push(...items)},replaceChildren(...items){this.items=items},
     addEventListener(name,fn){this['on'+name]=fn},
     get children(){return this.items},
-    setAttribute(name,value){this[name]=value},removeAttribute(name){delete this[name]},
+    setAttribute(name,value){this[name]=value},getAttribute(name){return this[name]},removeAttribute(name){delete this[name]},
     showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
     querySelector(selector){return this.items.find(n=>n.className?.split(" ").includes(selector.slice(1)))},
     querySelectorAll(){return this.items.map(row=>row.items[0]).filter(item=>item.checked)}
@@ -22,7 +22,7 @@ function adminPermissions(){
     setInterval(){},setTimeout(){},clearTimeout(){},AbortController,fetch:()=>new Promise(()=>{})});
   vm.runInContext(code,ctx);
   const run=script=>vm.runInContext(script,ctx);
-  run("statusData={roots:[{id:'r'}]};post=(route,data)=>requests.push({route,data})");
+  run("const originalPost=post;statusData={roots:[{id:'r'}]};post=(route,data)=>requests.push({route,data})");
   return {ui,requests,run};
 }
 
@@ -534,4 +534,51 @@ test('升级向导明确区分忙碌、可备份、入口核验和新配对状�
   await ui.checkUpdate.onclick();
   assert.match(ui.versionResult.textContent,/暂时无法/);
   assert(!ui.checkUpdate.disabled);
+});
+
+test('向导显示尚未交付的队列数量，处理完毕后允许停服和备份',()=>{
+  const {ui,run}=adminNetwork();
+  run("render({...statusData,diagnostics:{canSave:true},tasks:[],queuedTasks:3})");
+  assert(ui.backup.disabled&&ui.shutdown.disabled);
+  assert.match(ui.upgradeJobs.textContent,/队列中有 3 项/);
+  assert(!ui.queueNotice.hidden);
+  run("render({...statusData,queuedTasks:0})");
+  assert(!ui.backup.disabled&&!ui.shutdown.disabled);
+  assert(ui.queueNotice.hidden);
+  assert.match(ui.upgradeJobs.textContent,/可以备份/);
+});
+
+test('向导跳转至当前可见的扫码、授权或配对卡片，配对码优先于已有设备',()=>{
+  const {ui,run}=adminNetwork();
+  let target='';
+  for(const id of ['pairNew','pairScan','requests','total'])ui[id].scrollIntoView=()=>{
+    assert(!ui[id].hidden);
+    target=id;
+  };
+  ui.findPair.onclick();
+  assert.equal(target,'pairNew');
+  run("render({...statusData,network:'online',verifiedAt:1,devices:[{id:'d'}],link:{code:'1234',expires:Date.now()+60000}})");
+  assert.match(ui.upgradePair.textContent,/请扫码/);
+  ui.findPair.onclick();assert.equal(target,'pairScan');
+  run("render({...statusData,pending:[{id:'p',expires:Date.now()+60000}]})");
+  ui.findPair.onclick();assert.equal(target,'requests');
+  run("render({...statusData,pending:[],link:null})");
+  ui.findPair.onclick();assert.equal(target,'total');
+});
+
+test('再次备份时立即替换旧结果，失败提示一直保留至下次操作',async()=>{
+  const {ui,run}=adminNetwork();
+  run("post=originalPost;poll=async()=>{};call=async()=>({count:2,name:'previous-success'})");
+  await ui.backup.onclick();
+  assert.match(ui.backupNote.textContent,/previous-success/);
+  run("call=async()=>{throw Error('测试磁盘不可用')}");
+  const failed=ui.backup.onclick();
+  assert.match(ui.backupNote.textContent,/正在备份/);
+  await failed;
+  run("render(statusData)");
+  assert.match(ui.backupNote.textContent,/本次备份未确认成功.*磁盘/);
+  assert.doesNotMatch(ui.backupNote.textContent,/previous-success/);
+  run("call=async()=>({})");
+  await ui.backup.onclick();
+  assert.match(ui.backupNote.textContent,/未收到完整/);
 });

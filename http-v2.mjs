@@ -65,6 +65,18 @@ export function listener(services,pc){
   if(!generation.has(spaces))generation.set(spaces,{version:0,closing:false});
   const access=generation.get(spaces);
   const busy=()=>access.closing||jobs.active.size||jobs.forks?.active.size||jobs.relay?.active?.size;
+  // Queue entries live in memory and are cleared on shutdown. Only expose a
+  // count to the admin UI, never a different device's queue contents.
+  const queuedTasks=()=>{
+    let count=0;
+    for(const row of queue?.rows?.values()||[]){
+      if(['waiting','paused','running'].includes(row.status))count++;
+    }
+    return count;
+  };
+  const checkQueue=()=>{
+    if(queuedTasks())fault('还有未完成的排队任务。请在对应设备的「队列」中处理后再试。',409);
+  };
   const basic=()=>({ready:bridge.ready&&!jobs.failedSave,notice:jobs.failedSave?'电脑无法保存记录，正在重试。请检查磁盘空间。':bridge.notice,workspace:jobs.root,name:'我的 Windows 电脑'});
   async function route(req,res){
     const write=req.method==='POST';
@@ -117,7 +129,7 @@ export function listener(services,pc){
     }
     if(pc&&key.startsWith('/admin/')){
       if(!write&&key==='/admin/status')return json({...basic(),bundled:services.bundled===true,network:tunnel.network,networkNote:tunnel.networkNote,publicUrl:tunnel.publicUrl,installQr:tunnel.installQr,...(fixed?.deviceInfo()??pairs.info()),...jobs.admin(),
-        fixed:fixed?.info(),startup:{available:startup?.available===true,enabled:startup?.enabled===true},
+        queuedTasks:queuedTasks(),fixed:fixed?.info(),startup:{available:startup?.available===true,enabled:startup?.enabled===true},
         networkMode:tunnel.networkMode,privateOrigin:tunnel.privateOrigin,verifiedAt:tunnel.verifiedAt,phonePort:tunnel.port,audit:audit.list(),diagnostics:diagnostics(services)});
       if(!write)fault('无此功能。',404);
       const v=await body(req);
@@ -202,9 +214,11 @@ export function listener(services,pc){
         }
         case '/admin/check-update':return json(await latestRelease());
         case '/admin/backup':
+          checkQueue();
           if(busy()||jobs.failedSave)fault('请等任务和保存完成后再备份。',409);
           return json(backup(path.dirname(services.ticket)));
         case '/admin/shutdown':
+          checkQueue();
           if(busy())fault('请等待任务结束后再关闭。',409);
           access.closing=true;
           setTimeout(shutdown,180);break;

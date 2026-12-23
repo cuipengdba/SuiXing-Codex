@@ -189,13 +189,14 @@
       </div>
       <p class="small" id="diagnostics"></p>
       <button class="outline" id="backup">备份项目设置和对话索引</button>
-      <p class="caption" id="backupNote">备份只保存在这台电脑，不会复制登录凭据、设备授权或原始聊天正文。项目文件需单独备份。</p>
+      <p class="caption" id="backupNote" role="status">备份只保存在这台电脑，不会复制登录凭据、设备授权或原始聊天正文。项目文件需单独备份。</p>
     </details>
     <details id="voiceHelp">
       <summary>手机上可以用语音输入和朗读回答吗？</summary>
       <p>浏览器支持语音识别且允许使用麦克风时，点麦克风可把语音转成草稿。检查文字后再发送。若识别不可用，可改用 iPhone 键盘的听写功能。</p>
       <p>支持语音合成的浏览器可朗读回答，并提供暂停、继续和停止操作。语音效果和可用功能取决于系统及浏览器，暂不支持实时双向语音通话。</p>
     </details>
+    <p id="queueNotice" class="small" role="status" hidden></p>
     <footer><span>远程使用时，请保持电脑开机、联网且不休眠。</span><button class="link" id="shutdown" disabled><svg><use href="#power"/></svg>停止服务</button></footer>
   </main>
   <dialog id="fixedEditor" aria-labelledby="fixedTitle">

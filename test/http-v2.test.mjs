@@ -267,6 +267,29 @@ test('a workspace change while receiving relay text prevents dispatch even if sh
   assert.equal(submitted,false);
 });
 
+test('maintenance rechecks pending queue entries on shutdown and backup without exposing drafts',async t=>{
+  const {pc,unlock,queue}=setup(t);
+  const token=await unlock();
+  const status=async()=>(await pc('/admin/status',{token})).value;
+  queue.rows=new Map([['old',{status:'sent'}],['error',{status:'failed'}]]);
+  assert.equal((await status()).queuedTasks,0);
+  for(const state of ['waiting','running','paused']){
+    // A job may be queued after the last status poll or confirmation dialog.
+    queue.rows.set('private-id',{status:state,owner:'private-device',body:{text:'private-prompt'}});
+    for(const action of ['shutdown','backup']){
+      const result=await pc('/admin/'+action,{token,data:{}});
+      assert.equal(result.status,409);
+      assert.match(result.value.error,/队列/);
+    }
+    const info=await status();
+    assert.equal(info.queuedTasks,1);
+    assert.doesNotMatch(JSON.stringify(info),/private-id|private-device|private-prompt/);
+    assert.equal(queue.rows.size,3);
+  }
+  queue.rows.delete('private-id');
+  assert.equal((await pc('/admin/shutdown',{token,data:{}})).status,200);
+});
+
 test('desktop relay blocks workspace changes, snapshots and shutdown during submission',async t=>{
   const {pc,unlock,jobs}=setup(t);
   const token=await unlock();
