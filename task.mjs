@@ -344,6 +344,7 @@ export class Task{
     t.checked=error&&t.remote?0:Date.now();t.seenGeneration=this.expected.generation;
     if(this.turn){
       t.lastId=this.turn;t.headKey=null;
+      t.savedOutcome=this.stopping?'interrupted':error?'failed':'completed';
       if(!error&&!this.stopping)t.syncing={previous:this.expected.id,until:Date.now()+30000};
     }
     for(const line of this.lines.values()){

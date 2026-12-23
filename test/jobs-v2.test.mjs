@@ -108,6 +108,24 @@ async function fixture(t,{legacy,override,onConnect}={}) {
   return {jobs,workers,spaces,root,thread,head,remote,id,open,storage,old,bridge,create};
 }
 
+test('desktop reminder follows one turn from approval through failure without exposing raw flags or taking over',async t=>{
+  const {jobs,open,id,head,thread,workers}=await fixture(t);
+  thread.status={type:'active',activeFlags:['waitingOnApproval','private-info']};
+  head.status='inProgress';
+  await open();
+  const before=await jobs.get(id,'phone');
+  assert.equal(before.turnReport.phase,'approval');
+  assert.equal(before.control.canApprove,false);
+  assert(!JSON.stringify(before).includes('private-info'));
+  assert(!JSON.stringify(before.turnReport).includes(head.id));
+  thread.status={type:'idle'};head.status='failed';jobs.find(id).checked=0;
+  const after=await jobs.get(id,'phone');
+  assert.equal(after.turnReport.phase,'failed');
+  assert.equal(after.turnReport.key,before.turnReport.key);
+  assert(!Object.hasOwn(await jobs.get(id,'reader',new Map()),'turnReport'));
+  assert.equal(workers.length,0);
+});
+
 test('a viewer opens a private desktop preview without importing history or starting a worker',async t=>{
   const {jobs,id,spaces,workers,storage,open}=await fixture(t);
   const previews=new Map();

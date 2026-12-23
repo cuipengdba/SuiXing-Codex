@@ -192,6 +192,13 @@
     <footer>
       <button id="bottom" class="iconBtn" hidden aria-label="回到最新消息"><svg class="icon"><use href="#arrow"/></svg></button>
       <button id="returnTask" hidden></button>
+      <button id="otherWatch" type="button" hidden></button>
+      <div id="turnWatch" hidden>
+        <span id="watchHint" role="status"></span>
+        <button type="button" id="watchStart">结束时提醒我</button>
+        <button type="button" id="watchAnswer" hidden>查看新回答</button>
+        <button type="button" id="watchClear" hidden>取消提醒</button>
+      </div>
       <div id="receipt" hidden>
         <span id="receiptText" role="status"></span>
         <button id="checkReceipt">查询</button><button id="retrySend">原样重试</button><button id="clearPending">清除</button>

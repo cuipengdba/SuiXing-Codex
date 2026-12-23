@@ -108,6 +108,8 @@ const allowedResponses = () => {
   return {deny:active,allow:active && a.canAccept !== false};
 };
 function discardDrafts() {
+  turnWatches.clear();
+  hideTurnWatch();
   forgetReading();
   clearCompare();
   clearParallel();
@@ -137,7 +139,7 @@ function saveDrafts() {
       resumeIssue:d.resumeIssue,rootPath:rootById(d.rootId)?.path});
   }
   try {
-    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,seenResults:[...seenResults],savedProjects:[...savedProjects.values()],openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
+    sessionStorage.setItem(draftKey,JSON.stringify({scope,entries,selected,watches:[...turnWatches.values()],seenResults:[...seenResults],savedProjects:[...savedProjects.values()],openChats,projectModels:[...projectModels.values()],marks:[...aliases.values()],recipes}));
     saveWarning = false;
   } catch {
     // A stale persisted draft must not come back as an unsent instruction.
@@ -154,6 +156,11 @@ function restoreDrafts(s) {
   let cache;
   try { cache = JSON.parse(sessionStorage.getItem(draftKey)); } catch {}
   if (cache?.scope !== scope || !Array.isArray(cache.entries)) return;
+  if (!s.readOnly && Array.isArray(cache.watches)) for (const w of cache.watches.slice(-6)) {
+    if (w?.room && w.room === readingRoom(byThread(w.id)) &&
+        typeof w.lastAnswer === 'string' && typeof w.key === 'string' && Object.hasOwn(watchLabels,w.phase))
+      turnWatches.set(w.id,{id:w.id,room:w.room,key:w.key,phase:w.phase,lastAnswer:w.lastAnswer});
+  }
   if (Array.isArray(cache.seenResults)) for (const row of cache.seenResults.slice(-120)) {
     if (Array.isArray(row) && row.length===2 && byThread(row[0]) && typeof row[1]==='string') seenResults.set(...row);
   }
@@ -1138,6 +1145,7 @@ function controls() {
   write('modelName',label);
   $('settings').title = isRunning ? '任务结束后可切换模型' : label;
   renderQueue();
+  renderTurnWatch();
   renderBoard();
   renderParallel();
   renderCompare();
@@ -1168,6 +1176,120 @@ $('returnTask').onclick = () => {
   if (pending || others.length === 1) switchTo((pending || others[0]).id);
   else openDrawer(false);
 };
+
+// A reminder is a local observation. It never creates a queued instruction.
+const turnWatches = new Map();
+const watchLabels = {
+  running:'本轮执行中', checking:'正在核对本轮状态', approval:'等待审批', question:'等待回答',
+  completed:'本轮已结束', failed:'本轮执行失败', interrupted:'本轮已停止', advanced:'电脑已进入下一轮'
+};
+const watchDone = phase => ['completed','failed','interrupted','advanced'].includes(phase);
+const watchActive = phase => ['running','approval','question'].includes(phase);
+const lastAnswerStamp = t => messageStamp(t.messages?.findLast(m=>m.role==='assistant' && m.text));
+function watchPhase(t) {
+  if (!t) return 'checking';
+  if (Object.hasOwn(watchLabels,t.turnReport?.phase)) return t.turnReport.phase;
+  if (t.question || t.decision==='answer') return 'question';
+  if (t.approval || t.status==='approval') return 'approval';
+  if (t.control?.mode==='waiting') return 'checking';
+  if (t.status==='running' || t.desktopBusy || t.control?.mode==='desktop') return 'running';
+  if (t.status==='error') return 'failed';
+  return t.status==='idle' && t.control?.mode==='ready' ? 'completed' : 'checking';
+}
+function hideTurnWatch() {
+  visible('turnWatch',false); visible('otherWatch',false);
+  write('watchHint',''); write('otherWatch',''); $('otherWatch').onclick=null;
+}
+function watchValid(w,t) {
+  return w && t && w.id===t.id && w.room===readingRoom(t) && turnWatches.get(w.id)===w &&
+    !snapshot.readOnly && !!scope && scope===snapshot.draftScope;
+}
+function updateWatch(t) {
+  const w=turnWatches.get(t.id);
+  if (!watchValid(w,t) || watchDone(w.phase)) return;
+  const key=t.turnReport?.key || '';
+  const phase=w.key && key && key!==w.key ? 'advanced' : watchPhase(t);
+  if (w.phase===phase && (w.key || !key)) return;
+  w.key ||= key;
+  w.phase=phase;
+  saveDrafts();
+}
+function renderTurnWatch() {
+  if (first || !online || !snapshot.ready || snapshot.readOnly || !scope || snapshot.draftScope!==scope)
+    return hideTurnWatch();
+  const other=[...turnWatches.values()].find(w=>w.id!==selected && watchValid(w,byThread(w.id)) &&
+    (watchDone(w.phase) || w.phase==='approval' || w.phase==='question'));
+  visible('otherWatch',!!other);
+  write('otherWatch',other ? watchLabels[other.phase] + ' · 返回「' + titleOf(byThread(other.id)) + '」' : '');
+  $('otherWatch').onclick=()=>{
+    if (other && online && watchValid(other,byThread(other.id))) switchTo(other.id);
+  };
+  const w=turnWatches.get(selected), d=drafts.get(selected);
+  const watching=watchValid(w,current);
+  const offer=current?.id===selected && !watching && watchActive(watchPhase(current)) && !d?.pending && !d?.posting;
+  visible('turnWatch',watching || offer);
+  visible('watchStart',offer); visible('watchClear',watching);
+  const done=watching && watchDone(w.phase);
+  const answer=done && lastAnswerStamp(current);
+  visible('watchAnswer',answer && answer!==w.lastAnswer);
+  write('watchClear',done ? '知道了' : '取消提醒');
+  const desktop=current?.control?.mode==='desktop' || current?.control?.mode==='other';
+  const hint=!watching?'页面内提醒，不会自动发送。':
+    done ? watchLabels[w.phase] + (d?.text?.trim() ? '，请核对草稿后手动发送。' : '，可查看最新进度。') :
+    ['approval','question'].includes(w.phase) ? watchLabels[w.phase]+(desktop?'，请在原设备处理。':'，处理后继续提醒。') :
+    watchLabels[w.phase] + '，回到本页会补查。';
+  write('watchHint',watching || offer ? hint : '');
+}
+$('watchStart').onclick=()=>{
+  if ($('watchStart').hidden || !online || !snapshot.ready || !selected || current?.id!==selected ||
+      !scope || scope!==snapshot.draftScope || snapshot.readOnly || !watchActive(watchPhase(current))) return;
+  if (turnWatches.size>=6) return toast('已有 6 条提醒，请先在原会话取消一条。');
+  turnWatches.set(selected,{id:selected,room:readingRoom(current),key:current.turnReport?.key || '',
+    lastAnswer:lastAnswerStamp(current),phase:watchPhase(current)});
+  saveDrafts(); renderTurnWatch();
+};
+$('watchClear').onclick=()=>{
+  turnWatches.delete(selected); saveDrafts(); renderTurnWatch();
+};
+$('watchAnswer').onclick=()=>{
+  const w=turnWatches.get(selected);
+  if (!online || !watchValid(w,current) || !watchDone(w.phase) || lastAnswerStamp(current)===w.lastAnswer) return;
+  closeFind();
+  const i=current.messages.findLastIndex(m=>m.role==='assistant' && m.text);
+  $('messages').children[i]?.scrollIntoView?.({block:'start'});
+};
+function pruneWatches() {
+  let changed=false;
+  for (const [id,w] of turnWatches) if (!watchValid(w,byThread(id))) {
+    turnWatches.delete(id); changed=true;
+  }
+  if (changed) saveDrafts();
+}
+// The desktop index can lag the actual thread. Only read other conversations
+// explicitly requested by this tab. Never store their response bodies.
+const watchChecks=new WeakMap();
+function checkOtherWatches(force) {
+  if (document.hidden || snapshot.readOnly || !online || !snapshot.ready) return;
+  for (const w of turnWatches.values()) {
+    if (w.id===selected || watchDone(w.phase) || !watchValid(w,byThread(w.id))) continue;
+    const prior=watchChecks.get(w);
+    if (!force && prior && Date.now()-prior.at<6000) continue;
+    const check={at:Date.now(),screen,view:conversationView};
+    watchChecks.set(w,check);
+    const valid=()=>screen===check.screen && conversationView===check.view && mode==='chat' && online &&
+      !document.hidden && watchChecks.get(w)===check && w.id!==selected && watchValid(w,byThread(w.id));
+    api('thread?id='+encodeURIComponent(w.id)).then(t=>{
+      if (!valid() || !watchValid(w,t)) return;
+      updateWatch(t); renderTurnWatch();
+    }).catch(err=>{
+      if (!valid()) return;
+      if (err.status===401) return notifyError(err);
+      if ([403,404].includes(err.status)) {
+        turnWatches.delete(w.id); saveDrafts(); renderTurnWatch();
+      }
+    });
+  }
+}
 
 // Store only identifiers and update stamps, never the response text.
 const seenResults=new Map();
@@ -2969,6 +3091,7 @@ async function refresh() {
       return;
     }
     if (!first && bookmarks.size) pruneBookmarks();
+    if (!first && turnWatches.size) pruneWatches();
     for (const [id,mark] of aliases) {
       if (byThread(id)?.rootId !== mark.rootId || !rootById(mark.rootId)) {
         aliases.delete(id); lastNav = ''; saveDrafts();
@@ -3004,6 +3127,7 @@ async function refresh() {
     }
     renderNav();
     if (document.hidden && readingPaused) return;
+    const returning=readingPaused || !online;
     await reconcile(req);
     if (ticket !== req) return;
     if (selected) {
@@ -3020,6 +3144,7 @@ async function refresh() {
       if (d?.relayQueued && t.id===selected && t.control?.desktopDelivery) delete d.relayQueued;
       renderThread(t);
       online = true;
+      updateWatch(t);
       if (readingPaused) {
         if (opened) {
           const saved = drafts.get(selected);
@@ -3034,6 +3159,7 @@ async function refresh() {
     } else {
       online = true; readingPaused = false;
     }
+    checkOtherWatches(returning);
     lastSync = Date.now();
     retries = 0;
     return true;
@@ -3041,6 +3167,7 @@ async function refresh() {
     if (ticket !== req) return;
     if (selected && [403,404].includes(err.status)) {
       readingPaused = true;
+      turnWatches.delete(selected);
       bookmarks.delete(selected); persistBookmarks();
       cancelTransfers(drafts.get(selected)); drafts.delete(selected); switchTo(null); toast(err.message); return;
     }

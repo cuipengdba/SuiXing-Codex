@@ -205,6 +205,12 @@ footer{flex:none;width:min(100%,802px);margin:0 auto;padding:8px 14px calc(14px 
 #bottom .icon{transform:rotate(180deg);width:18px}
 #returnTask{width:100%;padding:8px;margin-bottom:7px;border-radius:12px;color:var(--accent);background:var(--soft);font-size:13px}
 #returnTask.pending{background:#fff6e9;color:#885827}
+#turnWatch,#otherWatch{color:var(--accent);background:var(--soft);font-size:13px;border-radius:12px;margin-bottom:6px;min-height:40px}
+#otherWatch{display:block;width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 10px}
+#turnWatch{display:flex;align-items:center;padding:2px 10px;gap:8px;line-height:1.4}
+#watchHint{flex:1;color:var(--muted)}
+#turnWatch button{min-height:40px;font-weight:600}
+#turnWatch #watchClear{font-weight:400}
 #handoff{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;color:var(--muted);line-height:1.5;margin:0 0 6px}
 #pairReadiness,#relayReadiness{color:var(--accent);font-size:12px;line-height:1.45;text-align:center;overflow-wrap:anywhere}
 #pairReadiness{background:var(--mint);border-radius:12px;padding:9px 12px;margin:12px 0 -10px}

@@ -51,6 +51,12 @@ export const blockedTurn=t=>!t || !(
   (t.status==='interrupted'&&Number.isFinite(t.completedAt)&&t.completedAt>0)
 );
 const busyThread=status=>status!=null&&!['idle','notLoaded'].includes(status.type);
+// Never forward raw status payloads or desktop approval details to a watcher.
+function waitingFor(status){
+  if(status?.type!=='active'||!Array.isArray(status.activeFlags))return;
+  if(status.activeFlags.includes('waitingOnApproval'))return 'approval';
+  if(status.activeFlags.includes('waitingOnUserInput'))return 'question';
+}
 // Only describe item kinds. Raw tool output, commands, reasoning and private
 // metadata must not be turned into mobile progress messages.
 export function savedStep(turn){
@@ -87,7 +93,7 @@ export class Catalog{
     // An idle notification invalidates the snapshot but never enables a send
     // on its own. A subsequent history read must confirm the terminal turn.
     const busy=!['idle','notLoaded'].includes(type);
-    this.runtime.set(threadId,{busy,at:Date.now(),type});
+    this.runtime.set(threadId,{busy,at:Date.now(),type,waitingFor:waitingFor(status)});
     this.pageTime=0;
     this.onRuntime?.(threadId);
   }
@@ -135,7 +141,7 @@ export class Catalog{
         if(t.ephemeral||!t.cwd||t.parentThreadId||!['cli','vscode','appServer'].includes(t.source))continue;
         entries.set(t.id,{id:t.id,cwd:t.cwd,originator:t.originator,model:t.model||'',effort:t.reasoningEffort||'',
           title:crop(t.name||cleanUser(t.preview||'')||'电脑对话'),updatedAt:1000*(t.recencyAt||t.updatedAt||t.createdAt||0),
-          busy:busyThread(t.status)});
+          busy:busyThread(t.status),waitingFor:waitingFor(t.status)});
       }
       cursor=result.nextCursor;
     }while(cursor&&entries.size<5000&&this.generation===gen);
@@ -182,6 +188,7 @@ export class Catalog{
         latestClients:(last?.items||[]).filter(i=>i.type==='userMessage'&&i.clientId).map(i=>i.clientId),
         answerIds:answerEvidence(r.data),clientIds:r.data.flatMap(turn=>(turn.items||[]).filter(i=>i.type==='userMessage'&&i.clientId).map(i=>i.clientId)),
         progress:savedStep(last),running:last?.status==='inProgress',
+        outcome:!blockedTurn(last)?last.status:undefined,
         changes:(last?.items||[]).filter(item=>item.type==='fileChange').slice(-100)}:{}),
       desktopBusy:!lastId||blockedTurn(last),lastId,headKey,updatedAt:1000*(last?.completedAt||last?.startedAt||0)};
   }

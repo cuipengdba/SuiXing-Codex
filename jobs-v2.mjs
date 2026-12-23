@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import {Bridge} from './bridge.mjs';
@@ -199,6 +199,7 @@ export class Jobs {
         for(const item of page.changes)t.review.update(item.id,item.changes);
       }
       t.runningOnDesktop=page.running||this.catalog.runtime.get(t.remote)?.type==='active';
+      t.savedOutcome=page.outcome;
       t.savedStep=this.catalog.blocked(t.remote)&&!page.desktopBusy?'等待电脑保存最新进度':page.progress;
       if(t.lastError){t.errorHead=page.lastId;t.messages.push(t.lastError)}
       t.seenGeneration=gen;t.headKey=page.headKey;t.lastId=page.lastId;t.olderCursor=page.olderCursor;t.desktopBusy=busy;
@@ -240,6 +241,18 @@ export class Jobs {
       '暂时无法确认本轮是否结束，请先保留草稿并刷新进度。';
     return {mode,...delivery,...(writerBusy?{writerBusy}:{}),source:event?.busy?'event':'history',canSend:!blocked,canStop:false,canApprove:false,note};
   }
+  turnReport(t,control){
+    const job=this.active.get(t.id), event=this.catalog.runtime.get(t.remote);
+    const wait=event?event.waitingFor:this.catalog.entries.get(t.remote)?.waitingFor;
+    // The status of an earlier saved turn is not proof that a running job ended.
+    const phase=job?(job.queue.length?job.queue[0].kind==='question'?'question':'approval':'running'):
+      control.mode==='desktop'?wait||'running':
+      control.mode!=='ready'?'checking':
+      t.lastError?.role==='status'?'interrupted':t.lastError?'failed':t.savedOutcome||'checking';
+    const id=job?job.turn:control.mode==='desktop'&&t.savedOutcome?null:t.lastId;
+    const key=id?createHash('sha256').update(id).digest('hex').slice(0,24):undefined;
+    return {phase,key};
+  }
   async get(id,owner,views){
     if(!this.bridge.ready)fault('电脑正在重新连接，稍后会继续读取原对话。',503);
     if(!this.catalog.current()||!this.catalog.pageTime)await this.catalog.refresh();
@@ -252,7 +265,7 @@ export class Jobs {
     const control=this.control(t,owner);
     const a=control.canApprove?this.active.get(id)?.queue[0]:undefined;
     const q=control.canAnswer?this.active.get(id)?.queue[0]:undefined;
-    return {...this.describe(t),control,revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
+    return {...this.describe(t),control,...(!views?{turnReport:this.turnReport(t,control)}:{}),revision:t.revision,messages:t.messages.slice(-300).map(({role,text,at})=>({role,text,at})),
       files:t.files.map(({id,name,size})=>({id,name,size})),hasOlder:!!t.olderCursor,olderCursor:t.olderCursor||null,
       timeline:!views&&owner&&t.trace?.generation===this.catalog.generation&&
         (owner==='desktop'||owner===t.trace.owner)?{events:t.trace.events.slice(),trimmed:!!t.trace.trimmed}:undefined,
